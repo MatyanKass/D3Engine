@@ -4,3 +4,5 @@ out/
 *.7z
 .env
 .vs/
+prototypes/splash/render/_frames/
+*.mp4
