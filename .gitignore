@@ -1,0 +1,6 @@
+build/
+out/
+*.zip
+*.7z
+.env
+.vs/
