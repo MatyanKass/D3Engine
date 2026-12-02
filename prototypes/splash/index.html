@@ -203,7 +203,7 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
   ];
   // when KINEX lands in each style (ms): sound themes with a long build-up time their climax to this moment
   const HITS = {rise: 150, brackets: 120, kinetic: 640, neon: 820, ink: 650, oled: 700, particles: 1600, glitch: 1250, crt: 600,
-    shards: 1350, metal: 2600, terminal: 1500, racing: 1000, pixel: 100, sand: 1900, light: 600, sound: 300, family: 1700};
+    shards: 1350, metal: 1600, terminal: 1500, racing: 1000, pixel: 100, sand: 1900, light: 600, sound: 300, family: 1700};
   const PALETTES = [
     {id:'graphite', name:'Графит', bg:'#0a0b0d', fg:'#f3f4f6', sub:'#6f7784', acc:'#78b4ff', sand:'#d8c39a'},
     {id:'paper',    name:'Бумага', bg:'#f5f5f2', fg:'#111213', sub:'#85857f', acc:'#0a5cff', sand:'#a8844f'},
@@ -393,14 +393,14 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
   };
   // "Слияние": 24 voices wander as a quiet cluster and glide into one wide chord exactly when KINEX lands, then the chord
   // holds and dies away. Kept deliberately apart from THX Deep Note (a registered sound mark): different chord (E add9,
-  // not D major octaves), a short ~2.4 s build instead of a long one, and its own voicing and ending.
+  // not D major octaves), a short ~1.6 s build instead of a long one, and its own voicing and ending.
   let mergeState = null;
   THEMES.merge = {
-    pre: 2400,
+    pre: 1600,
     start(t0, mergeIn) {
-      const a = actx, tM = t0 + Math.max(.8, mergeIn);
+      const a = actx, tM = t0 + Math.max(.8, mergeIn), glide = Math.min(1.1, (tM - t0) * .65);
       const master = a.createGain();
-      master.gain.setValueAtTime(.0001, t0); master.gain.exponentialRampToValueAtTime(.05, t0 + .6); master.gain.exponentialRampToValueAtTime(.3, tM);
+      master.gain.setValueAtTime(.0001, t0); master.gain.exponentialRampToValueAtTime(.06, t0 + Math.min(.4, (tM - t0) * .3)); master.gain.exponentialRampToValueAtTime(.3, tM);
       const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = .5;
       lp.frequency.setValueAtTime(500, t0); lp.frequency.exponentialRampToValueAtTime(1100, Math.max(t0 + .1, tM - .6)); lp.frequency.exponentialRampToValueAtTime(7000, tM + .4);
       lp.connect(master); master.connect(bus.dry);
@@ -412,7 +412,7 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
         for (let i = 0; i < 8; i++) {
           const o = a.createOscillator(); o.type = 'sawtooth';
           let f = rand(180, 420), tt = t0; o.frequency.setValueAtTime(f, t0);
-          for (;;) { const step = rand(.25, .5); if (tt + step >= tM - 1.3) break; tt += step; f = Math.max(120, Math.min(620, f * Math.pow(2, rand(-.3, .3)))); o.frequency.linearRampToValueAtTime(f, tt); }
+          for (;;) { const step = rand(.12, .3); if (tt + step >= tM - glide) break; tt += step; f = Math.max(120, Math.min(620, f * Math.pow(2, rand(-.3, .3)))); o.frequency.linearRampToValueAtTime(f, tt); }
           const target = NOTE(notes[i % notes.length]) * Math.pow(2, rand(-4, 4) / 1200);
           o.frequency.exponentialRampToValueAtTime(target, tM);
           const lfo = a.createOscillator(), lg = a.createGain(); lfo.frequency.value = rand(4, 6); lg.gain.value = target * .0025; lfo.connect(lg).connect(o.frequency);
@@ -429,9 +429,9 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
     tail(t) {
       // the chord simply stays and dies away: hold, then a slow fade while the filter closes (no split at the end)
       const s = mergeState; if (!s) return;
-      const tt = Math.max(t, s.tM + .6);
-      s.master.gain.setValueAtTime(.3, tt + 1.2); s.master.gain.exponentialRampToValueAtTime(.0001, tt + 5.2);
-      s.lp.frequency.setValueAtTime(7000, tt + 1.2); s.lp.frequency.exponentialRampToValueAtTime(900, tt + 5.2);
+      const tt = Math.max(t, s.tM + .3);
+      s.master.gain.setValueAtTime(.3, tt + .5); s.master.gain.exponentialRampToValueAtTime(.0001, tt + 2.8);
+      s.lp.frequency.setValueAtTime(7000, tt + .5); s.lp.frequency.exponentialRampToValueAtTime(900, tt + 2.8);
     },
   };
   function stopMerge() {
@@ -712,15 +712,15 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
         {opacity: 0, transform: 'perspective(40cqw) rotateX(64deg) translateY(35%) scale(.7)'},
         {opacity: 1, transform: 'perspective(40cqw) rotateX(32deg) translateY(12%) scale(.86)', offset: .35},
         {opacity: 1, transform: 'perspective(40cqw) rotateX(0deg) translateY(0) scale(1)'}
-      ], 2600, 0, 'cubic-bezier(.25,.6,.2,1)');
-      A(L.word, [{backgroundPosition: '160% 0, 0 0'}, {backgroundPosition: '-60% 0, 0 0'}], 1500, 2350, 'ease-in-out');
-      A(L.made, [{opacity: 0, letterSpacing: '1em'}, {opacity: 1, letterSpacing: '.55em'}], 1200, 1900);
-      later(() => sfx('hit'), 2600);
-      rise(L, 3000, 800);
-      lineIn(L, 3300, 700);
-      A(L.sub, [{opacity: 0, letterSpacing: '.7em'}, {opacity: 1, letterSpacing: '.32em'}], 900, 3400);
-      later(() => sfx('tail'), 3450);
-      return outro(L, 5800);
+      ], 1600, 0, 'cubic-bezier(.25,.6,.2,1)');
+      A(L.word, [{backgroundPosition: '160% 0, 0 0'}, {backgroundPosition: '-60% 0, 0 0'}], 900, 1350, 'ease-in-out');
+      A(L.made, [{opacity: 0, letterSpacing: '1em'}, {opacity: 1, letterSpacing: '.55em'}], 700, 1100);
+      later(() => sfx('hit'), 1600);
+      rise(L, 1850, 600);
+      lineIn(L, 2000, 500);
+      A(L.sub, [{opacity: 0, letterSpacing: '.7em'}, {opacity: 1, letterSpacing: '.32em'}], 600, 2050);
+      later(() => sfx('tail'), 2100);
+      return outro(L, 3000);
     },
     terminal() {
       const L = lockup();
