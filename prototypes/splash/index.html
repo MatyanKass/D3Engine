@@ -391,8 +391,9 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
       tail(t) { brass(t, [28, 35, 40, 47], {g: .55, att: .35, dec: .7, open: .06, len: 3.8}); sub(t + .05, .35); },
     },
   };
-  // "Слияние": 24 voices in three groups (one per D3 subsystem) wander as a cluster, glide into one wide chord exactly
-  // when KINEX lands, hold, and when the subtitle appears the chord parts into three clear lines that ring out.
+  // "Слияние": 24 voices wander as a quiet cluster and glide into one wide chord exactly when KINEX lands, then the chord
+  // holds and dies away. Kept deliberately apart from THX Deep Note (a registered sound mark): different chord (E add9,
+  // not D major octaves), a short ~2.4 s build instead of a long one, and its own voicing and ending.
   let mergeState = null;
   THEMES.merge = {
     pre: 2400,
@@ -422,22 +423,15 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
           voices.push({o, gn, g, i, target});
         }
       });
-      mergeState = {voices, master, tM};
+      mergeState = {voices, master, lp, tM};
     },
     hit() {},
     tail(t) {
+      // the chord simply stays and dies away: hold, then a slow fade while the filter closes (no split at the end)
       const s = mergeState; if (!s) return;
-      const tt = Math.max(t, s.tM + .6), lines = [NOTE(40), NOTE(59), NOTE(80)];   // E2, B3, G#5
-      s.voices.forEach(v => {
-        const p = v.o.frequency; p.cancelScheduledValues(tt); p.setValueAtTime(v.target, tt);
-        v.gn.gain.setValueAtTime(.07, tt);
-        if (v.i < 3) {                                     // three voices of each group become that group's line
-          p.exponentialRampToValueAtTime(lines[v.g] * Math.pow(2, rand(-3, 3) / 1200), tt + .9);
-          v.gn.gain.linearRampToValueAtTime(.1, tt + .9);
-          v.gn.gain.exponentialRampToValueAtTime(.0001, tt + .9 + (v.g === 2 ? 3.4 : 2.4));
-        } else v.gn.gain.exponentialRampToValueAtTime(.0001, tt + rand(.6, 1.6));
-      });
-      s.master.gain.setValueAtTime(.3, tt + .9); s.master.gain.exponentialRampToValueAtTime(.0001, tt + 5.5);
+      const tt = Math.max(t, s.tM + .6);
+      s.master.gain.setValueAtTime(.3, tt + 1.2); s.master.gain.exponentialRampToValueAtTime(.0001, tt + 5.2);
+      s.lp.frequency.setValueAtTime(7000, tt + 1.2); s.lp.frequency.exponentialRampToValueAtTime(900, tt + 5.2);
     },
   };
   function stopMerge() {
