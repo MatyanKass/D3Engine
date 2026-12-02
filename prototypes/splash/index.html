@@ -346,15 +346,18 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
     const add = cls => { const n = el('div', 'cine ' + cls); stage.append(n); return n; };
     // slow push-in of the whole camera for the full length
     A(cam, [{transform: 'scale(1)'}, {transform: 'scale(1.06)'}], end, 0, 'cubic-bezier(.3,0,.7,1)');
-    A(add('vignette'), [{opacity: 0}, {opacity: 1}], 600, 0);
+    const vig = add('vignette');
+    A(vig, [{opacity: 0}, {opacity: 1}], 600, 0);
+    A(vig, [{opacity: 1}, {opacity: 0}], 900, end - 700, 'ease-in-out', 'forwards');
     const grain = add('grain'); grain.style.backgroundImage = `url(${grainURL || grainTexture()})`;
     A(grain, [{opacity: 0}, {opacity: lightBg ? .18 : .12}], 400, 0);
+    A(grain, [{opacity: lightBg ? .18 : .12}, {opacity: 0}], 900, end - 700, 'ease-in-out', 'forwards');
     running.push(grain.animate(Array.from({length: 8}, () => ({transform: `translate(${rand(-20, 20)}%, ${rand(-20, 20)}%)`})), {duration: 400, iterations: Infinity, easing: 'steps(1, end)'}));
     const top = add('bar top'), bot = add('bar bot');
     A(top, [{transform: 'translateY(-100%)'}, {transform: 'none'}], 700, 0, 'cubic-bezier(.6,0,.2,1)');
     A(bot, [{transform: 'translateY(100%)'}, {transform: 'none'}], 700, 0, 'cubic-bezier(.6,0,.2,1)');
-    A(top, [{transform: 'none'}, {transform: 'translateY(-100%)'}], 600, end - 300, 'ease-in', 'forwards');
-    A(bot, [{transform: 'none'}, {transform: 'translateY(100%)'}], 600, end - 300, 'ease-in', 'forwards');
+    A(top, [{transform: 'none'}, {transform: 'translateY(-100%)'}], 900, end - 600, 'cubic-bezier(.45,0,.3,1)', 'forwards');
+    A(bot, [{transform: 'none'}, {transform: 'translateY(100%)'}], 900, end - 600, 'cubic-bezier(.45,0,.3,1)', 'forwards');
     // anamorphic flare + glow exactly on the hit
     const fl = add('flare'), fg = add('flareGlow');
     A(fl, [{opacity: 0, transform: 'scaleX(.1)'}, {opacity: 1, transform: 'scaleX(1)', offset: .25}, {opacity: 0, transform: 'scaleX(1.2)'}], 1300, hit - 80, 'cubic-bezier(.2,.8,.3,1)');
@@ -527,8 +530,8 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
   function stopMerge() {
     if (!mergeState || !actx) return;
     const now = actx.currentTime, g = mergeState.master.gain;
-    g.cancelScheduledValues(now); g.setValueAtTime(Math.max(.0001, g.value), now); g.exponentialRampToValueAtTime(.0001, now + .15);
-    (mergeState.extra || []).forEach(s => { try { s.stop(now + .05); } catch {} });
+    g.cancelScheduledValues(now); g.setValueAtTime(Math.max(.0001, g.value), now); g.exponentialRampToValueAtTime(.0001, now + .6);
+    (mergeState.extra || []).forEach(s => { try { s.stop(now + .6); } catch {} });
     mergeState = null;
   }
   function sfx(kind) { const a = au(); if (!a) return; const th = THEMES[theme()]; if (th && th[kind]) th[kind](a.currentTime + .03); }
@@ -551,7 +554,7 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
   // How far the lockup starts lower so that MADE WITH + KINEX sit dead centre before the rise.
   const riseOffset = L => (L.lock.offsetHeight - (L.word.offsetTop + L.word.offsetHeight)) / 2;
   const rise = (L, at, dur = 800) => A(L.lock, [{transform: `translateY(${riseOffset(L)}px)`}, {transform: 'translateY(0)'}], dur, at, 'cubic-bezier(.6,0,.15,1)');
-  const outro = (L, at) => { at += HOLD(); A(L.lock, [{opacity: 1}, {opacity: 0}], 700, at, 'ease-in'); return at + 700; };
+  const outro = (L, at) => { at += HOLD(); A(L.lock, [{opacity: 1}, {opacity: 0}], 1100, at, 'cubic-bezier(.45,0,.3,1)'); return at + 1100; };
   const lineIn = (L, at, dur = 600) => L.line && A(L.line, [{opacity: 0, transform: 'scaleX(0)'}, {opacity: 1, transform: 'scaleX(1)'}], dur, at);
   function wordBox(L, dpr, yOff = 0) {
     const sr = stage.getBoundingClientRect(), wr = L.word.getBoundingClientRect();
@@ -1137,7 +1140,7 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
         if (id !== playId) return;
         if ($('loop').checked) current = (current + 1) % STYLES.length;
         play();
-      }, end + tail + 700);
+      }, end + tail + 1600);   // let the sound's tail ring out before the next run
     };
     delay ? later(run, delay) : run();
   }
