@@ -64,7 +64,20 @@ canvas.fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z
 .ghost .made,.ghost .word,.ghost .sub,.ghost .tag,.ghost .ch,.ghost .shard,.ghost .br,.ghost .prompt,.ghost .base{color:var(--s-accent) !important;text-shadow:none !important}
 .ghost .line,.ghost .caret,.ghost .wipe{background:var(--s-accent) !important}
 .ghost .ring{border-color:var(--s-accent) !important}
-.ghost .gl,.ghost .lit,.ghost .spark{display:none}
+.ghost .gl,.ghost .lit,.ghost .spark,.ghost .rays{display:none}
+.cam{position:absolute;inset:0;transform-origin:50% 52%}
+.cine{position:absolute;pointer-events:none}
+.vignette{inset:0;z-index:4;background:radial-gradient(ellipse at 50% 52%, transparent 45%, var(--s-vig) 100%);opacity:0}
+.grain{inset:-50%;z-index:5;opacity:0;mix-blend-mode:overlay}
+.bar{left:0;right:0;height:9%;background:#000;z-index:6}
+.bar.top{top:0}.bar.bot{bottom:0}
+.flare{left:50%;top:52%;width:80cqw;height:.3cqw;margin-left:-40cqw;margin-top:-.15cqw;z-index:3;opacity:0;
+  background:linear-gradient(90deg,transparent,var(--s-glow) 30%,var(--s-fg) 50%,var(--s-glow) 70%,transparent);filter:blur(.12cqw)}
+.flareGlow{left:50%;top:52%;width:40cqw;height:14cqw;margin:-7cqw 0 0 -20cqw;z-index:3;opacity:0;border-radius:50%;
+  background:radial-gradient(ellipse, var(--s-glow2), transparent 70%)}
+.rays{position:absolute;inset:-40%;opacity:0;
+  background:repeating-conic-gradient(from 0deg at 50% 50%, var(--s-glow2) 0deg 1.6deg, transparent 1.6deg 9deg);
+  -webkit-mask-image:radial-gradient(circle at 50% 50%, #000 0, transparent 38%);mask-image:radial-gradient(circle at 50% 50%, #000 0, transparent 38%)}
 .word.metal{color:transparent;-webkit-text-fill-color:transparent;
   background-image:linear-gradient(110deg, transparent 42%, rgba(255,255,255,.95) 50%, transparent 58%), linear-gradient(180deg,#fbfcfd 0%,#d5d9de 36%,#6e757d 50%,#9aa1a9 62%,#e9ecef 100%);
   background-size:260% 100%,100% 100%;background-position:160% 0,0 0;background-repeat:no-repeat;-webkit-background-clip:text;background-clip:text;
@@ -106,9 +119,12 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
   </header>
 
   <div class="stage" id="stage" role="img" aria-label="Заставка Made with Kinex">
-    <canvas class="fx" id="fxTrail"></canvas>
-    <canvas class="fx" id="fx"></canvas>
-    <div class="splash" id="splash"></div>
+    <div class="cam" id="cam">
+      <canvas class="fx" id="dust"></canvas>
+      <canvas class="fx" id="fxTrail"></canvas>
+      <canvas class="fx" id="fx"></canvas>
+      <div class="splash" id="splash"></div>
+    </div>
   </div>
 
   <div class="controls">
@@ -147,6 +163,12 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
         <label for="made"><input type="checkbox" id="made" checked> «Made with»</label>
         <label for="lineOn"><input type="checkbox" id="lineOn" checked> Линия</label>
         <label for="hold">Пауза <input type="range" id="hold" min="0" max="3000" step="250" value="0"><output id="holdOut">+0 с</output></label>
+      </div>
+    </div>
+    <div class="group"><span class="glabel">Атмосфера</span>
+      <div class="row">
+        <label for="cine"><input type="checkbox" id="cine"> Кино-обработка для всех стилей</label>
+        <span class="kbd">медленный наезд камеры, пыль в свете, блик в момент удара, зерно плёнки, виньетка, кинополосы</span>
       </div>
     </div>
     <div class="group"><span class="glabel">OLED-след</span>
@@ -193,6 +215,7 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
     {id:'crt',       g:'A', name:'Кинескоп',  desc:'Как включение старого телевизора: точка, линия, раскрытие картинки, строки развёртки и послесвечение.'},
     {id:'shards',    g:'A', name:'Осколки',   desc:'KINEX собирается из осколков, которые влетают с разных сторон и встают на место.'},
     {id:'metal',     g:'A', name:'Металл',    desc:'Объёмная металлическая надпись медленно разворачивается к зрителю, по ней пробегает блик. Лучше всего со звуком «Слияние».'},
+    {id:'epic',      g:'A', name:'Эпик', cine:true, desc:'Металлическая надпись в луче света: за ней медленно вращаются лучи, в свете висит пыль, камера медленно наезжает, в момент удара — горизонтальный блик. Кино-обработка здесь включена всегда. Лучше всего со звуком «Слияние».'},
     {id:'terminal',  g:'A', name:'Терминал',  desc:'Команда запуска печатается в консоли, затем буквами печатается KINEX с курсором.'},
     {id:'racing',    g:'B', name:'Гонки',     desc:'Полосы скорости, надпись влетает справа и тормозит с наклоном.'},
     {id:'pixel',     g:'B', name:'Пиксели',   desc:'KINEX собирается из крупных пикселей слева направо, подписи пиксельным шрифтом. Для пиксельных раннеров.'},
@@ -203,7 +226,7 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
   ];
   // when KINEX lands in each style (ms): sound themes with a long build-up time their climax to this moment
   const HITS = {rise: 150, brackets: 120, kinetic: 640, neon: 820, ink: 650, oled: 700, particles: 1600, glitch: 1250, crt: 600,
-    shards: 1350, metal: 1600, terminal: 1500, racing: 1000, pixel: 100, sand: 1900, light: 600, sound: 300, family: 1700};
+    shards: 1350, metal: 1600, epic: 1600, terminal: 1500, racing: 1000, pixel: 100, sand: 1900, light: 600, sound: 300, family: 1700};
   const PALETTES = [
     {id:'graphite', name:'Графит', bg:'#0a0b0d', fg:'#f3f4f6', sub:'#6f7784', acc:'#78b4ff', sand:'#d8c39a'},
     {id:'paper',    name:'Бумага', bg:'#f5f5f2', fg:'#111213', sub:'#85857f', acc:'#0a5cff', sand:'#a8844f'},
@@ -215,7 +238,9 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
   ];
   const EASE = 'cubic-bezier(.2,.7,.1,1)';
   const $ = id => document.getElementById(id);
-  const stage = $('stage'), splash = $('splash'), cv = $('fx'), cvT = $('fxTrail');
+  const stage = $('stage'), splash = $('splash'), cv = $('fx'), cvT = $('fxTrail'), cam = $('cam'), dustCv = $('dust');
+  const dctx = dustCv.getContext('2d');
+  let dustRaf = 0;
   const ctx = cv.getContext('2d'), tctx = cvT.getContext('2d');
   const tint = document.createElement('canvas'), tcx = tint.getContext('2d');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -240,6 +265,7 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
       '--s-glow': rgba(c.acc, lightBg ? .55 : .85), '--s-glow2': rgba(c.acc, lightBg ? .22 : .45),
       '--s-neon': neon, '--s-neon-off': rgba(neon, lightBg ? .12 : .08),
       '--s-sand': c.sand || (lightBg ? '#a8844f' : '#d8c39a'),
+      '--s-vig': lightBg ? 'rgba(0,0,0,.16)' : 'rgba(0,0,0,.72)',
     };
     for (const k in vars) stage.style.setProperty(k, vars[k]);
     $('cBg').value = c.bg; $('cFg').value = c.fg; $('cSub').value = c.sub; $('cAcc').value = c.acc;
@@ -272,7 +298,7 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
   function sizeCanvas() {
     const dpr = Math.min(devicePixelRatio || 1, 2);
     const W = Math.round(stage.clientWidth * dpr), H = Math.round(stage.clientHeight * dpr);
-    for (const c of [cv, cvT, tint]) { c.width = W; c.height = H; }
+    for (const c of [cv, cvT, tint, dustCv]) { c.width = W; c.height = H; }
     return dpr;
   }
   // Canvas OLED smear: each frame the trail canvas fades a little and receives an accent-tinted copy of the frame.
@@ -300,11 +326,61 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
   function reset() {
     running.forEach(a => a.cancel()); running = [];
     timers.forEach(clearTimeout); timers = [];
-    cancelAnimationFrame(raf);
+    cancelAnimationFrame(raf); cancelAnimationFrame(dustRaf);
+    dctx.clearRect(0, 0, dustCv.width, dustCv.height);
     stopMerge();
     ctx.clearRect(0, 0, cv.width, cv.height); tctx.clearRect(0, 0, cvT.width, cvT.height);
     splash.innerHTML = ''; splash.className = 'splash' + ($('made').checked ? '' : ' noMade') + ($('lineOn').checked ? '' : ' noLine');
-    stage.querySelectorAll('.curtain,.ghostlayer,.crtline,.scan').forEach(n => n.remove());
+    stage.querySelectorAll('.curtain,.ghostlayer,.crtline,.scan,.cine').forEach(n => n.remove());
+  }
+
+  // ---------- cinematic treatment: everything that makes a logo feel "big" rather than a UI animation ----------
+  let grainURL = null;
+  function grainTexture() {
+    if (grainURL) return grainURL;
+    const c = document.createElement('canvas'); c.width = c.height = 160;
+    const g = c.getContext('2d'), d = g.createImageData(160, 160);
+    for (let i = 0; i < d.data.length; i += 4) { const v = Math.random() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
+    g.putImageData(d, 0, 0); return grainURL = c.toDataURL();
+  }
+  function cinematic(id, hit, end) {
+    const add = cls => { const n = el('div', 'cine ' + cls); stage.append(n); return n; };
+    // slow push-in of the whole camera for the full length
+    A(cam, [{transform: 'scale(1)'}, {transform: 'scale(1.06)'}], end, 0, 'cubic-bezier(.3,0,.7,1)');
+    A(add('vignette'), [{opacity: 0}, {opacity: 1}], 600, 0);
+    const grain = add('grain'); grain.style.backgroundImage = `url(${grainURL || grainTexture()})`;
+    A(grain, [{opacity: 0}, {opacity: lightBg ? .18 : .12}], 400, 0);
+    running.push(grain.animate(Array.from({length: 8}, () => ({transform: `translate(${rand(-20, 20)}%, ${rand(-20, 20)}%)`})), {duration: 400, iterations: Infinity, easing: 'steps(1, end)'}));
+    const top = add('bar top'), bot = add('bar bot');
+    A(top, [{transform: 'translateY(-100%)'}, {transform: 'none'}], 700, 0, 'cubic-bezier(.6,0,.2,1)');
+    A(bot, [{transform: 'translateY(100%)'}, {transform: 'none'}], 700, 0, 'cubic-bezier(.6,0,.2,1)');
+    A(top, [{transform: 'none'}, {transform: 'translateY(-100%)'}], 600, end - 300, 'ease-in', 'forwards');
+    A(bot, [{transform: 'none'}, {transform: 'translateY(100%)'}], 600, end - 300, 'ease-in', 'forwards');
+    // anamorphic flare + glow exactly on the hit
+    const fl = add('flare'), fg = add('flareGlow');
+    A(fl, [{opacity: 0, transform: 'scaleX(.1)'}, {opacity: 1, transform: 'scaleX(1)', offset: .25}, {opacity: 0, transform: 'scaleX(1.2)'}], 1300, hit - 80, 'cubic-bezier(.2,.8,.3,1)');
+    A(fg, [{opacity: 0, transform: 'scale(.5)'}, {opacity: 1, transform: 'scale(1)', offset: .2}, {opacity: 0, transform: 'scale(1.4)'}], 1500, hit - 80, 'ease-out');
+    // dust motes drifting in a soft cone of light, brighter near the centre; they flare up a little on the hit
+    const dpr = Math.min(devicePixelRatio || 1, 2), W = dustCv.width, H = dustCv.height, col = colors.fg;
+    const motes = Array.from({length: 140}, () => ({x: Math.random() * W, y: Math.random() * H, r: rand(.4, 1.8) * dpr, vx: rand(-.015, .015) * dpr, vy: rand(-.03, -.005) * dpr, ph: Math.random() * 6.28}));
+    const t0 = performance.now();
+    const f = now => {
+      if (id !== playId) return;
+      const t = (now - t0) * speed;
+      dctx.clearRect(0, 0, W, H);
+      const life = Math.min(1, t / 800) * (t > end - 600 ? Math.max(0, (end - t) / 600) : 1);
+      const boost = 1 + 1.5 * Math.exp(-Math.pow((t - hit) / 350, 2));
+      dctx.fillStyle = col;
+      for (const m of motes) {
+        m.x += m.vx * 16; m.y += m.vy * 16; if (m.y < -5) m.y = H + 5; if (m.x < -5) m.x = W + 5; if (m.x > W + 5) m.x = -5;
+        const dx = (m.x - W / 2) / (W * .45), dy = (m.y - H * .52) / (H * .6), cone = Math.max(0, 1 - dx * dx - dy * dy);
+        dctx.globalAlpha = Math.min(1, life * cone * (.25 + .35 * Math.sin(t * .002 + m.ph) ** 2) * boost);
+        dctx.beginPath(); dctx.arc(m.x, m.y, m.r, 0, 6.283); dctx.fill();
+      }
+      dctx.globalAlpha = 1;
+      if (t < end + 100) dustRaf = requestAnimationFrame(f);
+    };
+    dustRaf = requestAnimationFrame(f);
   }
 
   // ---------- OLED ghosts for DOM styles: clone the finished splash N times and replay every animation a bit later ----------
@@ -318,7 +394,7 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
       const map = new Map();
       const pair = (a, b) => { map.set(a, b); for (let i = 0; i < a.children.length; i++) pair(a.children[i], b.children[i]); };
       roots.forEach(r => { const c = r.cloneNode(true); layer.append(c); pair(r, c); });
-      stage.insertBefore(layer, splash);
+      splash.parentNode.insertBefore(layer, splash);
       rec.forEach(r => {
         const c = map.get(r.node); if (!c) return;
         // colour animations (neon flicker) become brightness: the smear follows how lit the pixel is, not its hue
@@ -365,7 +441,7 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
     const s = actx.createBufferSource(); s.buffer = b;
     const g = actx.createGain(); g.gain.value = gain; s.connect(g);
     g.connect(bus.dry); const sg = actx.createGain(); sg.gain.value = send; g.connect(sg).connect(bus.rev);
-    s.start(when);
+    s.start(when); return s;
   }
   const NOTE = n => 440 * Math.pow(2, (n - 69) / 12);
   const sub = (t, g = .8) => playBuf(render(2.2, (L, R, n, sr) => {
@@ -423,7 +499,28 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
           voices.push({o, gn, g, i, target});
         }
       });
-      mergeState = {voices, master, lp, tM};
+      // scale: a low rumble that swells into the hit, a sub impact + body thump on it, and a high shimmer after it
+      const m = tM - t0, extra = [];
+      extra.push(playBuf(render(m + 3.5, (L, R, n, sr) => {
+        let a1 = 0, a2 = 0, b1 = 0, b2 = 0;
+        for (let i = 0; i < n; i++) {
+          const s = i / sr, env = s < m ? Math.pow(s / m, 2.2) : Math.exp(-(s - m) * 1.4);
+          a1 += .01 * ((Math.random() * 2 - 1) - a1); a2 += .01 * (a1 - a2); b1 += .01 * ((Math.random() * 2 - 1) - b1); b2 += .01 * (b1 - b2);
+          L[i] = a2 * env * 18; R[i] = b2 * env * 18;
+        }
+      }), t0, .8, .2));
+      extra.push(playBuf(render(2.2, (L, R, n, sr) => {
+        let ph = 0; for (let i = 0; i < n; i++) { const s = i / sr, f = 30 + 36 * Math.exp(-s * 6); ph += 6.2832 * f / sr; L[i] = R[i] = Math.sin(ph) * Math.exp(-s * 1.5) * Math.min(1, i / (sr * .004)); }
+      }), tM, .9, .15));
+      extra.push(playBuf(render(.9, (L, R, n, sr) => {
+        let l = 0, r = 0; for (let i = 0; i < n; i++) { const s = i / sr, e = Math.exp(-s * 7) * Math.min(1, i / (sr * .002)); l += .06 * ((Math.random() * 2 - 1) - l); r += .06 * ((Math.random() * 2 - 1) - r); L[i] = l * e * 3; R[i] = r * e * 3; }
+      }), tM, .5, .6));
+      extra.push(playBuf(render(3.4, (L, R, n, sr) => {
+        const f1 = NOTE(88), f2 = NOTE(95);
+        for (let i = 0; i < n; i++) { const s = i / sr, e = Math.min(1, s / .7) * Math.exp(-s * .9), tr = 1 + .25 * Math.sin(6.2832 * 5.5 * s);
+          L[i] = Math.sin(6.2832 * f1 * s) * e * tr * .5; R[i] = Math.sin(6.2832 * f2 * s) * e * tr * .5; }
+      }), tM + .15, .22, 1));
+      mergeState = {voices, master, lp, tM, extra};
     },
     hit() {},
     tail(t) {
@@ -438,6 +535,7 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
     if (!mergeState || !actx) return;
     const now = actx.currentTime, g = mergeState.master.gain;
     g.cancelScheduledValues(now); g.setValueAtTime(Math.max(.0001, g.value), now); g.exponentialRampToValueAtTime(.0001, now + .15);
+    (mergeState.extra || []).forEach(s => { try { s.stop(now + .05); } catch {} });
     mergeState = null;
   }
   function sfx(kind) { const a = au(); if (!a) return; const th = THEMES[theme()]; if (th && th[kind]) th[kind](a.currentTime + .03); }
@@ -708,6 +806,25 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
       // bevelled steel letters (stacked drop-shadows = extrusion) swing up from a low camera angle; a specular glint runs across
       const L = lockup();
       L.word.classList.add('metal');
+      A(L.word, [
+        {opacity: 0, transform: 'perspective(40cqw) rotateX(64deg) translateY(35%) scale(.7)'},
+        {opacity: 1, transform: 'perspective(40cqw) rotateX(32deg) translateY(12%) scale(.86)', offset: .35},
+        {opacity: 1, transform: 'perspective(40cqw) rotateX(0deg) translateY(0) scale(1)'}
+      ], 1600, 0, 'cubic-bezier(.25,.6,.2,1)');
+      A(L.word, [{backgroundPosition: '160% 0, 0 0'}, {backgroundPosition: '-60% 0, 0 0'}], 900, 1350, 'ease-in-out');
+      A(L.made, [{opacity: 0, letterSpacing: '1em'}, {opacity: 1, letterSpacing: '.55em'}], 700, 1100);
+      later(() => sfx('hit'), 1600);
+      rise(L, 1850, 600);
+      lineIn(L, 2000, 500);
+      A(L.sub, [{opacity: 0, letterSpacing: '.7em'}, {opacity: 1, letterSpacing: '.32em'}], 600, 2050);
+      later(() => sfx('tail'), 2100);
+      return outro(L, 3000);
+    },
+    epic() {
+      const L = lockup();
+      L.word.classList.add('metal');
+      const rays = el('div', 'rays'); splash.insertBefore(rays, L.lock);
+      A(rays, [{opacity: 0, transform: 'rotate(-4deg)'}, {opacity: .25, offset: .35}, {opacity: .75, offset: .5}, {opacity: .35, transform: 'rotate(10deg)'}], 3200, 0, 'linear');
       A(L.word, [
         {opacity: 0, transform: 'perspective(40cqw) rotateX(64deg) translateY(35%) scale(.7)'},
         {opacity: 1, transform: 'perspective(40cqw) rotateX(32deg) translateY(12%) scale(.86)', offset: .35},
@@ -1005,6 +1122,7 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
       const end = PLAY[st.id](id);
       if (trailActive) makeGhosts();
       rec = null;
+      if (st.cine || $('cine').checked) cinematic(id, hit, end);
       const tail = trailActive ? 6 * +$('trailLen').value : 0;
       later(() => {
         if (id !== playId) return;
@@ -1033,7 +1151,7 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
   });
   ['font', 'scale', 'hold', 'trailStr', 'trailLen'].forEach(k => $(k).addEventListener('input', () => { applyText(); }));
   ['font', 'scale', 'hold', 'trailStr', 'trailLen'].forEach(k => $(k).addEventListener('change', () => applyText().then(play)));
-  ['subtext', 'made', 'lineOn', 'trail', 'loop'].forEach(k => $(k).addEventListener('change', play));
+  ['subtext', 'made', 'lineOn', 'trail', 'cine', 'loop'].forEach(k => $(k).addEventListener('change', play));
   $('replay').addEventListener('click', play);
   $('speed').addEventListener('change', e => { speed = parseFloat(e.target.value); play(); });
   $('sound').addEventListener('change', () => { au(); play(); });
