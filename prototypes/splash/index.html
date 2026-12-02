@@ -219,11 +219,11 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
     {id:'sand',      g:'B', name:'Песочница', desc:'Песчинки падают сверху и насыпаются в буквы, снизу вверх. Для пиксельных сэндбоксов и симуляторов.'},
     {id:'light',     g:'B', name:'Свет · D3 Graphics', noTrail:true, desc:'Луч входит сбоку, проходит через стеклянную пластину: часть отражается, остальное преломляется и раскладывается по цветам, затем луч пробегает по буквам. OLED-след к этому стилю не применяется.'},
     {id:'sound',     g:'B', name:'Звук · D3 Sound',    desc:'Звуковой удар: кольца волн и осциллограф. Для игр, где главное — звук.'},
-    {id:'family',    g:'B', name:'Семейство D3',       desc:'D3 Graphics, D3 Sound и D3 Physics съезжаются в одну точку, вспышка, и из неё раскрывается Kinex.'},
+    {id:'family',    g:'B', name:'Семейство D3',       desc:'D3 Graphics, D3 Sound и D3 Physics съезжаются в одну точку, точка разворачивается в линию, и из линии раскрывается Kinex.'},
   ];
   // when KINEX lands in each style (ms): sound themes with a long build-up time their climax to this moment
   const HITS = {rise: 150, brackets: 120, kinetic: 640, neon: 820, ink: 650, oled: 700, particles: 1600, crt: 900,
-    shards: 1700, metal: 1600, racing: 1000, pixel: 100, sand: 1900, light: 600, sound: 300, family: 1700};
+    shards: 1700, metal: 1600, racing: 1000, pixel: 100, sand: 1900, light: 600, sound: 300, family: 2100};
   const PALETTES = [
     {id:'graphite', name:'Графит', bg:'#0a0b0d', fg:'#f3f4f6', sub:'#6f7784', acc:'#78b4ff', sand:'#d8c39a'},
     {id:'paper',    name:'Бумага', bg:'#f5f5f2', fg:'#111213', sub:'#85857f', acc:'#0a5cff', sand:'#a8844f'},
@@ -1050,21 +1050,29 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
           {transform: 'translate(-50%,-50%) translate(0,0) scale(.3)', letterSpacing: '-.4em', opacity: 0, filter: 'blur(3px)'}
         ], 850, MEET - 850, 'cubic-bezier(.65,0,.35,1)', 'forwards');
       });
-      const spark = el('span', 'spark'); fam.append(spark);
-      A(spark, [{opacity: 0, transform: 'translate(-50%,-50%) scale(.2)'}, {opacity: 1, transform: 'translate(-50%,-50%) scale(1.6)', offset: .3}, {opacity: 0, transform: 'translate(-50%,-50%) scale(4)'}], 700, MEET - 120, 'ease-out');
-      const w = stage.clientWidth, g = tok('--s-glow2');
+      // No explosion and no zoom: the meeting point becomes a thin line that unfolds sideways to the word's width,
+      // then the word opens up and down from that line at its normal size.
+      const dot = el('span', 'unfold'); fam.append(dot);
+      const ww = L.word.offsetWidth;
+      dot.style.cssText = `position:absolute;left:0;top:0;width:${ww}px;height:max(1px,.16cqw);background:var(--s-fg);opacity:0`;
+      A(dot, [
+        {opacity: 0, transform: 'translate(-50%,-50%) scaleX(0)'},
+        {opacity: 1, transform: 'translate(-50%,-50%) scaleX(.006)', offset: .2},
+        {opacity: 1, transform: 'translate(-50%,-50%) scaleX(1)', offset: .65},
+        {opacity: 0, transform: 'translate(-50%,-50%) scaleX(1)'}
+      ], 1100, MEET - 200, 'cubic-bezier(.55,0,.2,1)');
       A(L.word, [
-        {opacity: 0, transform: 'scale(.15)', letterSpacing: '-.3em', filter: 'blur(6px)', textShadow: `0 0 ${w * .05}px ${g}`},
-        {opacity: 1, transform: 'scale(1.03)', letterSpacing: tok('--s-track'), filter: 'blur(0)', offset: .65},
-        {opacity: 1, transform: 'none', letterSpacing: tok('--s-track'), filter: 'blur(0)', textShadow: '0 0 0 transparent'}
-      ], 900, MEET - 60, 'cubic-bezier(.2,.8,.2,1)');
-      later(() => sfx('hit'), MEET);
-      A(L.made, [{opacity: 0}, {opacity: 1}], 500, MEET + 250);
-      rise(L, MEET + 650, 700);
-      lineIn(L, MEET + 900);
-      A(L.sub, [{opacity: 0}, {opacity: 1}], 600, MEET + 1050);
-      later(() => sfx('tail'), MEET + 1100);
-      return outro(L, 5100);
+        {clipPath: 'inset(50% 0 50% 0)'},
+        {clipPath: 'inset(50% 0 50% 0)', offset: .45},
+        {clipPath: 'inset(0 0 0 0)'}
+      ], 1300, MEET - 200, 'cubic-bezier(.55,0,.2,1)');
+      later(() => sfx('hit'), MEET + 400);
+      A(L.made, [{opacity: 0}, {opacity: 1}], 500, MEET + 700);
+      rise(L, MEET + 1100, 700);
+      lineIn(L, MEET + 1350);
+      A(L.sub, [{opacity: 0}, {opacity: 1}], 600, MEET + 1450);
+      later(() => sfx('tail'), MEET + 1500);
+      return outro(L, 5500);
     },
   };
 
