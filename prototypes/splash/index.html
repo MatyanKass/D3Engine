@@ -216,7 +216,6 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
     {id:'shards',    g:'A', name:'Осколки',   desc:'KINEX собирается из осколков, которые влетают с разных сторон и встают на место.'},
     {id:'metal',     g:'A', name:'Металл',    desc:'Объёмная металлическая надпись медленно разворачивается к зрителю, по ней пробегает блик. Лучше всего со звуком «Слияние».'},
     {id:'epic',      g:'A', name:'Эпик', cine:true, desc:'Металлическая надпись в луче света: за ней медленно вращаются лучи, в свете висит пыль, камера медленно наезжает, в момент удара — горизонтальный блик. Кино-обработка здесь включена всегда. Лучше всего со звуком «Слияние».'},
-    {id:'terminal',  g:'A', name:'Терминал',  desc:'Команда запуска печатается в консоли, затем буквами печатается KINEX с курсором.'},
     {id:'racing',    g:'B', name:'Гонки',     desc:'Полосы скорости, надпись влетает справа и тормозит с наклоном.'},
     {id:'pixel',     g:'B', name:'Пиксели',   desc:'KINEX собирается из крупных пикселей слева направо, подписи пиксельным шрифтом. Для пиксельных раннеров.'},
     {id:'sand',      g:'B', name:'Песочница', desc:'Песчинки падают сверху и насыпаются в буквы, снизу вверх. Для пиксельных сэндбоксов и симуляторов.'},
@@ -226,7 +225,7 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
   ];
   // when KINEX lands in each style (ms): sound themes with a long build-up time their climax to this moment
   const HITS = {rise: 150, brackets: 120, kinetic: 640, neon: 820, ink: 650, oled: 700, particles: 1600, glitch: 1250, crt: 600,
-    shards: 1350, metal: 1600, epic: 1600, terminal: 1500, racing: 1000, pixel: 100, sand: 1900, light: 600, sound: 300, family: 1700};
+    shards: 1700, metal: 1600, epic: 1600, racing: 1000, pixel: 100, sand: 1900, light: 600, sound: 300, family: 1700};
   const PALETTES = [
     {id:'graphite', name:'Графит', bg:'#0a0b0d', fg:'#f3f4f6', sub:'#6f7784', acc:'#78b4ff', sand:'#d8c39a'},
     {id:'paper',    name:'Бумага', bg:'#f5f5f2', fg:'#111213', sub:'#85857f', acc:'#0a5cff', sand:'#a8844f'},
@@ -499,7 +498,7 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
           voices.push({o, gn, g, i, target});
         }
       });
-      // scale: a low rumble that swells into the hit, a sub impact + body thump on it, and a high shimmer after it
+      // a little extra size, kept quiet on purpose (an explicit impact was too much): a soft low swell and a faint shimmer
       const m = tM - t0, extra = [];
       extra.push(playBuf(render(m + 3.5, (L, R, n, sr) => {
         let a1 = 0, a2 = 0, b1 = 0, b2 = 0;
@@ -508,18 +507,12 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
           a1 += .01 * ((Math.random() * 2 - 1) - a1); a2 += .01 * (a1 - a2); b1 += .01 * ((Math.random() * 2 - 1) - b1); b2 += .01 * (b1 - b2);
           L[i] = a2 * env * 18; R[i] = b2 * env * 18;
         }
-      }), t0, .8, .2));
-      extra.push(playBuf(render(2.2, (L, R, n, sr) => {
-        let ph = 0; for (let i = 0; i < n; i++) { const s = i / sr, f = 30 + 36 * Math.exp(-s * 6); ph += 6.2832 * f / sr; L[i] = R[i] = Math.sin(ph) * Math.exp(-s * 1.5) * Math.min(1, i / (sr * .004)); }
-      }), tM, .9, .15));
-      extra.push(playBuf(render(.9, (L, R, n, sr) => {
-        let l = 0, r = 0; for (let i = 0; i < n; i++) { const s = i / sr, e = Math.exp(-s * 7) * Math.min(1, i / (sr * .002)); l += .06 * ((Math.random() * 2 - 1) - l); r += .06 * ((Math.random() * 2 - 1) - r); L[i] = l * e * 3; R[i] = r * e * 3; }
-      }), tM, .5, .6));
+      }), t0, .35, .2));
       extra.push(playBuf(render(3.4, (L, R, n, sr) => {
         const f1 = NOTE(88), f2 = NOTE(95);
         for (let i = 0; i < n; i++) { const s = i / sr, e = Math.min(1, s / .7) * Math.exp(-s * .9), tr = 1 + .25 * Math.sin(6.2832 * 5.5 * s);
           L[i] = Math.sin(6.2832 * f1 * s) * e * tr * .5; R[i] = Math.sin(6.2832 * f2 * s) * e * tr * .5; }
-      }), tM + .15, .22, 1));
+      }), tM + .15, .1, 1));
       mergeState = {voices, master, lp, tM, extra};
     },
     hit() {},
@@ -754,13 +747,30 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
       lineIn(L, 1700, 400);
       A(L.sub, frames(6, .5, {transform: 'none', clipPath: 'inset(0 0 0 0)', opacity: 1}), 500, 1800, 'steps(1, end)');
       later(() => sfx('tail'), 2000);
+      // the signal never fully settles: short bursts keep hitting the word (and sometimes the rest) until it fades out
+      const outAt = 4300 + HOLD();
+      const back = {transform: 'none', clipPath: 'inset(0 0 0 0)', opacity: 1}, gone = {transform: 'translate(0,0)', clipPath: 'inset(0 0 0 0)', opacity: 0};
+      for (let at = 2300 + rand(0, 300); at < outAt + 500; at += rand(350, 750)) {
+        const len = rand(120, 280), big = Math.random() < .3;
+        A(main, frames(big ? 6 : 3, big ? 2 : .8, back), len, at, 'steps(1, end)', 'none');
+        A(r, frames(big ? 6 : 3, big ? 3 : 1.4, gone), len, at, 'steps(1, end)', 'none');
+        A(b, frames(big ? 6 : 3, big ? 3 : 1.4, gone), len, at + 20, 'steps(1, end)', 'none');
+        if (big && Math.random() < .5) A(L.sub, frames(3, .4, back), len, at, 'steps(1, end)', 'none');
+        if (big && Math.random() < .4) A(L.made, frames(3, .4, back), len, at + 40, 'steps(1, end)', 'none');
+      }
       return outro(L, 4300);
     },
     crt() {
       const L = lockup();
-      const line = el('div', 'crtline'), scan = el('div', 'scan'); stage.append(line, scan);
+      // the beam line and the opening/closing all happen on KINEX's own centre line, not the screen centre
+      const lockH = L.lock.offsetHeight, wc = L.word.offsetTop + L.word.offsetHeight / 2, pct = wc / lockH * 100;
+      const sr = stage.getBoundingClientRect(), lr = L.lock.getBoundingClientRect();
+      const yc = lr.top - sr.top + riseOffset(L) + wc;
+      L.lock.style.transformOrigin = `50% ${pct}%`;
+      const line = el('div', 'crtline'), scan = el('div', 'scan'); line.style.top = yc + 'px'; cam.append(line, scan);
       A(line, [{opacity: 1, transform: 'scaleX(0) scaleY(1)'}, {opacity: 1, transform: 'scaleX(1) scaleY(1)', offset: .45}, {opacity: 1, transform: 'scaleX(1) scaleY(6)', offset: .7}, {opacity: 0, transform: 'scaleX(1) scaleY(40)'}], 700, 100, 'cubic-bezier(.5,0,.2,1)');
-      A(L.lock, [{clipPath: 'inset(50% 0 50% 0)', filter: 'brightness(3)'}, {clipPath: 'inset(50% 0 50% 0)', filter: 'brightness(3)', offset: .3}, {clipPath: 'inset(0 0 0 0)', filter: 'brightness(1.4)', offset: .7}, {clipPath: 'inset(0 0 0 0)', filter: 'brightness(1)'}], 1100, 300, 'cubic-bezier(.3,0,.2,1)');
+      const shut = `inset(${pct}% 0 ${100 - pct}% 0)`;
+      A(L.lock, [{clipPath: shut, filter: 'brightness(3)'}, {clipPath: shut, filter: 'brightness(3)', offset: .3}, {clipPath: 'inset(0 0 0 0)', filter: 'brightness(1.4)', offset: .7}, {clipPath: 'inset(0 0 0 0)', filter: 'brightness(1)'}], 1100, 300, 'cubic-bezier(.3,0,.2,1)');
       A(scan, [{opacity: 0}, {opacity: .9, offset: .2}, {opacity: .6, offset: .6}, {opacity: 0}], 3000, 400, 'linear');
       const g = tok('--s-glow2');
       A(L.word, [{textShadow: `0 0 ${stage.clientWidth * .03}px ${g}`}, {textShadow: '0 0 0 transparent'}], 1800, 700, 'ease-out');
@@ -777,30 +787,52 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
     },
     shards() {
       const L = lockup();
+      // A jittered grid split into triangles: neighbours share every vertex, so the pieces tile the word exactly
+      // with no gaps or overlaps. When they have all landed the solid word fades in on top to hide hairline seams.
       L.word.style.color = 'transparent';
-      const n = 9, cuts = [];
-      for (let i = 0; i <= n; i++) { const x = i / n * 100; cuts.push(i === 0 ? [-5, -5] : i === n ? [105, 105] : [x + rand(-5, 5), x + rand(-5, 5)]); }
-      for (let i = 0; i < n; i++) {
-        const s = el('span', 'shard', 'KINEX');
-        const [t0, b0] = cuts[i], [t1, b1] = cuts[i + 1], mid = rand(30, 70), mx0 = (t0 + b0) / 2 + rand(-2, 2), mx1 = (t1 + b1) / 2 + rand(-2, 2);
-        s.style.clipPath = `polygon(${t0}% -10%, ${t1}% -10%, ${mx1}% ${mid}%, ${b1}% 110%, ${b0}% 110%, ${mx0}% ${mid}%)`;
-        L.word.append(s);
-        const ang = rand(0, Math.PI * 2), dist = rand(35, 60);
-        A(s, [
-          {transform: `translate(${Math.cos(ang) * dist}cqw, ${Math.sin(ang) * dist * .6}cqw) rotate(${rand(-160, 160)}deg) scale(${rand(.6, 1.4)})`, opacity: 0},
-          {opacity: 1, offset: .2},
-          {transform: 'translate(0,0) rotate(0deg) scale(1)', opacity: 1}
-        ], rand(800, 1100), 100 + i * 70, 'cubic-bezier(.2,.9,.25,1.12)');
+      const cols = 12, rows = 3, V = [];
+      for (let j = 0; j <= rows; j++) {
+        V.push([]);
+        for (let i = 0; i <= cols; i++) {
+          let x = i / cols * 100, y = j / rows * 100;
+          const inner = i > 0 && i < cols && j > 0 && j < rows;
+          if (i > 0 && i < cols) x += rand(-2.6, 2.6);
+          if (inner) y += rand(-9, 9);
+          if (i === 0) x = -6; if (i === cols) x = 106; if (j === 0) y = -15; if (j === rows) y = 115;
+          V[j].push([x, y]);
+        }
       }
+      const tris = [];
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+        const a = V[j][i], b = V[j][i + 1], c = V[j + 1][i + 1], d = V[j + 1][i];
+        if (Math.random() < .5) tris.push([a, b, c], [a, c, d]); else tris.push([a, b, d], [b, c, d]);
+      }
+      let last = 0; const pieces = [];
+      tris.forEach(tri => {
+        const s = el('span', 'shard', 'KINEX');
+        s.style.clipPath = `polygon(${tri.map(([x, y]) => `${x.toFixed(2)}% ${y.toFixed(2)}%`).join(', ')})`;
+        L.word.append(s);
+        const cx = tri.reduce((q, p) => q + p[0], 0) / 3, ang = rand(0, Math.PI * 2), dist = rand(30, 55);
+        const d = 100 + cx * 5 + rand(0, 200), dur = rand(700, 900); last = Math.max(last, d + dur);
+        A(s, [
+          {transform: `translate(${Math.cos(ang) * dist}cqw, ${Math.sin(ang) * dist * .6}cqw) rotate(${rand(-200, 200)}deg) scale(${rand(.5, 1.5)})`, opacity: 0},
+          {opacity: 1, offset: .15},
+          {transform: 'translate(0,0) rotate(0deg) scale(1)', opacity: 1}
+        ], dur, d, 'cubic-bezier(.2,.9,.25,1.08)');
+        pieces.push(s);
+      });
+      const settle = last + 60;   // every piece is home: swap the pieces for the solid word
+      pieces.forEach(s => A(s, [{opacity: 1}, {opacity: 0}], 200, settle, 'linear', 'forwards'));
+      A(L.word, [{color: 'transparent'}, {color: tok('--s-fg')}], 160, settle - 40, 'linear', 'forwards');
       A(L.made, [{opacity: 0}, {opacity: 1}], 500, 0);
       const w = stage.clientWidth, g = tok('--s-glow2');
-      A(L.word, [{textShadow: '0 0 0 transparent'}, {textShadow: `0 0 ${w * .04}px ${g}`, offset: .3}, {textShadow: '0 0 0 transparent'}], 700, 1450);
-      later(() => sfx('hit'), 1350);
-      rise(L, 1700, 700);
-      lineIn(L, 1950);
-      A(L.sub, [{opacity: 0}, {opacity: 1}], 600, 2050);
-      later(() => sfx('tail'), 2100);
-      return outro(L, 4500);
+      A(L.word, [{textShadow: '0 0 0 transparent'}, {textShadow: `0 0 ${w * .04}px ${g}`, offset: .3}, {textShadow: '0 0 0 transparent'}], 700, settle - 150);
+      later(() => sfx('hit'), settle - 100);
+      rise(L, settle + 200, 700);
+      lineIn(L, settle + 450);
+      A(L.sub, [{opacity: 0}, {opacity: 1}], 600, settle + 550);
+      later(() => sfx('tail'), settle + 600);
+      return outro(L, settle + 2800);
     },
     metal() {
       // bevelled steel letters (stacked drop-shadows = extrusion) swing up from a low camera angle; a specular glint runs across
@@ -838,29 +870,6 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
       A(L.sub, [{opacity: 0, letterSpacing: '.7em'}, {opacity: 1, letterSpacing: '.32em'}], 600, 2050);
       later(() => sfx('tail'), 2100);
       return outro(L, 3000);
-    },
-    terminal() {
-      const L = lockup();
-      const prompt = el('div', 'prompt'); splash.append(prompt);
-      const cmd = '> kinex --run';
-      const pch = letters(prompt, cmd);
-      const caret = el('span', 'caret'); prompt.append(caret);
-      prompt.style.transform = `translateY(-${L.lock.offsetHeight * .75}px)`;
-      pch.forEach((c, i) => A(c, [{opacity: 0}, {opacity: 1}], 1, 150 + i * 55, 'steps(1, end)'));
-      running.push(caret.animate([{opacity: 1}, {opacity: 0}], {duration: 530 / speed, iterations: Infinity, easing: 'steps(1, end)'}));
-      A(prompt, [{opacity: 1}, {opacity: 0}], 300, 1150);
-      const made = letters(L.made, 'Made with'), word = letters(L.word, 'KINEX'), sb = letters(L.sub, SUB());
-      made.forEach((c, i) => A(c, [{opacity: 0}, {opacity: 1}], 1, 1150 + i * 30, 'steps(1, end)'));
-      const wc = el('span', 'caret'); L.word.append(wc);
-      word.forEach((c, i) => A(c, [{opacity: 0}, {opacity: 1}], 1, 1500 + i * 130, 'steps(1, end)'));
-      A(wc, [{transform: 'translateX(-5em)', opacity: 1}, {transform: 'translateX(0)', opacity: 1}], 650, 1500, 'steps(5, start)');
-      A(wc, [{opacity: 1}, {opacity: 0}], 1, 2600, 'steps(1, end)');
-      later(() => sfx('hit'), 1500);
-      rise(L, 2250, 600);
-      lineIn(L, 2500, 400);
-      sb.forEach((c, i) => A(c, [{opacity: 0}, {opacity: 1}], 1, 2600 + i * 35, 'steps(1, end)'));
-      later(() => sfx('tail'), 2650);
-      return outro(L, 4800);
     },
     racing(id) {
       const L = lockup();
