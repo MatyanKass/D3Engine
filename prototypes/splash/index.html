@@ -211,11 +211,9 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
     {id:'ink',       g:'A', name:'Шторки',    desc:'Блоки акцентного цвета проезжают по тексту и открывают его.'},
     {id:'oled',      g:'A', name:'OLED-след', trail:true, desc:'Текст опускается сверху под шторкой, за ним тянется шлейф акцентного цвета, как на OLED-экране. Здесь след включён всегда.'},
     {id:'particles', g:'A', name:'Сборка',    desc:'Частицы влетают из-за краёв экрана и собираются в KINEX, затем надпись становится чёткой.'},
-    {id:'glitch',    g:'A', name:'Глитч',     desc:'Цифровой сбой: надпись дёргается, режется на полосы и расходится по цветам, потом собирается.'},
     {id:'crt',       g:'A', name:'Кинескоп',  desc:'Как включение старого телевизора: точка, линия, раскрытие картинки, строки развёртки и послесвечение.'},
     {id:'shards',    g:'A', name:'Осколки',   desc:'KINEX собирается из осколков, которые влетают с разных сторон и встают на место.'},
     {id:'metal',     g:'A', name:'Металл',    desc:'Объёмная металлическая надпись медленно разворачивается к зрителю, по ней пробегает блик. Лучше всего со звуком «Слияние».'},
-    {id:'epic',      g:'A', name:'Эпик', cine:true, desc:'Металлическая надпись в луче света: за ней медленно вращаются лучи, в свете висит пыль, камера медленно наезжает, в момент удара — горизонтальный блик. Кино-обработка здесь включена всегда. Лучше всего со звуком «Слияние».'},
     {id:'racing',    g:'B', name:'Гонки',     desc:'Полосы скорости, надпись влетает справа и тормозит с наклоном.'},
     {id:'pixel',     g:'B', name:'Пиксели',   desc:'KINEX собирается из крупных пикселей слева направо, подписи пиксельным шрифтом. Для пиксельных раннеров.'},
     {id:'sand',      g:'B', name:'Песочница', desc:'Песчинки падают сверху и насыпаются в буквы, снизу вверх. Для пиксельных сэндбоксов и симуляторов.'},
@@ -224,8 +222,8 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
     {id:'family',    g:'B', name:'Семейство D3',       desc:'D3 Graphics, D3 Sound и D3 Physics съезжаются в одну точку, вспышка, и из неё раскрывается Kinex.'},
   ];
   // when KINEX lands in each style (ms): sound themes with a long build-up time their climax to this moment
-  const HITS = {rise: 150, brackets: 120, kinetic: 640, neon: 820, ink: 650, oled: 700, particles: 1600, glitch: 1250, crt: 600,
-    shards: 1700, metal: 1600, epic: 1600, racing: 1000, pixel: 100, sand: 1900, light: 600, sound: 300, family: 1700};
+  const HITS = {rise: 150, brackets: 120, kinetic: 640, neon: 820, ink: 650, oled: 700, particles: 1600, crt: 900,
+    shards: 1700, metal: 1600, racing: 1000, pixel: 100, sand: 1900, light: 600, sound: 300, family: 1700};
   const PALETTES = [
     {id:'graphite', name:'Графит', bg:'#0a0b0d', fg:'#f3f4f6', sub:'#6f7784', acc:'#78b4ff', sand:'#d8c39a'},
     {id:'paper',    name:'Бумага', bg:'#f5f5f2', fg:'#111213', sub:'#85857f', acc:'#0a5cff', sand:'#a8844f'},
@@ -522,9 +520,10 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
     tail(t) {
       // the chord simply stays and dies away: hold, then a slow fade while the filter closes (no split at the end)
       const s = mergeState; if (!s) return;
+      // natural decay (like a sustained chord let go in a big room): a long exponential tail, the top end dulling as it fades
       const tt = Math.max(t, s.tM + .3);
-      s.master.gain.setValueAtTime(.3, tt + .5); s.master.gain.exponentialRampToValueAtTime(.0001, tt + 2.8);
-      s.lp.frequency.setValueAtTime(7000, tt + .5); s.lp.frequency.exponentialRampToValueAtTime(900, tt + 2.8);
+      s.master.gain.setValueAtTime(.3, tt + .6); s.master.gain.setTargetAtTime(.0001, tt + .6, 1.1);
+      s.lp.frequency.setValueAtTime(7000, tt + .6); s.lp.frequency.setTargetAtTime(700, tt + .6, 1.4);
     },
   };
   function stopMerge() {
@@ -725,44 +724,6 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
       later(() => sfx('tail'), 2600);
       return outro(L, 4900);
     },
-    glitch() {
-      const L = lockup();
-      L.word.textContent = '';
-      const main = el('span', null, 'KINEX');
-      const r = el('span', 'gl', 'KINEX'), b = el('span', 'gl', 'KINEX');
-      r.style.color = lightBg ? '#ff2a55' : '#ff3d66'; b.style.color = lightBg ? '#00a6c8' : '#2ae6ff';
-      if (lightBg) { r.style.mixBlendMode = b.style.mixBlendMode = 'multiply'; }
-      L.word.append(r, b, main);
-      const frames = (n, amp, keepEnd) => {
-        const f = [];
-        for (let i = 0; i < n; i++) {
-          const top = rand(0, 80), bot = rand(0, 100 - top - 5);
-          f.push({transform: `translate(${rand(-amp, amp)}cqw, ${rand(-amp / 4, amp / 4)}cqw)`, clipPath: Math.random() < .6 ? `inset(${top}% 0 ${bot}% 0)` : 'inset(0 0 0 0)', opacity: Math.random() < .15 ? 0 : 1, offset: i / n});
-        }
-        f.push(keepEnd); return f;
-      };
-      A(L.made, frames(8, .6, {transform: 'none', clipPath: 'inset(0 0 0 0)', opacity: 1}), 600, 0, 'steps(1, end)');
-      A(main, frames(14, 2.5, {transform: 'none', clipPath: 'inset(0 0 0 0)', opacity: 1}), 1100, 200, 'steps(1, end)');
-      A(r, frames(14, 4, {transform: 'translate(0,0)', clipPath: 'inset(0 0 0 0)', opacity: 0}), 1250, 200, 'steps(1, end)');
-      A(b, frames(14, 4, {transform: 'translate(0,0)', clipPath: 'inset(0 0 0 0)', opacity: 0}), 1250, 230, 'steps(1, end)');
-      later(() => sfx('hit'), 1250);
-      rise(L, 1450, 600);
-      lineIn(L, 1700, 400);
-      A(L.sub, frames(6, .5, {transform: 'none', clipPath: 'inset(0 0 0 0)', opacity: 1}), 500, 1800, 'steps(1, end)');
-      later(() => sfx('tail'), 2000);
-      // the signal never fully settles: short bursts keep hitting the word (and sometimes the rest) until it fades out
-      const outAt = 4300 + HOLD();
-      const back = {transform: 'none', clipPath: 'inset(0 0 0 0)', opacity: 1}, gone = {transform: 'translate(0,0)', clipPath: 'inset(0 0 0 0)', opacity: 0};
-      for (let at = 2300 + rand(0, 300); at < outAt + 500; at += rand(350, 750)) {
-        const len = rand(120, 280), big = Math.random() < .3;
-        A(main, frames(big ? 6 : 3, big ? 2 : .8, back), len, at, 'steps(1, end)', 'none');
-        A(r, frames(big ? 6 : 3, big ? 3 : 1.4, gone), len, at, 'steps(1, end)', 'none');
-        A(b, frames(big ? 6 : 3, big ? 3 : 1.4, gone), len, at + 20, 'steps(1, end)', 'none');
-        if (big && Math.random() < .5) A(L.sub, frames(3, .4, back), len, at, 'steps(1, end)', 'none');
-        if (big && Math.random() < .4) A(L.made, frames(3, .4, back), len, at + 40, 'steps(1, end)', 'none');
-      }
-      return outro(L, 4300);
-    },
     crt() {
       const L = lockup();
       // the beam line and the opening/closing all happen on KINEX's own centre line, not the screen centre
@@ -771,18 +732,29 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
       const yc = lr.top - sr.top + riseOffset(L) + wc;
       L.lock.style.transformOrigin = `50% ${pct}%`;
       const line = el('div', 'crtline'), scan = el('div', 'scan'); line.style.top = yc + 'px'; cam.append(line, scan);
-      A(line, [{opacity: 1, transform: 'scaleX(0) scaleY(1)'}, {opacity: 1, transform: 'scaleX(1) scaleY(1)', offset: .45}, {opacity: 1, transform: 'scaleX(1) scaleY(6)', offset: .7}, {opacity: 0, transform: 'scaleX(1) scaleY(40)'}], 700, 100, 'cubic-bezier(.5,0,.2,1)');
+      // softer power-on: the line fades in and draws out slowly, the picture opens gradually with a gentle glow instead of a flash
+      A(line, [
+        {opacity: 0, transform: 'scaleX(0) scaleY(1)'},
+        {opacity: .9, transform: 'scaleX(.35) scaleY(1)', offset: .25},
+        {opacity: 1, transform: 'scaleX(1) scaleY(1)', offset: .55},
+        {opacity: .6, transform: 'scaleX(1) scaleY(4)', offset: .78},
+        {opacity: 0, transform: 'scaleX(1) scaleY(14)'}
+      ], 1300, 100, 'cubic-bezier(.4,0,.2,1)');
       const shut = `inset(${pct}% 0 ${100 - pct}% 0)`;
-      A(L.lock, [{clipPath: shut, filter: 'brightness(3)'}, {clipPath: shut, filter: 'brightness(3)', offset: .3}, {clipPath: 'inset(0 0 0 0)', filter: 'brightness(1.4)', offset: .7}, {clipPath: 'inset(0 0 0 0)', filter: 'brightness(1)'}], 1100, 300, 'cubic-bezier(.3,0,.2,1)');
-      A(scan, [{opacity: 0}, {opacity: .9, offset: .2}, {opacity: .6, offset: .6}, {opacity: 0}], 3000, 400, 'linear');
+      A(L.lock, [
+        {clipPath: shut, filter: 'brightness(1.6)', opacity: 0},
+        {clipPath: shut, filter: 'brightness(1.6)', opacity: 1, offset: .35},
+        {clipPath: 'inset(0 0 0 0)', filter: 'brightness(1.2)', opacity: 1, offset: .8},
+        {clipPath: 'inset(0 0 0 0)', filter: 'brightness(1)', opacity: 1}
+      ], 1600, 350, 'cubic-bezier(.45,0,.2,1)');
+      A(scan, [{opacity: 0}, {opacity: .7, offset: .25}, {opacity: .5, offset: .6}, {opacity: 0}], 3200, 500, 'ease-in-out');
       const g = tok('--s-glow2');
-      A(L.word, [{textShadow: `0 0 ${stage.clientWidth * .03}px ${g}`}, {textShadow: '0 0 0 transparent'}], 1800, 700, 'ease-out');
-      A(L.word, [{opacity: 1}, {opacity: .85, offset: .1}, {opacity: 1, offset: .2}, {opacity: .9, offset: .55}, {opacity: 1}], 1600, 900, 'steps(1, end)');
-      later(() => sfx('hit'), 600);
-      rise(L, 1700, 700);
-      lineIn(L, 1950);
-      A(L.sub, [{opacity: 0}, {opacity: 1}], 500, 2050);
-      later(() => sfx('tail'), 2100);
+      A(L.word, [{textShadow: `0 0 ${stage.clientWidth * .02}px ${g}`}, {textShadow: '0 0 0 transparent'}], 2200, 900, 'ease-out');
+      later(() => sfx('hit'), 900);
+      rise(L, 2000, 750);
+      lineIn(L, 2250);
+      A(L.sub, [{opacity: 0}, {opacity: 1}], 600, 2350);
+      later(() => sfx('tail'), 2400);
       // turn-off: collapse to a line, then a dot
       const at = 4300 + HOLD();
       A(L.lock, [{transform: 'scale(1,1)', filter: 'brightness(1)'}, {transform: 'scale(1,.02)', filter: 'brightness(3)', offset: .6}, {transform: 'scale(0,.02)', filter: 'brightness(4)', opacity: 0}], 450, at, 'cubic-bezier(.6,0,.4,1)', 'forwards');
@@ -841,25 +813,6 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
       // bevelled steel letters (stacked drop-shadows = extrusion) swing up from a low camera angle; a specular glint runs across
       const L = lockup();
       L.word.classList.add('metal');
-      A(L.word, [
-        {opacity: 0, transform: 'perspective(40cqw) rotateX(64deg) translateY(35%) scale(.7)'},
-        {opacity: 1, transform: 'perspective(40cqw) rotateX(32deg) translateY(12%) scale(.86)', offset: .35},
-        {opacity: 1, transform: 'perspective(40cqw) rotateX(0deg) translateY(0) scale(1)'}
-      ], 1600, 0, 'cubic-bezier(.25,.6,.2,1)');
-      A(L.word, [{backgroundPosition: '160% 0, 0 0'}, {backgroundPosition: '-60% 0, 0 0'}], 900, 1350, 'ease-in-out');
-      A(L.made, [{opacity: 0, letterSpacing: '1em'}, {opacity: 1, letterSpacing: '.55em'}], 700, 1100);
-      later(() => sfx('hit'), 1600);
-      rise(L, 1850, 600);
-      lineIn(L, 2000, 500);
-      A(L.sub, [{opacity: 0, letterSpacing: '.7em'}, {opacity: 1, letterSpacing: '.32em'}], 600, 2050);
-      later(() => sfx('tail'), 2100);
-      return outro(L, 3000);
-    },
-    epic() {
-      const L = lockup();
-      L.word.classList.add('metal');
-      const rays = el('div', 'rays'); splash.insertBefore(rays, L.lock);
-      A(rays, [{opacity: 0, transform: 'rotate(-4deg)'}, {opacity: .25, offset: .35}, {opacity: .75, offset: .5}, {opacity: .35, transform: 'rotate(10deg)'}], 3200, 0, 'linear');
       A(L.word, [
         {opacity: 0, transform: 'perspective(40cqw) rotateX(64deg) translateY(35%) scale(.7)'},
         {opacity: 1, transform: 'perspective(40cqw) rotateX(32deg) translateY(12%) scale(.86)', offset: .35},
@@ -1140,7 +1093,7 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
         if (id !== playId) return;
         if ($('loop').checked) current = (current + 1) % STYLES.length;
         play();
-      }, end + tail + 1600);   // let the sound's tail ring out before the next run
+      }, end + tail + (theme() === 'merge' ? 3200 : 1600));   // let the sound's tail ring out before the next run
     };
     delay ? later(run, delay) : run();
   }
