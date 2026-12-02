@@ -1,0 +1,330 @@
+<title>Kinex Splash Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=JetBrains+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: one 16:9 "screen" (what the player sees on launch) with a control strip under it. Single dark workshop look on purpose. */
+:root{
+  color-scheme: dark;
+  --page:#0f1114; --panel:#171a1f; --edge:#262b33; --ink:#e8eaed; --muted:#8b939e; --accent:#9fd3ff;
+  --f-display:'Unbounded', 'Arial Black', system-ui, sans-serif;
+  --f-mono:'JetBrains Mono', ui-monospace, Consolas, monospace;
+  --f-ui:'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+*{box-sizing:border-box}
+body{background:var(--page);color:var(--ink);font-family:var(--f-ui);
+  padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));padding-block:24px 40px}
+.wrap{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+header{display:flex;flex-direction:column;gap:6px}
+.eyebrow{font:500 12px/1 var(--f-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{margin:0;font:600 clamp(22px,3vw,30px)/1.15 var(--f-ui);text-wrap:balance}
+header p{margin:0;color:var(--muted);max-width:68ch;line-height:1.5}
+
+/* ---- the screen ---- */
+.stage{position:relative;width:100%;max-width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:10px;
+  container-type:inline-size;background:var(--s-bg);border:1px solid var(--edge);
+  --s-bg:#0a0b0d; --s-fg:#f3f4f6; --s-sub:#6f7784; --s-line:#353b44; --s-glow:rgba(160,215,255,.85); --s-glow2:rgba(90,160,255,.45)}
+.stage[data-bg="light"]{--s-bg:#f5f5f2; --s-fg:#111213; --s-sub:#85857f; --s-line:#cbcbc5; --s-glow:rgba(0,0,0,.25); --s-glow2:rgba(0,0,0,.12)}
+.splash{position:absolute;inset:0;display:grid;place-items:center}
+canvas.fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.lock{position:relative;display:flex;flex-direction:column;align-items:center;gap:1.3cqw}
+.made{font:500 1.15cqw/1 var(--f-mono);letter-spacing:.55em;padding-left:.55em;text-transform:uppercase;color:var(--s-sub);position:relative}
+.word{font:700 9.5cqw/1 var(--f-display);letter-spacing:.03em;color:var(--s-fg);position:relative;white-space:nowrap}
+.line{width:20cqw;height:max(1px,.12cqw);background:var(--s-line);position:relative;overflow:hidden}
+.shine{position:absolute;inset:0;background:linear-gradient(90deg,transparent,var(--s-glow),transparent)}
+.sub{font:400 1.75cqw/1 var(--f-mono);letter-spacing:.32em;padding-left:.32em;color:var(--s-sub);white-space:nowrap;position:relative}
+.ch{display:inline-block;will-change:transform,opacity}
+.brow{display:flex;align-items:center;gap:1cqw;font:400 1.75cqw/1 var(--f-mono);color:var(--s-sub)}
+.brow .br{color:var(--s-fg);opacity:.55;font-weight:500}
+.brow .sub{padding-left:.32em}
+.wipe{position:absolute;inset:-6% -1.5%;background:var(--s-fg)}
+.wipe.dim{background:var(--s-sub)}
+.word.neon{text-shadow:0 0 0 transparent}
+
+/* ---- controls ---- */
+.controls{display:flex;flex-direction:column;gap:12px;background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:14px}
+.styles{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:500 14px/1 var(--f-ui);color:var(--ink);background:transparent;border:1px solid var(--edge);border-radius:999px;padding:9px 14px;cursor:pointer}
+.chip:hover{border-color:#3a414b}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--page);border-color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}
+.btn{font:600 14px/1 var(--f-ui);background:var(--accent);color:#0b1520;border:0;border-radius:8px;padding:10px 16px;cursor:pointer}
+label{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:14px}
+select{font:500 14px var(--f-ui);background:var(--page);color:var(--ink);border:1px solid var(--edge);border-radius:6px;padding:6px 8px}
+.seg{display:inline-flex;border:1px solid var(--edge);border-radius:8px;overflow:hidden}
+.seg button{font:500 13px/1 var(--f-ui);background:transparent;color:var(--muted);border:0;padding:8px 12px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--edge);color:var(--ink)}
+.desc{margin:0;color:var(--muted);font-size:14px;line-height:1.5}
+.desc b{color:var(--ink);font-weight:600}
+.kbd{font:500 12px var(--f-mono);color:var(--muted)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">D3 Engine · прототип заставки</div>
+    <h1>Made with Kinex — стили заставки</h1>
+    <p>Так игра на движке будет встречать игрока при запуске. Выбери стиль, поменяй фон и скорость, сравни. Это черновик для выбора, в движке заставка будет сделана заново.</p>
+  </header>
+
+  <div class="stage" id="stage" data-bg="dark" role="img" aria-label="Заставка Made with Kinex, D3 Engine">
+    <div class="splash" id="splash"></div>
+    <canvas class="fx" id="fx"></canvas>
+  </div>
+
+  <div class="controls">
+    <div class="styles" id="styles"></div>
+    <div class="row">
+      <button class="btn" id="replay" type="button">Повторить</button>
+      <span class="seg" id="bgSeg">
+        <button type="button" data-bg="dark" aria-pressed="true">Тёмный фон</button>
+        <button type="button" data-bg="light" aria-pressed="false">Светлый фон</button>
+      </span>
+      <label for="speed">Скорость
+        <select id="speed">
+          <option value="0.5">0.5×</option>
+          <option value="1" selected>1×</option>
+          <option value="1.5">1.5×</option>
+        </select>
+      </label>
+      <label for="loop"><input type="checkbox" id="loop"> По кругу все стили</label>
+      <span class="kbd">Пробел — повтор · ← → — стиль</span>
+    </div>
+    <p class="desc" id="desc"></p>
+  </div>
+</div>
+
+<script>
+(() => {
+  const STYLES = [
+    {id:'rise',      name:'Подъём',   desc:'Kinex проявляется и через полсекунды поднимается вверх, под ним прочерчивается линия и появляется D3 Engine.'},
+    {id:'brackets',  name:'Скобки',   desc:'Kinex проявляется, затем [ D3 Engine ] раскрывается из центра: скобки разъезжаются в стороны.'},
+    {id:'kinetic',   name:'Кинетика', desc:'Буквы KINEX падают по одной с отскоком, как физические тела. Отсылка к D3 Physics.'},
+    {id:'neon',      name:'Неон',     desc:'Надпись включается с мерцанием, как неоновая трубка, и остаётся со свечением. По линии пробегает блик.'},
+    {id:'ink',       name:'Шторки',   desc:'Сплошные блоки проезжают по тексту и открывают его. Хорошо смотрится на светлом фоне, в чёрно-белом стиле.'},
+    {id:'particles', name:'Сборка',   desc:'Частицы слетаются и собираются в слово KINEX, затем надпись становится чёткой.'},
+  ];
+  const EASE = 'cubic-bezier(.2,.7,.1,1)';
+  const stage = document.getElementById('stage');
+  const splash = document.getElementById('splash');
+  const cv = document.getElementById('fx');
+  const ctx = cv.getContext('2d');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  let current = 0, speed = 1, running = [], timers = [], raf = 0, playId = 0;
+
+  const A = (node, kf, dur, delay = 0, easing = EASE) => {
+    const an = node.animate(kf, {duration: dur / speed, delay: delay / speed, easing, fill: 'both'});
+    running.push(an); return an;
+  };
+  const later = (fn, ms) => timers.push(setTimeout(fn, ms / speed));
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  const letters = (node, text) => { node.textContent = ''; return [...text].map(c => { const s = el('span', 'ch', c === ' ' ? ' ' : c); node.append(s); return s; }); };
+
+  function reset() {
+    running.forEach(a => a.cancel()); running = [];
+    timers.forEach(clearTimeout); timers = [];
+    cancelAnimationFrame(raf);
+    ctx.clearRect(0, 0, cv.width, cv.height); cv.style.opacity = 1;
+    splash.innerHTML = '';
+  }
+
+  // Shared lockup: MADE WITH / KINEX / line / D3 ENGINE
+  function lockup({line = true, brackets = false} = {}) {
+    const lock = el('div', 'lock');
+    const made = el('div', 'made', 'Made with');
+    const word = el('div', 'word', 'KINEX');
+    lock.append(made, word);
+    let ln = null, sub, row = null, bl = null, br = null;
+    if (line) { ln = el('div', 'line'); lock.append(ln); }
+    if (brackets) {
+      row = el('div', 'brow'); bl = el('span', 'br', '['); sub = el('span', 'sub', 'D3 ENGINE'); br = el('span', 'br', ']');
+      row.append(bl, sub, br); lock.append(row);
+    } else { sub = el('div', 'sub', 'D3 ENGINE'); lock.append(sub); }
+    splash.append(lock);
+    return {lock, made, word, line: ln, sub, row, bl, br};
+  }
+  // How far the lockup starts lower so that MADE WITH + KINEX sit dead centre before the rise.
+  const riseOffset = L => (L.lock.offsetHeight - (L.word.offsetTop + L.word.offsetHeight)) / 2;
+  const rise = (L, at, dur = 800) => A(L.lock, [{transform: `translateY(${riseOffset(L)}px)`}, {transform: 'translateY(0)'}], dur, at, 'cubic-bezier(.6,0,.15,1)');
+  const outro = (L, at) => { A(L.lock, [{opacity: 1}, {opacity: 0}], 700, at, 'ease-in'); return at + 700; };
+
+  const PLAY = {
+    rise() {
+      const L = lockup();
+      A(L.made, [{opacity: 0, transform: 'translateY(.8em)'}, {opacity: 1, transform: 'none'}], 500, 0);
+      A(L.word, [{opacity: 0, filter: 'blur(10px)', transform: 'scale(1.04)'}, {opacity: 1, filter: 'blur(0)', transform: 'none'}], 700, 120);
+      rise(L, 650);
+      A(L.line, [{transform: 'scaleX(0)', opacity: 0}, {transform: 'scaleX(1)', opacity: 1}], 700, 1000);
+      A(L.sub, [{opacity: 0, transform: 'translateY(-.5em)', letterSpacing: '.6em'}, {opacity: 1, transform: 'none', letterSpacing: '.32em'}], 800, 1150);
+      return outro(L, 4200);
+    },
+    brackets() {
+      const L = lockup({line: false, brackets: true});
+      A(L.made, [{opacity: 0}, {opacity: 1}], 500, 0);
+      A(L.word, [{opacity: 0, transform: 'scale(1.08)'}, {opacity: 1, transform: 'none'}], 800, 100);
+      rise(L, 650);
+      const half = L.sub.offsetWidth / 2 + L.row.offsetWidth * 0.02;
+      A(L.bl, [{opacity: 0, transform: `translateX(${half}px)`}, {opacity: 1, transform: `translateX(${half}px)`, offset: .3}, {opacity: 1, transform: 'none'}], 900, 950);
+      A(L.br, [{opacity: 0, transform: `translateX(${-half}px)`}, {opacity: 1, transform: `translateX(${-half}px)`, offset: .3}, {opacity: 1, transform: 'none'}], 900, 950);
+      A(L.sub, [{clipPath: 'inset(0 50% 0 50%)', opacity: .2}, {clipPath: 'inset(0 50% 0 50%)', opacity: .2, offset: .3}, {clipPath: 'inset(0 0 0 0)', opacity: 1}], 900, 950);
+      return outro(L, 4200);
+    },
+    kinetic() {
+      const L = lockup();
+      const chars = letters(L.word, 'KINEX');
+      A(L.made, [{opacity: 0}, {opacity: 1}], 400, 0);
+      chars.forEach((c, i) => {
+        const r = (i % 2 ? 1 : -1) * (6 + i * 2);
+        A(c, [
+          {transform: `translateY(-160%) rotate(${r}deg)`, opacity: 0},
+          {transform: `translateY(-60%) rotate(${r / 2}deg)`, opacity: 1, offset: .25},
+          {transform: 'translateY(7%) rotate(0deg) scaleY(.9)', opacity: 1, offset: .55},
+          {transform: 'translateY(-4%) rotate(0deg) scaleY(1.03)', opacity: 1, offset: .75},
+          {transform: 'translateY(0) rotate(0deg)', opacity: 1}
+        ], 950, 120 + i * 85, 'cubic-bezier(.35,0,.35,1)');
+      });
+      rise(L, 1050, 700);
+      A(L.line, [{transform: 'scaleX(0)'}, {transform: 'scaleX(1)'}], 600, 1300);
+      letters(L.sub, 'D3 ENGINE').forEach((c, i) => A(c, [{opacity: 0, transform: 'translateY(.6em)'}, {opacity: 1, transform: 'none'}], 400, 1400 + i * 35));
+      return outro(L, 4300);
+    },
+    neon() {
+      const L = lockup();
+      L.word.classList.add('neon');
+      const chars = letters(L.word, 'KINEX');
+      const w = stage.clientWidth;
+      const g = getComputedStyle(stage);
+      const glow = `0 0 ${w * .006}px ${g.getPropertyValue('--s-glow')}, 0 0 ${w * .025}px ${g.getPropertyValue('--s-glow2')}`;
+      const glowHi = `0 0 ${w * .01}px ${g.getPropertyValue('--s-glow')}, 0 0 ${w * .05}px ${g.getPropertyValue('--s-glow2')}`;
+      A(L.made, [{opacity: 0}, {opacity: 1}], 400, 0);
+      const seq = [0.0, 0.42, 0.13, 0.27, 0.36];
+      chars.forEach((c, i) => A(c, [
+        {opacity: 0}, {opacity: 1, offset: .12}, {opacity: .12, offset: .2}, {opacity: .9, offset: .32},
+        {opacity: .3, offset: .4}, {opacity: 1, offset: .6}, {opacity: .75, offset: .7}, {opacity: 1}
+      ], 900, 150 + seq[i] * 700, 'linear'));
+      A(L.word, [{textShadow: '0 0 0 transparent'}, {textShadow: glowHi, offset: .6}, {textShadow: glow}], 1400, 300, 'ease-out');
+      rise(L, 1000, 700);
+      const shine = el('div', 'shine'); L.line.append(shine);
+      A(L.line, [{opacity: 0}, {opacity: 1}], 300, 1300);
+      A(shine, [{transform: 'translateX(-100%)'}, {transform: 'translateX(100%)'}], 900, 1400, 'ease-in-out');
+      A(L.sub, [{opacity: 0}, {opacity: .4, offset: .3}, {opacity: .15, offset: .45}, {opacity: 1}], 700, 1500, 'linear');
+      return outro(L, 4300);
+    },
+    ink() {
+      const L = lockup({line: false});
+      const block = (node, cls, dur, at) => {
+        const txt = node.textContent; node.textContent = '';
+        const inner = el('span', null, txt); const wipe = el('span', 'wipe' + (cls ? ' ' + cls : ''));
+        node.append(inner, wipe);
+        A(wipe, [
+          {transform: 'scaleX(0)', transformOrigin: 'left center'},
+          {transform: 'scaleX(1)', transformOrigin: 'left center', offset: .5},
+          {transform: 'scaleX(1)', transformOrigin: 'right center', offset: .501},
+          {transform: 'scaleX(0)', transformOrigin: 'right center'}
+        ], dur, at, 'cubic-bezier(.7,0,.3,1)');
+        A(inner, [{opacity: 0}, {opacity: 0, offset: .5}, {opacity: 1, offset: .501}, {opacity: 1}], dur, at, 'linear');
+      };
+      block(L.made, 'dim', 700, 0);
+      block(L.word, '', 1000, 150);
+      rise(L, 1050, 700);
+      block(L.sub, 'dim', 800, 1300);
+      return outro(L, 4300);
+    },
+    particles() {
+      const L = lockup();
+      [L.made, L.word, L.line, L.sub].forEach(n => n.style.opacity = 0);
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      const W = cv.width = Math.round(stage.clientWidth * dpr), H = cv.height = Math.round(stage.clientHeight * dpr);
+      // Rasterise the word exactly where the DOM will show it (before the rise, so shift by the rise offset).
+      const sr = stage.getBoundingClientRect(), wr = L.word.getBoundingClientRect(), off = riseOffset(L);
+      const cs = getComputedStyle(L.word);
+      const o = document.createElement('canvas'); o.width = W; o.height = H;
+      const oc = o.getContext('2d');
+      oc.font = `${cs.fontWeight} ${parseFloat(cs.fontSize) * dpr}px ${cs.fontFamily}`;
+      if ('letterSpacing' in oc) oc.letterSpacing = `${parseFloat(cs.letterSpacing) * dpr || 0}px`;
+      oc.textBaseline = 'middle'; oc.textAlign = 'center'; oc.fillStyle = '#000';
+      oc.fillText('KINEX', (wr.left - sr.left + wr.width / 2) * dpr, (wr.top - sr.top + wr.height / 2 + off) * dpr);
+      const data = oc.getImageData(0, 0, W, H).data;
+      let step = Math.max(2, Math.round(W / 300));
+      let pts = [];
+      for (let y = 0; y < H; y += step) for (let x = 0; x < W; x += step) if (data[(y * W + x) * 4 + 3] > 128) pts.push([x, y]);
+      while (pts.length > 4000) { pts = pts.filter((_, i) => i % 2 === 0); step *= 1.4; }
+      const P = pts.map(([tx, ty]) => {
+        const a = Math.random() * Math.PI * 2, r = (0.35 + Math.random() * 0.6) * Math.max(W, H);
+        return {sx: W / 2 + Math.cos(a) * r, sy: H / 2 + Math.sin(a) * r, tx, ty, d: Math.random() * 450, s: Math.max(1, step * .8)};
+      });
+      const fg = getComputedStyle(stage).getPropertyValue('--s-fg').trim();
+      const t0 = performance.now(), DUR = 1300;
+      const ease = t => 1 - Math.pow(1 - t, 4);
+      const frame = now => {
+        const el_ = (now - t0) * speed;
+        ctx.clearRect(0, 0, W, H); ctx.fillStyle = fg;
+        let done = true;
+        for (const p of P) {
+          let t = (el_ - p.d) / DUR; if (t < 1) done = false; t = Math.max(0, Math.min(1, t));
+          const e = ease(t), swirl = (1 - e) * 0.9;
+          const x = p.sx + (p.tx - p.sx) * e + Math.sin(e * 6 + p.d) * swirl * 40 * dpr;
+          const y = p.sy + (p.ty - p.sy) * e + Math.cos(e * 6 + p.d) * swirl * 40 * dpr;
+          ctx.globalAlpha = 0.25 + 0.75 * e; ctx.fillRect(x, y, p.s, p.s);
+        }
+        ctx.globalAlpha = 1;
+        if (!done) raf = requestAnimationFrame(frame);
+      };
+      raf = requestAnimationFrame(frame);
+      A(L.made, [{opacity: 0}, {opacity: 1}], 500, 200);
+      A(L.word, [{opacity: 0}, {opacity: 1}], 350, 1650);
+      A(cv, [{opacity: 1}, {opacity: 0}], 400, 1750);
+      rise(L, 2050, 700);
+      A(L.line, [{opacity: 0, transform: 'scaleX(0)'}, {opacity: 1, transform: 'scaleX(1)'}], 600, 2300);
+      A(L.sub, [{opacity: 0, transform: 'translateY(-.5em)'}, {opacity: 1, transform: 'none'}], 600, 2450);
+      return outro(L, 4800);
+    },
+  };
+
+  function play() {
+    const id = ++playId;
+    reset();
+    const st = STYLES[current];
+    document.getElementById('desc').innerHTML = `<b>${st.name}.</b> ${st.desc}`;
+    document.querySelectorAll('.chip').forEach((c, i) => c.setAttribute('aria-pressed', String(i === current)));
+    if (reduced) { // reduced motion: final layout with a gentle fade only
+      const L = lockup(); A(L.lock, [{opacity: 0}, {opacity: 1}], 400, 0); return;
+    }
+    const end = PLAY[st.id]();
+    later(() => {
+      if (id !== playId) return;
+      if (document.getElementById('loop').checked) { current = (current + 1) % STYLES.length; }
+      play();
+    }, end + 700);
+  }
+
+  const box = document.getElementById('styles');
+  STYLES.forEach((s, i) => {
+    const b = el('button', 'chip', s.name); b.type = 'button'; b.setAttribute('aria-pressed', 'false');
+    b.addEventListener('click', () => { current = i; play(); });
+    box.append(b);
+  });
+  document.getElementById('replay').addEventListener('click', play);
+  document.getElementById('speed').addEventListener('change', e => { speed = parseFloat(e.target.value); play(); });
+  document.getElementById('loop').addEventListener('change', play);
+  document.querySelectorAll('#bgSeg button').forEach(b => b.addEventListener('click', () => {
+    stage.dataset.bg = b.dataset.bg;
+    document.querySelectorAll('#bgSeg button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    play();
+  }));
+  addEventListener('keydown', e => {
+    if (e.target.closest('select,input')) return;
+    if (e.code === 'Space') { e.preventDefault(); play(); }
+    if (e.key === 'ArrowRight') { current = (current + 1) % STYLES.length; play(); }
+    if (e.key === 'ArrowLeft') { current = (current - 1 + STYLES.length) % STYLES.length; play(); }
+  });
+  let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(play, 250); });
+
+  const start = () => play();
+  (document.fonts && document.fonts.load)
+    ? Promise.all([document.fonts.load('700 80px Unbounded'), document.fonts.load('400 20px "JetBrains Mono"')]).catch(() => {}).then(start)
+    : start();
+})();
+</script>
