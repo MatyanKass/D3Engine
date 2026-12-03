@@ -74,6 +74,9 @@ class Renderer2D {
   // Renders and presents. drawable 0x0 (minimized) -> Skipped, nothing touched.
   PresentResult present(const Frame2D& frame, int drawable_width, int drawable_height);
 
+  // Creates or replaces a texture usable as SpriteDraw::image = key (RGBA8, top row first).
+  bool set_texture_rgba(const std::string& key, int width, int height, const std::vector<std::uint8_t>& rgba);
+
   gfx::Context& context();
   bool ready() const { return ready_; }
   // Validation-layer errors/warnings seen in this process (0 if validation is off).

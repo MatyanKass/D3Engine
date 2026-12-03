@@ -2,7 +2,7 @@
   "components": {
     "Light2D": {
       "kind": "point",
-      "power": 0.6,
+      "power": 0.15,
       "temperature_k": 3200
     },
     "Transform2D": {

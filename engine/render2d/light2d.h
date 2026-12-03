@@ -1,13 +1,14 @@
-// Kinex (D3 Engine) — 2D light behind an interface. The real backend is the
-// GPU light transport of D3Graphics (`d3graphics2d`, d3::g2d::Renderer2D:
-// spectral rays, mirrors, glass, TIR, haze) — not wired yet: its renderer was
-// not on the D3Graphics `feat/2d-light` branch when this was written.
-// Until then make_light2d_raypath() is the stand-in: one CPU ray path per beam
-// (mirror reflection, glass refraction/TIR, stops on solids) drawn as glowing
-// additive quads.
+// Kinex (D3 Engine) — 2D light behind an interface.
+//   make_light2d_g2d():     GPU light transport of D3Graphics (`d3graphics2d`,
+//                           d3::g2d::Renderer2D: spectral rays, mirrors, glass,
+//                           TIR, haze), composited additively over the sprites.
+//   make_light2d_raypath(): CPU fallback/stand-in: one ray path per beam
+//                           (mirror reflection, glass refraction/TIR, stops on
+//                           solids) drawn as glowing additive quads.
 #pragma once
 
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "core/ids.h"
@@ -42,9 +43,20 @@ struct LightSurface2 {
   EntityId entity = kNoEntity;
 };
 
+// The same surfaces as whole shapes (what d3graphics2d wants).
+struct LightShape2 {
+  LightSurface2::Kind kind = LightSurface2::Solid;
+  std::vector<vec2> pts;  // closed CCW polygon; mirrors without a polygon: open polyline
+  bool closed = true;
+  float ior = 1.5f, abbe = 50.0f, roughness = 0.0f, bevel = 0.0f, height = 0.0f;
+  vec3 tint{1.0f, 1.0f, 1.0f};
+  EntityId entity = kNoEntity;
+};
+
 struct Light2DScene {
   std::vector<LightSource2> lights;
   std::vector<LightSurface2> surfaces;
+  std::vector<LightShape2> shapes;
 };
 
 struct LightFrame {
@@ -53,18 +65,30 @@ struct LightFrame {
   // Backends without GPU access add their light as additive sprites here.
   std::vector<SpriteDraw>* overlay = nullptr;
   int layer = 1000;  // draw order for overlay sprites (on top of the scene)
+  // GPU backends hand their image to the sprite renderer as a texture.
+  Renderer2D* renderer = nullptr;
+  bool offline = false;  // screenshot quality (more rays) instead of real time
 };
 
 class ILight2DBackend {
  public:
   virtual ~ILight2DBackend() = default;
   virtual const char* name() const = 0;
+  // GPU backends create their resources on the renderer's device. False = unusable.
+  virtual bool init_gpu(Renderer2D& renderer) {
+    (void)renderer;
+    return true;
+  }
   virtual void set_scene(const Light2DScene& scene) = 0;
   virtual void render(LightFrame& frame) = 0;
 };
 
 // CPU ray-path stand-in (see the header comment).
 std::unique_ptr<ILight2DBackend> make_light2d_raypath();
+// D3Graphics 2D light; nullptr when built without it.
+std::unique_ptr<ILight2DBackend> make_light2d_g2d();
+// "g2d" (falls back to raypath if the GPU backend cannot start) or "raypath".
+std::unique_ptr<ILight2DBackend> make_light2d(const std::string& name, Renderer2D& renderer);
 
 // Approximate color of a black body at temperature_k, max component 1.
 vec3 blackbody_rgb(float temperature_k);

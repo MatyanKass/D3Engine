@@ -6,7 +6,8 @@ generated from it. Stage 1 is 2D. Design: [`docs/specs/2026-12-02-d3engine-desig
 
 Status: v0.0.1 skeleton — core, command registry with journal/undo/why, 2D scene stored as a folder of JSON files,
 SDL3 window, Vulkan 2D sprite renderer (window or headless), Box2D v3 physics, Luau scripts in a sandbox.
-The 2D light is a CPU ray-path stand-in until the D3Graphics `d3graphics2d` GPU light is wired in. MCP comes next.
+2D light: the D3Graphics `d3graphics2d` GPU light transport (mirrors, glass, haze) composited over the sprites;
+`--light raypath` selects a simple CPU fallback. MCP comes next.
 
 ## Build (Windows)
 
@@ -40,7 +41,7 @@ across Windows and Android. Use `d3::detmath::sin/cos/sqrt`, `d3::Rng` and `d3::
 ```bat
 kinex --version
 kinex --dump-manifest > manifest.json
-kinex run templates/2d-empty [--validation]                        :: window, Esc to quit
+kinex run templates/2d-empty [--light g2d|raypath] [--validation]  :: window, Esc to quit
 kinex shot templates/2d-empty --out shot.png --steps 120 [--width 1280 --height 720]  :: headless PNG
 ```
 
@@ -61,7 +62,7 @@ engine/commands   registry, schema validator, journal (undo/redo/why), built-in 
 engine/scene      entity tree, components, scene, JSON folder (de)serialization, describe
 engine/physics2d  IPhysics2D + Box2D v3 backend (fixed 60 Hz, state hash)
 engine/script     Luau VM: sandbox, registry-generated API, events
-engine/render2d   Vulkan sprite renderer, ILight2DBackend (+ CPU ray-path stand-in), PNG I/O
+engine/render2d   Vulkan sprite renderer, ILight2DBackend (d3graphics2d via g2d_bridge, CPU ray-path fallback), PNG I/O
 engine/platform   SDL3 window and input
 engine/runtime    World (project + physics + scripts, fixed step), headless shot
 apps/kinex        command-line app

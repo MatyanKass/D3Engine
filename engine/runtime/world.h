@@ -35,7 +35,9 @@ class World {
   std::uint64_t steps() const { return steps_; }
 
   // Camera (first entity with Camera2D), sprites, mirror/glass outlines and the light.
-  void build_frame(Frame2D& frame, ILight2DBackend& light, int width, int height) const;
+  // renderer: lets a GPU light backend upload its image; offline = screenshot quality.
+  void build_frame(Frame2D& frame, ILight2DBackend& light, int width, int height, Renderer2D* renderer = nullptr,
+                   bool offline = false) const;
   // Light-relevant content of the scene in world space.
   Light2DScene light_scene() const;
 

@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/log.h"
 #include "render2d/light2d.h"
 
 namespace d3 {
@@ -175,5 +176,23 @@ std::vector<LightPathPoint> trace_light_path(const Light2DScene& scene, vec2 o, 
 }
 
 std::unique_ptr<ILight2DBackend> make_light2d_raypath() { return std::make_unique<RayPathLight>(); }
+
+}  // namespace d3
+
+namespace d3 {
+
+#ifndef KINEX_HAS_G2D
+std::unique_ptr<ILight2DBackend> make_light2d_g2d() { return nullptr; }
+#endif
+
+std::unique_ptr<ILight2DBackend> make_light2d(const std::string& name, Renderer2D& renderer) {
+  if (name == "g2d") {
+    if (auto g = make_light2d_g2d(); g && g->init_gpu(renderer)) return g;
+    Log::warn("light2d: d3graphics2d unavailable, using the ray-path stand-in");
+  }
+  auto r = make_light2d_raypath();
+  r->init_gpu(renderer);
+  return r;
+}
 
 }  // namespace d3

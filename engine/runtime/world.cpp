@@ -1,6 +1,7 @@
 // Running world. See world.h.
 #include "runtime/world.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "commands/builtin.h"
@@ -31,9 +32,14 @@ vec2 normalized(vec2 v) {
 }
 
 // Closed polygon (world, CCW after transform unless mirrored) -> surfaces.
-void add_polygon(Light2DScene& ls, const std::vector<vec2>& pts, LightSurface2::Kind kind, float ior, vec3 tint,
-                 EntityId id) {
-  if (pts.size() < 2) return;
+LightShape2& add_polygon(Light2DScene& ls, const std::vector<vec2>& pts, LightSurface2::Kind kind, float ior,
+                         vec3 tint, EntityId id) {
+  LightShape2& shape = ls.shapes.emplace_back();
+  shape.kind = kind;
+  shape.ior = ior;
+  shape.tint = tint;
+  shape.entity = id;
+  if (pts.size() < 2) return shape;
   // Signed area decides the outward side (a negative scale flips the winding).
   float area = 0.0f;
   for (std::size_t i = 0; i < pts.size(); ++i) {
@@ -53,6 +59,9 @@ void add_polygon(Light2DScene& ls, const std::vector<vec2>& pts, LightSurface2::
     s.entity = id;
     ls.surfaces.push_back(s);
   }
+  shape.pts = pts;
+  if (side < 0.0f) std::reverse(shape.pts.begin(), shape.pts.end());  // keep CCW
+  return shape;
 }
 
 std::vector<vec2> collider_outline(const Collider2D& c) {
@@ -174,8 +183,15 @@ Light2DScene World::light_scene() const {
       std::vector<vec2> pts;
       for (vec2 p : local) pts.push_back(to_world(w, p));
       if (!e.mirror->polygon.empty()) {
-        add_polygon(ls, pts, LightSurface2::Mirror, 1.0f, e.mirror->albedo, id);
+        add_polygon(ls, pts, LightSurface2::Mirror, 1.0f, e.mirror->albedo, id).roughness = e.mirror->roughness;
       } else {
+        LightShape2& shape = ls.shapes.emplace_back();
+        shape.kind = LightSurface2::Mirror;
+        shape.pts = pts;
+        shape.closed = false;
+        shape.tint = e.mirror->albedo;
+        shape.roughness = e.mirror->roughness;
+        shape.entity = id;
         for (std::size_t i = 1; i < pts.size(); ++i) {
           LightSurface2 s;
           s.kind = LightSurface2::Mirror;
@@ -194,19 +210,25 @@ Light2DScene World::light_scene() const {
       if (local.empty() && e.collider) local = collider_outline(*e.collider);
       std::vector<vec2> pts;
       for (vec2 p : local) pts.push_back(to_world(w, p));
-      add_polygon(ls, pts, LightSurface2::Glass, e.glass->ior_d, e.glass->albedo, id);
+      LightShape2& g = add_polygon(ls, pts, LightSurface2::Glass, e.glass->ior_d, e.glass->albedo, id);
+      g.abbe = e.glass->abbe;
+      g.roughness = e.glass->roughness;
+      g.bevel = e.glass->bevel;
+      g.height = e.glass->height;
       continue;
     }
     if (e.collider && !e.collider->sensor) {
       std::vector<vec2> pts;
       for (vec2 p : collider_outline(*e.collider)) pts.push_back(to_world(w, p));
-      add_polygon(ls, pts, LightSurface2::Solid, 1.0f, {1, 1, 1}, id);
+      const vec3 albedo = e.sprite ? vec3{e.sprite->tint.x, e.sprite->tint.y, e.sprite->tint.z} : vec3{0.6f, 0.6f, 0.6f};
+      add_polygon(ls, pts, LightSurface2::Solid, 1.0f, albedo, id);
     }
   }
   return ls;
 }
 
-void World::build_frame(Frame2D& f, ILight2DBackend& light, int width, int height) const {
+void World::build_frame(Frame2D& f, ILight2DBackend& light, int width, int height, Renderer2D* renderer,
+                        bool offline) const {
   f.sprites.clear();
   // Camera.
   f.view = View2D{};
@@ -262,6 +284,8 @@ void World::build_frame(Frame2D& f, ILight2DBackend& light, int width, int heigh
   lf.width = width;
   lf.height = height;
   lf.overlay = &f.sprites;
+  lf.renderer = renderer;
+  lf.offline = offline;
   light.render(lf);
 }
 

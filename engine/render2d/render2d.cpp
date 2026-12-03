@@ -142,6 +142,7 @@ struct Renderer2D::Impl {
     VkDescriptorPoolSize sizes[2] = {{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1},
                                      {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kMaxTextures}};
     VkDescriptorPoolCreateInfo dpi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+    dpi.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
     dpi.maxSets = kMaxTextures + 1;
     dpi.poolSizeCount = 2;
     dpi.pPoolSizes = sizes;
@@ -554,6 +555,26 @@ Renderer2D::Renderer2D() : impl_(std::make_unique<Impl>()) { impl_->asset_root =
 Renderer2D::~Renderer2D() { shutdown(); }
 
 gfx::Context& Renderer2D::context() { return impl_->ctx; }
+
+bool Renderer2D::set_texture_rgba(const std::string& key, int w, int h, const std::vector<std::uint8_t>& rgba) {
+  if (!ready_ || key.empty() || w <= 0 || h <= 0 || w > 16384 || h > 16384 ||
+      rgba.size() < size_t(w) * size_t(h) * 4)
+    return false;
+  Impl& m = *impl_;
+  vkWaitForFences(m.ctx.device, 1, &m.fence, VK_TRUE, UINT64_MAX);  // the last frame may sample it
+  auto it = m.textures.find(key);
+  if (it != m.textures.end() && it->second.img.image && int(it->second.img.width) == w &&
+      int(it->second.img.height) == h) {
+    m.ctx.uploadImage(it->second.img, rgba.data(), size_t(w) * size_t(h) * 4, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    return true;
+  }
+  if (it != m.textures.end()) {
+    if (it->second.set) vkFreeDescriptorSets(m.ctx.device, m.pool, 1, &it->second.set);
+    if (it->second.img.image) m.ctx.destroyImage(it->second.img);
+    m.textures.erase(it);
+  }
+  return m.add_texture(key, w, h, rgba) != nullptr;
+}
 std::uint32_t Renderer2D::validation_errors() { return gfx::validationErrorCount(); }
 std::uint32_t Renderer2D::validation_warnings() { return gfx::validationWarningCount(); }
 

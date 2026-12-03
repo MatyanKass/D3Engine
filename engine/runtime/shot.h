@@ -15,6 +15,7 @@ struct ShotOptions {
   int width = 1280;
   int height = 720;
   bool validation = false;  // Vulkan validation layers (if installed)
+  std::string light = "g2d";  // "g2d" (D3Graphics 2D light, falls back) or "raypath"
 };
 
 struct ShotResult {
@@ -22,6 +23,7 @@ struct ShotResult {
   std::vector<std::uint8_t> rgba;       // top row first
   std::uint32_t validation_errors = 0;  // seen during this shot
   std::vector<std::string> script_errors;
+  std::string light_backend;  // what actually rendered the light
 };
 
 bool render_shot(const std::filesystem::path& project_dir, const ShotOptions& options, ShotResult& out,

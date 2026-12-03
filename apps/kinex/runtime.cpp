@@ -43,12 +43,14 @@ int cmd_shot(int argc, char** argv) {
       if (!parse_int(argv[++i], opt.width)) return std::fprintf(stderr, "kinex shot: bad --width\n"), 2;
     } else if (a == "--height" && has_value) {
       if (!parse_int(argv[++i], opt.height)) return std::fprintf(stderr, "kinex shot: bad --height\n"), 2;
+    } else if (a == "--light" && has_value) {
+      opt.light = argv[++i];
     } else if (a == "--validation") opt.validation = true;
     else if (dir.empty() && !a.starts_with("--")) dir = argv[i];
     else return std::fprintf(stderr, "kinex shot: unexpected argument '%s'\n", argv[i]), 2;
   }
   if (dir.empty() || out.empty()) {
-    std::fprintf(stderr, "usage: kinex shot <project_dir> --out x.png [--steps N] [--width W] [--height H] [--validation]\n");
+    std::fprintf(stderr, "usage: kinex shot <project_dir> --out x.png [--steps N] [--width W] [--height H] [--light g2d|raypath] [--validation]\n");
     return 2;
   }
   d3::ShotResult r;
@@ -61,18 +63,21 @@ int cmd_shot(int argc, char** argv) {
     std::fprintf(stderr, "kinex shot: %s\n", err.c_str());
     return 1;
   }
-  std::fprintf(stderr, "kinex shot: %dx%d after %d steps -> %s (script errors: %zu, validation errors: %u)\n",
-               r.width, r.height, opt.steps, out.c_str(), r.script_errors.size(), r.validation_errors);
+  std::fprintf(stderr, "kinex shot: %dx%d after %d steps -> %s (light: %s, script errors: %zu, validation errors: %u)\n",
+               r.width, r.height, opt.steps, out.c_str(), r.light_backend.c_str(), r.script_errors.size(),
+               r.validation_errors);
   return 0;
 }
 
 int cmd_run(int argc, char** argv) {
   std::string dir;
   bool validation = false;
+  std::string light_name = "g2d";
   int max_frames = 0;  // 0 = until closed
   for (int i = 1; i < argc; ++i) {
     const std::string_view a = argv[i];
     if (a == "--validation") validation = true;
+    else if (a == "--light" && i + 1 < argc) light_name = argv[++i];
     else if (a == "--frames" && i + 1 < argc) {
       if (!parse_int(argv[++i], max_frames)) return std::fprintf(stderr, "kinex run: bad --frames\n"), 2;
     } else if (dir.empty() && !a.starts_with("--")) dir = argv[i];
@@ -101,7 +106,7 @@ int cmd_run(int argc, char** argv) {
     return 1;
   }
   renderer.set_asset_root(world.project().dir);
-  auto light = d3::make_light2d_raypath();
+  auto light = d3::make_light2d(light_name, renderer);
   d3::FixedClock clock(world.project().physics_hz);
   auto last = std::chrono::steady_clock::now();
   d3::Frame2D frame;
@@ -113,7 +118,7 @@ int cmd_run(int argc, char** argv) {
     for (int s = clock.steps_for(dt); s > 0; --s) world.step();
     int w = 0, h = 0;
     window.drawable_size(w, h);
-    if (w > 0 && h > 0) world.build_frame(frame, *light, w, h);
+    if (w > 0 && h > 0) world.build_frame(frame, *light, w, h, &renderer, false);
     const auto r = renderer.present(frame, w, h);
     if (r == d3::Renderer2D::PresentResult::Skipped) std::this_thread::sleep_for(std::chrono::milliseconds(16));  // minimized
     if (r == d3::Renderer2D::PresentResult::Error) {
@@ -121,6 +126,7 @@ int cmd_run(int argc, char** argv) {
       return 1;
     }
   }
+  light.reset();  // before the device goes away
   renderer.shutdown();
   return 0;
 }

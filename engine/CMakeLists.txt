@@ -66,8 +66,42 @@ if(KINEX_WITH_RENDER)
     list(APPEND KINEX_SPV_HEADERS ${OUT})
   endforeach()
 
+  # d3graphics2d (D3Graphics 2D light): optics + GPU renderer, its compute shaders.
+  set(KINEX_G2D_SRC ${KINEX_D3GRAPHICS_DIR}/d3graphics2d/src/renderer2d.cpp)
+  if(EXISTS ${KINEX_G2D_SRC})
+    file(MAKE_DIRECTORY ${KINEX_SPV_DIR}/spv)
+    set(KINEX_G2D_SPV)
+    foreach(SH g2d_trace.comp g2d_fold.comp g2d_mask.comp g2d_resolve.comp)
+      string(REPLACE "." "_" VAR ${SH})
+      set(OUT ${KINEX_SPV_DIR}/spv/${VAR}.h)
+      add_custom_command(
+        OUTPUT ${OUT}
+        COMMAND ${GLSLANG_VALIDATOR} -V --target-env vulkan1.1 -I${KINEX_D3GRAPHICS_DIR}/shaders --vn ${VAR}
+                -o ${OUT} ${KINEX_D3GRAPHICS_DIR}/shaders/${SH}
+        DEPENDS ${KINEX_D3GRAPHICS_DIR}/shaders/${SH} ${KINEX_D3GRAPHICS_DIR}/shaders/g2d_common.glsl
+        COMMENT "SPIR-V ${SH}"
+        VERBATIM)
+      list(APPEND KINEX_G2D_SPV ${OUT})
+    endforeach()
+    add_library(d3g2d STATIC ${KINEX_D3GRAPHICS_DIR}/d3graphics2d/src/optics.cpp ${KINEX_G2D_SRC} ${KINEX_G2D_SPV})
+    target_include_directories(d3g2d PUBLIC ${KINEX_D3GRAPHICS_DIR}/d3graphics2d/include
+                                            ${KINEX_D3GRAPHICS_DIR}/d3core/include PRIVATE ${KINEX_SPV_DIR})
+    target_link_libraries(d3g2d PUBLIC d3gfx_vk)
+    if(MSVC)
+      target_compile_options(d3g2d PRIVATE /W0 /utf-8)
+      target_compile_definitions(d3g2d PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)
+    endif()
+  else()
+    message(STATUS "Kinex: external/D3Graphics has no d3graphics2d renderer; 2D light uses the ray-path stand-in")
+  endif()
+
   add_library(d3render2d STATIC render2d/render2d.cpp render2d/light2d_raypath.cpp render2d/image_io.cpp
               ${KINEX_SPV_HEADERS})
+  if(TARGET d3g2d)
+    target_sources(d3render2d PRIVATE render2d/light2d_g2d.cpp render2d/g2d_bridge.cpp)
+    target_link_libraries(d3render2d PRIVATE d3g2d)
+    target_compile_definitions(d3render2d PRIVATE KINEX_HAS_G2D)
+  endif()
   target_include_directories(d3render2d PRIVATE ${KINEX_SPV_DIR} ${KINEX_D3GRAPHICS_DIR}/third_party/stb)
   target_link_libraries(d3render2d PUBLIC d3engine d3gfx_vk)
   d3_engine_flags(d3render2d)

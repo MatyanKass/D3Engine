@@ -120,6 +120,7 @@ TEST_CASE("headless_screenshot_no_window") {
   CHECK(r.rgba.size() == size_t(640) * 360 * 4);
   CHECK(r.validation_errors == 0);
   CHECK(r.script_errors.empty());
+  CHECK(r.light_backend == std::string("d3graphics2d"));  // the D3Graphics 2D light, not the stand-in
   // Background is dark; the floor (grey) is near the bottom, the beam is bright.
   const std::uint8_t* corner = px(r, 2, 2);
   CHECK(corner[0] < 40);
@@ -135,6 +136,14 @@ TEST_CASE("headless_screenshot_no_window") {
   CHECK(png[1] == 'P');
   CHECK(png[2] == 'N');
   CHECK(png[3] == 'G');
+
+  // The CPU stand-in still works (fallback path).
+  ShotOptions rp = opt;
+  rp.light = "raypath";
+  ShotResult r2;
+  REQUIRE_MESSAGE(render_shot(kTemplate, rp, r2, err), err);
+  CHECK(r2.validation_errors == 0);
+  CHECK(r2.light_backend.find("raypath") == 0);
 
   // Bad sizes are errors, not crashes.
   ShotOptions bad = opt;
