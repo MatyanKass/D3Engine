@@ -70,10 +70,12 @@ struct Renderer2D::Impl {
   VkDeviceSize inst_capacity = 0;
 
   struct Tex {
-    gfx::Image img;
+    gfx::Image img;  // empty for an external view
     VkDescriptorSet set = VK_NULL_HANDLE;
+    VkImageView external = VK_NULL_HANDLE;
   };
   std::map<std::string, Tex> textures;
+  std::map<std::string, std::function<void(VkCommandBuffer)>> pre_passes;
 
   std::filesystem::path* asset_root = nullptr;
 
@@ -262,6 +264,48 @@ struct Renderer2D::Impl {
     w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     w.pBufferInfo = &bi;
     vkUpdateDescriptorSets(ctx.device, 1, &w, 0, nullptr);
+  }
+
+  VkDescriptorSet alloc_tex_set(VkImageView view, VkImageLayout layout) {
+    VkDescriptorSetAllocateInfo dai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+    dai.descriptorPool = pool;
+    dai.descriptorSetCount = 1;
+    dai.pSetLayouts = &dsl_tex;
+    VkDescriptorSet set = VK_NULL_HANDLE;
+    if (vkAllocateDescriptorSets(ctx.device, &dai, &set) != VK_SUCCESS) return VK_NULL_HANDLE;
+    write_tex_set(set, view, layout);
+    return set;
+  }
+
+  void write_tex_set(VkDescriptorSet set, VkImageView view, VkImageLayout layout) {
+    VkDescriptorImageInfo ii{sampler, view, layout};
+    VkWriteDescriptorSet wr{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+    wr.dstSet = set;
+    wr.dstBinding = 0;
+    wr.descriptorCount = 1;
+    wr.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    wr.pImageInfo = &ii;
+    vkUpdateDescriptorSets(ctx.device, 1, &wr, 0, nullptr);
+  }
+
+  void drop_texture(std::map<std::string, Tex>::iterator it) {
+    if (it->second.set) vkFreeDescriptorSets(ctx.device, pool, 1, &it->second.set);
+    if (it->second.img.image) ctx.destroyImage(it->second.img);
+    textures.erase(it);
+  }
+
+  // Records the pending pre-passes (and the barrier that makes their writes visible to the sprite pass).
+  void run_pre_passes() {
+    if (pre_passes.empty()) return;
+    auto passes = std::move(pre_passes);
+    pre_passes.clear();
+    for (auto& [key, fn] : passes)
+      if (fn) fn(cmd);
+    VkMemoryBarrier mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+    mb.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
+    mb.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
+                         VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 1, &mb, 0, nullptr, 0, nullptr);
   }
 
   Tex* add_texture(const std::string& key, int w, int h, const std::vector<std::uint8_t>& rgba) {
@@ -528,6 +572,7 @@ struct Renderer2D::Impl {
     for (auto& [k, t] : textures)
       if (t.img.image) ctx.destroyImage(t.img);
     textures.clear();
+    pre_passes.clear();
     if (inst_buf.buffer) ctx.destroyBuffer(inst_buf);
     if (readback) vmaDestroyBuffer(ctx.allocator, readback, readback_alloc);
     readback = VK_NULL_HANDLE;
@@ -568,12 +613,35 @@ bool Renderer2D::set_texture_rgba(const std::string& key, int w, int h, const st
     m.ctx.uploadImage(it->second.img, rgba.data(), size_t(w) * size_t(h) * 4, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     return true;
   }
-  if (it != m.textures.end()) {
-    if (it->second.set) vkFreeDescriptorSets(m.ctx.device, m.pool, 1, &it->second.set);
-    if (it->second.img.image) m.ctx.destroyImage(it->second.img);
-    m.textures.erase(it);
-  }
+  if (it != m.textures.end()) m.drop_texture(it);
   return m.add_texture(key, w, h, rgba) != nullptr;
+}
+
+bool Renderer2D::set_texture_view(const std::string& key, VkImageView view, VkImageLayout layout) {
+  if (!ready_ || key.empty() || view == VK_NULL_HANDLE) return false;
+  Impl& m = *impl_;
+  vkWaitForFences(m.ctx.device, 1, &m.fence, VK_TRUE, UINT64_MAX);  // the last frame may sample the old set
+  auto it = m.textures.find(key);
+  if (it != m.textures.end() && it->second.external == view) return true;
+  if (it != m.textures.end() && it->second.external && it->second.set) {
+    m.write_tex_set(it->second.set, view, layout);
+    it->second.external = view;
+    return true;
+  }
+  if (it != m.textures.end()) m.drop_texture(it);
+  if (m.textures.size() >= kMaxTextures) return false;
+  Impl::Tex t;
+  t.set = m.alloc_tex_set(view, layout);
+  if (!t.set) return false;
+  t.external = view;
+  m.textures.emplace(key, t);
+  return true;
+}
+
+void Renderer2D::set_pre_pass(const std::string& key, std::function<void(VkCommandBuffer)> record) {
+  if (!impl_) return;
+  if (record) impl_->pre_passes[key] = std::move(record);
+  else impl_->pre_passes.erase(key);
 }
 std::uint32_t Renderer2D::validation_errors() { return gfx::validationErrorCount(); }
 std::uint32_t Renderer2D::validation_warnings() { return gfx::validationWarningCount(); }
@@ -650,6 +718,7 @@ bool Renderer2D::render_offscreen(const Frame2D& frame, int width, int height, s
   vkWaitForFences(m.ctx.device, 1, &m.fence, VK_TRUE, UINT64_MAX);
   m.ensure_target(width, height);
   m.begin_cmd();
+  m.run_pre_passes();
   m.record_pass(frame, width, height);
   VkBufferImageCopy region{};
   region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
@@ -696,6 +765,7 @@ Renderer2D::PresentResult Renderer2D::present(const Frame2D& frame, int dw, int 
   const int W = int(m.sc_extent.width), H = int(m.sc_extent.height);
   m.ensure_target(W, H);
   m.begin_cmd();
+  m.run_pre_passes();
   m.record_pass(frame, W, H);
   VkImage dst = m.sc_images[index];
   gfx::imageBarrier(m.cmd, dst, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED,

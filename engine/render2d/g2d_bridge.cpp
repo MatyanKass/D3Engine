@@ -53,15 +53,14 @@ class Impl final : public Bridge {
 
   bool has_lights() const override { return !scene_.lights.empty(); }
 
-  bool render(float cx, float cy, float view_height, int width, int height, bool offline,
-              std::vector<std::uint8_t>& rgba, int& out_w, int& out_h) override {
-    if (dirty_) {
-      gpu_.upload(scene_);
-      dirty_ = false;
-    }
+  static Camera2 camera(float cx, float cy, float view_height) {
     Camera2 cam;
     cam.center = {cx, cy};
     cam.height_m = view_height;
+    return cam;
+  }
+
+  static RenderSettings2 settings(int width, int height, bool offline) {
     RenderSettings2 rs;
     rs.width = width;
     rs.height = height;
@@ -73,10 +72,30 @@ class Impl final : public Bridge {
     rs.seed = 1;
     rs.haze = 0.6f;
     rs.exposure_ev = -0.5f;
-    if (!gpu_.render_to_rgba8(cam, rs, rgba)) return false;
+    return rs;
+  }
+
+  bool render(float cx, float cy, float view_height, int width, int height, bool offline,
+              std::vector<std::uint8_t>& rgba, int& out_w, int& out_h) override {
+    if (dirty_) {
+      gpu_.upload(scene_);
+      dirty_ = false;
+    }
+    if (!gpu_.render_to_rgba8(camera(cx, cy, view_height), settings(width, height, offline), rgba)) return false;
     out_w = gpu_.width();
     out_h = gpu_.height();
     return true;
+  }
+
+  bool record(float cx, float cy, float view_height, int width, int height, VkCommandBuffer cmd,
+              VkImageView& view) override {
+    if (dirty_) {
+      gpu_.upload(scene_);
+      dirty_ = false;
+    }
+    gpu_.render(camera(cx, cy, view_height), settings(width, height, false), cmd);
+    view = gpu_.output().view;
+    return view != VK_NULL_HANDLE;
   }
 
  private:

@@ -7,6 +7,8 @@
 #include <memory>
 #include <vector>
 
+#include <vulkan/vulkan.h>
+
 namespace d3::gfx {
 class Context;
 }
@@ -19,12 +21,14 @@ struct Shape {
   bool closed = true;
   float ior = 1.5f, abbe = 50.0f, roughness = 0.0f, bevel = 0.0f, height = 0.0f;
   float r = 1.0f, g = 1.0f, b = 1.0f;
+  bool operator==(const Shape&) const = default;
 };
 
 struct Light {
   int kind = 0;  // 0 point, 1 beam, 2 spot
   float px = 0, py = 0, dx = 1, dy = 0, width = 0, spread = 0, power = 1, temperature_k = 6504;
   bool spectral = false;
+  bool operator==(const Light&) const = default;
 };
 
 class Bridge {
@@ -34,9 +38,14 @@ class Bridge {
   virtual ~Bridge() = default;
   virtual void set_scene(const std::vector<Shape>& shapes, const std::vector<Light>& lights) = 0;
   virtual bool has_lights() const = 0;
-  // Renders the light image (RGBA8, top row first).
+  // Renders the light image and reads it back (RGBA8, top row first). Screenshots.
   virtual bool render(float cx, float cy, float view_height, int width, int height, bool offline,
                       std::vector<std::uint8_t>& rgba, int& out_w, int& out_h) = 0;
+  // Real time: records the light pass into `cmd`; the image stays on the GPU.
+  // view: RGBA8 image (VK_IMAGE_LAYOUT_GENERAL) holding the light once cmd has run,
+  // valid until the next record/render. Call only when no earlier frame is in flight.
+  virtual bool record(float cx, float cy, float view_height, int width, int height, VkCommandBuffer cmd,
+                      VkImageView& view) = 0;
 };
 
 }  // namespace kinex_g2d

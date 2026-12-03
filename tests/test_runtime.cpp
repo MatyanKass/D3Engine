@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 
@@ -150,6 +151,51 @@ TEST_CASE("headless_screenshot_no_window") {
   bad.width = 0;
   CHECK(!render_shot(kTemplate, bad, r, err));
   CHECK(!render_shot(kTemplate / "missing", opt, r, err));
+}
+
+TEST_CASE("realtime_light_stays_on_gpu") {
+  // Real time (offline = false): the d3graphics2d light is recorded into the renderer's own frame and
+  // sampled in place; the picture must still show the beam, frame after frame, without validation errors.
+  World world;
+  std::string err;
+  REQUIRE_MESSAGE(world.open(kTemplate, err), err);
+  for (int i = 0; i < 30; ++i) world.step();
+  Renderer2D renderer;
+  if (!renderer.init_headless(true, err)) {
+    MESSAGE("no Vulkan device on this machine: " << err);
+    return;
+  }
+  renderer.set_asset_root(world.project().dir);
+  const std::uint32_t errors_before = Renderer2D::validation_errors();
+  {
+    auto light = make_light2d("g2d", renderer);
+    REQUIRE(light->name() == std::string("d3graphics2d"));
+    auto lit = [](const std::vector<std::uint8_t>& rgba) {
+      int n = 0;
+      for (size_t i = 0; i < rgba.size(); i += 4)
+        if (rgba[i] > 200 && rgba[i + 1] > 200 && rgba[i + 2] > 200) ++n;
+      return n;
+    };
+    Frame2D frame;
+    std::vector<std::uint8_t> a, b, dark;
+    for (int i = 0; i < 3; ++i) {  // several frames: the view stays valid, the scene upload is skipped
+      world.build_frame(frame, *light, 480, 270, &renderer, false);
+      REQUIRE(renderer.render_offscreen(frame, 480, 270, i == 0 ? a : b));
+    }
+    CHECK(lit(a) > 100);
+    CHECK(lit(b) == lit(a));  // same seed, same scene: the same light
+    // The sprite pass alone (light quad removed) is darker: the light came from the GPU image.
+    Frame2D no_light = frame;
+    no_light.sprites.erase(std::remove_if(no_light.sprites.begin(), no_light.sprites.end(),
+                                          [](const SpriteDraw& s) { return s.image == "light:g2d"; }),
+                           no_light.sprites.end());
+    REQUIRE(no_light.sprites.size() + 1 == frame.sprites.size());
+    REQUIRE(renderer.render_offscreen(no_light, 480, 270, dark));
+    CHECK(lit(dark) < lit(a) / 4);
+    light.reset();
+  }
+  CHECK(Renderer2D::validation_errors() == errors_before);
+  renderer.shutdown();
 }
 
 TEST_CASE("window_minimize_zero_extent") {

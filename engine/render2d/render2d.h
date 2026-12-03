@@ -76,6 +76,15 @@ class Renderer2D {
 
   // Creates or replaces a texture usable as SpriteDraw::image = key (RGBA8, top row first).
   bool set_texture_rgba(const std::string& key, int width, int height, const std::vector<std::uint8_t>& rgba);
+  // A sprite texture that is someone else's image, sampled in place (no copy) in `layout`.
+  // The owner keeps the image alive; call again whenever the view changes.
+  bool set_texture_view(const std::string& key, VkImageView view, VkImageLayout layout);
+
+  // GPU work recorded into the next frame's command buffer before the sprite pass
+  // (e.g. a compute light pass whose output a sprite samples). Runs once, after the
+  // previous frame has finished; a compute/transfer -> fragment barrier follows.
+  // One slot per key: setting it again replaces a pass not yet run; nullptr clears it.
+  void set_pre_pass(const std::string& key, std::function<void(VkCommandBuffer)> record);
 
   gfx::Context& context();
   bool ready() const { return ready_; }

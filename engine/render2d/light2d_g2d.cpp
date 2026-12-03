@@ -1,8 +1,11 @@
 // D3Graphics 2D light (d3graphics2d) as an ILight2DBackend: the scene's lights
 // and surfaces go to the GPU light transport on the renderer's own Vulkan
 // device, and its image is drawn additively over the sprites as one full-view
-// quad. Camera rotation is not supported by d3graphics2d yet (the light image
-// is axis-aligned).
+// quad. Real time: the light pass is recorded into the renderer's frame and the
+// quad samples the light image in place (no readback, no re-upload); the scene
+// is re-uploaded only when lights/surfaces change. Screenshots (offline) render
+// at higher quality and read the image back. Camera rotation is not supported
+// by d3graphics2d yet (the light image is axis-aligned).
 #include "core/log.h"
 #include "render2d/g2d_bridge.h"
 #include "render2d/light2d.h"
@@ -17,10 +20,15 @@ class G2DLight final : public ILight2DBackend {
  public:
   const char* name() const override { return "d3graphics2d"; }
 
+  ~G2DLight() override {
+    if (renderer_) renderer_->set_pre_pass(kTextureKey, nullptr);  // never run a pass of a dead backend
+  }
+
   bool init_gpu(Renderer2D& renderer) override {
     if (!renderer.ready()) return false;
     bridge_ = kinex_g2d::Bridge::create(renderer.context());
     if (!bridge_) Log::warn("light2d: d3graphics2d renderer failed to start");
+    renderer_ = bridge_ ? &renderer : nullptr;
     return bridge_ != nullptr;
   }
 
@@ -60,16 +68,35 @@ class G2DLight final : public ILight2DBackend {
       g.spectral = l.spectral;
       lights.push_back(g);
     }
+    if (have_scene_ && shapes == last_shapes_ && lights == last_lights_) return;  // nothing to re-upload
     bridge_->set_scene(shapes, lights);
+    last_shapes_ = std::move(shapes);
+    last_lights_ = std::move(lights);
+    have_scene_ = true;
   }
 
   void render(LightFrame& f) override {
     if (!bridge_ || !f.renderer || !f.overlay || f.width <= 0 || f.height <= 0 || !bridge_->has_lights()) return;
-    int w = 0, h = 0;
-    if (!bridge_->render(f.view.center.x, f.view.center.y, f.view.view_height, f.width, f.height, f.offline, rgba_, w,
-                         h))
-      return;
-    if (!f.renderer->set_texture_rgba(kTextureKey, w, h, rgba_)) return;
+    if (f.offline) {
+      int w = 0, h = 0;
+      if (!bridge_->render(f.view.center.x, f.view.center.y, f.view.view_height, f.width, f.height, true, rgba_, w,
+                           h))
+        return;
+      if (!f.renderer->set_texture_rgba(kTextureKey, w, h, rgba_)) return;
+    } else {
+      // Recorded into the renderer's next frame; the quad below samples the light image there.
+      Renderer2D* r = f.renderer;
+      kinex_g2d::Bridge* b = bridge_.get();
+      const float cx = f.view.center.x, cy = f.view.center.y, vh = f.view.view_height;
+      const int w = f.width, h = f.height;
+      r->set_pre_pass(kTextureKey, [r, b, cx, cy, vh, w, h](VkCommandBuffer cmd) {
+        VkImageView view = VK_NULL_HANDLE;
+        if (b->record(cx, cy, vh, w, h, cmd, view) && r->set_texture_view(kTextureKey, view, VK_IMAGE_LAYOUT_GENERAL))
+          return;
+        static const std::vector<std::uint8_t> kNone{0, 0, 0, 0};  // additive black: no light, no white flash
+        r->set_texture_rgba(kTextureKey, 1, 1, kNone);
+      });
+    }
     SpriteDraw s;
     s.pos = f.view.center;
     s.size = {f.view.view_height * float(f.width) / float(f.height), f.view.view_height};
@@ -81,7 +108,11 @@ class G2DLight final : public ILight2DBackend {
 
  private:
   std::unique_ptr<kinex_g2d::Bridge> bridge_;
+  Renderer2D* renderer_ = nullptr;
   std::vector<std::uint8_t> rgba_;
+  std::vector<kinex_g2d::Shape> last_shapes_;
+  std::vector<kinex_g2d::Light> last_lights_;
+  bool have_scene_ = false;
 };
 
 }  // namespace
