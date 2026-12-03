@@ -10,6 +10,10 @@
 
 namespace d3 {
 
+// Longest allowed parent chain (a root has depth 0, so depths are 0..max-1).
+// Bounds world_transform (O(depth) per entity) for scenes from files and agents.
+inline constexpr std::size_t kMaxHierarchyDepth = 256;
+
 class Scene {
  public:
   std::string name = "main";
@@ -31,7 +35,7 @@ class Scene {
   std::vector<EntityId> destroy(EntityId id);
 
   // Would set_parent succeed? error codes in *error_code: "NotFound",
-  // "ParentNotFound", "ParentCycle".
+  // "ParentNotFound", "ParentCycle", "TooDeep".
   bool check_parent(EntityId id, EntityId parent, std::string* error = nullptr,
                     std::string* error_code = nullptr) const;
   bool set_parent(EntityId id, EntityId parent, std::string* error = nullptr, std::string* error_code = nullptr);
@@ -55,6 +59,8 @@ class Scene {
   void link_child(EntityId parent, EntityId child);
   void unlink_child(EntityId parent, EntityId child);
   bool would_cycle(EntityId id, EntityId new_parent) const;
+  std::size_t depth_of(EntityId id) const;     // 0 for a root
+  std::size_t subtree_height(EntityId id) const;  // 0 for a leaf
 
   std::map<EntityId, Entity> entities_;
   EntityId next_id_ = 1;

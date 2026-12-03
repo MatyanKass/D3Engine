@@ -18,6 +18,7 @@ constexpr std::uintmax_t kMaxFileBytes = 16u * 1024u * 1024u;
 constexpr std::size_t kMaxEntities = 1000000;
 constexpr const char* kSceneFormat = "kinex.scene";
 constexpr int kSceneVersion = 1;
+constexpr int kMaxJsonDepth = 64;
 
 const json& entity_file_schema() {
   static const json s = json::parse(R"({
@@ -57,6 +58,14 @@ EntityId id_from_filename(const fs::path& p) {
   if (stem.empty() || stem.size() > 19 || !std::all_of(stem.begin(), stem.end(), [](char c) { return c >= '0' && c <= '9'; }))
     return kNoEntity;
   return std::stoull(stem);
+}
+
+// Not a symlink/junction/other reparse point: a plain file, a plain folder, or absent.
+bool plain_or_absent(const fs::path& p, fs::file_type want) {
+  std::error_code ec;
+  const fs::file_type t = fs::symlink_status(p, ec).type();
+  if (t == fs::file_type::not_found) return true;
+  return !ec && t == want;
 }
 
 std::string rel_name(const fs::path& p) {
@@ -105,8 +114,18 @@ bool read_json_file(const fs::path& file, json& out, std::string& error) {
   }
   std::stringstream ss;
   ss << in.rdbuf();
+  // Nesting is capped while parsing: dump(), ==, and the schema check recurse,
+  // and a 16 MB file of "[[[[..." would overflow the stack.
+  struct TooDeep {};
   try {
-    out = json::parse(ss.str());
+    out = json::parse(ss.str(), [](int depth, json::parse_event_t, json&) {
+      if (depth > kMaxJsonDepth) throw TooDeep{};
+      return true;
+    });
+  } catch (const TooDeep&) {
+    out = nullptr;
+    error = "JSON nests deeper than " + std::to_string(kMaxJsonDepth) + " levels";
+    return false;
   } catch (const json::exception& ex) {
     error = std::string("invalid JSON: ") + ex.what();
     return false;
@@ -116,6 +135,10 @@ bool read_json_file(const fs::path& file, json& out, std::string& error) {
 
 bool write_text_if_changed(const fs::path& file, const std::string& text, std::string& error) {
   std::error_code ec;
+  if (!plain_or_absent(file, fs::file_type::regular)) {
+    error = "refusing to write " + file.filename().string() + ": it is a link or not a regular file";
+    return false;
+  }
   if (fs::exists(file, ec) && fs::file_size(file, ec) == text.size()) {
     std::ifstream in(file, std::ios::binary);
     std::stringstream ss;
@@ -134,6 +157,10 @@ bool write_text_if_changed(const fs::path& file, const std::string& text, std::s
 bool save_scene_folder(const Scene& scene, const fs::path& dir, std::string& error) {
   std::error_code ec;
   const fs::path ents = dir / "entities";
+  if (!plain_or_absent(dir, fs::file_type::directory) || !plain_or_absent(ents, fs::file_type::directory)) {
+    error = "refusing to save into " + ents.string() + ": the scene folder or entities/ is a link or junction";
+    return false;
+  }
   fs::create_directories(ents, ec);
   if (ec) {
     error = "cannot create " + ents.string() + ": " + ec.message();
@@ -148,7 +175,7 @@ bool save_scene_folder(const Scene& scene, const fs::path& dir, std::string& err
   // Remove files of entities that no longer exist (only "<id>.json" files).
   for (const auto& f : fs::directory_iterator(ents, ec)) {
     const EntityId id = id_from_filename(f.path());
-    if (id != kNoEntity && f.is_regular_file() && !scene.find(id)) fs::remove(f.path(), ec);
+    if (id != kNoEntity && !scene.find(id) && plain_or_absent(f.path(), fs::file_type::regular)) fs::remove(f.path(), ec);
   }
   return true;
 }
@@ -175,9 +202,13 @@ bool load_scene_folder(const fs::path& dir, Scene& out, SceneIoError& error) {
   std::map<EntityId, Loaded> loaded;
   std::error_code ec;
   const fs::path ents = dir / "entities";
+  if (!plain_or_absent(ents, fs::file_type::directory)) {
+    error = {"entities", "is a link or junction (scene files must live inside the project folder)"};
+    return false;
+  }
   if (fs::is_directory(ents)) {
     for (const auto& f : fs::directory_iterator(ents, ec)) {
-      if (!f.is_regular_file()) continue;
+      if (fs::symlink_status(f.path(), ec).type() != fs::file_type::regular) continue;  // no links
       const EntityId file_id = id_from_filename(f.path());
       if (file_id == kNoEntity) continue;  // not an entity file
       const std::string name = rel_name(f.path());
@@ -231,6 +262,11 @@ bool load_scene_folder(const fs::path& dir, Scene& out, SceneIoError& error) {
     }
     std::size_t d = cur == kNoEntity ? 0 : depth[cur] + 1;
     for (auto it = path.rbegin(); it != path.rend(); ++it) {
+      if (d >= kMaxHierarchyDepth) {
+        error = {loaded.at(*it).file, "hierarchy too deep: at most " + std::to_string(kMaxHierarchyDepth) +
+                                          " levels of parents"};
+        return false;
+      }
       depth[*it] = d++;
       state[*it] = 2;
     }

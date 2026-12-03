@@ -77,6 +77,12 @@ class PhysicsBox2D final : public IPhysics2D {
       const Signature sig = signature(*e, w);
       if (it != bodies_.end() && it->second.sig == sig) {
         const Transform2D& last = it->second.pose;
+        if (!sane_pose(w)) {
+          Log::warn("physics: entity {} '{}': world pose is not finite or beyond 1e9; body removed", id, e->name);
+          b2DestroyBody(it->second.id);
+          bodies_.erase(it);
+          continue;
+        }
         if (last.pos.x != w.pos.x || last.pos.y != w.pos.y || last.rot != w.rot) {
           b2Body_SetTransform(it->second.id, {w.pos.x, w.pos.y}, b2MakeRot(w.rot));
           b2Body_SetAwake(it->second.id, true);
@@ -260,8 +266,30 @@ class PhysicsBox2D final : public IPhysics2D {
     return g;
   }
 
+  // Box2D asserts (debug) or corrupts its broadphase (release) on non-finite or
+  // absurd poses; huge scales along a parent chain overflow to inf.
+  static bool sane_pose(const Transform2D& w) {
+    constexpr float kMaxCoord = 1.0e9f;
+    return std::isfinite(w.pos.x) && std::isfinite(w.pos.y) && std::isfinite(w.rot) && std::isfinite(w.scale.x) &&
+           std::isfinite(w.scale.y) && std::fabs(w.pos.x) <= kMaxCoord && std::fabs(w.pos.y) <= kMaxCoord &&
+           std::fabs(w.rot) <= 1.0e6f;
+  }
+
   bool create_body(const Scene& scene, EntityId id, const Entity& e, const Motion* carry, std::string& error) {
     const Transform2D w = scene.world_transform(id);
+    if (!sane_pose(w)) {
+      error = "entity " + std::to_string(id) + " '" + e.name +
+              "': world position/rotation/scale is not finite or beyond 1e9 (check the parents' scale); no body";
+      return false;
+    }
+    if (e.collider) {
+      const float s = std::max(std::fabs(w.scale.x), std::fabs(w.scale.y));
+      const float ext = std::max({e.collider->half.x * s, e.collider->half.y * s, e.collider->radius * s});
+      if (!std::isfinite(ext) || ext > 1.0e7f) {
+        error = "entity " + std::to_string(id) + " '" + e.name + "': collider larger than 1e7 m after scaling; no body";
+        return false;
+      }
+    }
     if (e.collider && e.collider->shape == ColliderShape::Box) {
       const float hx = e.collider->half.x * std::fabs(w.scale.x), hy = e.collider->half.y * std::fabs(w.scale.y);
       if (!(hx > 0.0f && hy > 0.0f)) {

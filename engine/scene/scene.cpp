@@ -65,6 +65,10 @@ bool Scene::insert(Entity e, std::string* error) {
     set_err(error, "entity cannot be its own parent");
     return false;
   }
+  if (e.parent != kNoEntity && depth_of(e.parent) + 1 >= kMaxHierarchyDepth) {
+    set_err(error, "hierarchy too deep: at most " + std::to_string(kMaxHierarchyDepth) + " levels of parents");
+    return false;
+  }
   e.children.clear();
   const EntityId id = e.id;
   const EntityId parent = e.parent;
@@ -112,7 +116,32 @@ bool Scene::check_parent(EntityId id, EntityId parent, std::string* error, std::
     set_err(error_code, "ParentCycle");
     return false;
   }
+  if (parent != kNoEntity && depth_of(parent) + 1 + subtree_height(id) >= kMaxHierarchyDepth) {
+    set_err(error, "hierarchy too deep: at most " + std::to_string(kMaxHierarchyDepth) + " levels of parents");
+    set_err(error_code, "TooDeep");
+    return false;
+  }
   return true;
+}
+
+std::size_t Scene::depth_of(EntityId id) const {
+  std::size_t d = 0;
+  for (const Entity* e = find(id); e && e->parent != kNoEntity && d <= entities_.size(); e = find(e->parent)) ++d;
+  return d;
+}
+
+std::size_t Scene::subtree_height(EntityId id) const {
+  std::size_t best = 0;
+  std::vector<std::pair<EntityId, std::size_t>> stack{{id, 0}};
+  std::size_t visited = 0;
+  while (!stack.empty() && visited++ <= entities_.size()) {
+    const auto [cur, h] = stack.back();
+    stack.pop_back();
+    best = h > best ? h : best;
+    if (const Entity* e = find(cur))
+      for (EntityId c : e->children) stack.push_back({c, h + 1});
+  }
+  return best;
 }
 
 bool Scene::set_parent(EntityId id, EntityId parent, std::string* error, std::string* error_code) {
