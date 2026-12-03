@@ -568,3 +568,15 @@ TEST_CASE("mcp_end_to_end_over_pipes") {
   CHECK(fs::exists(d.path / "kinex.project.json"));
 }
 #endif
+
+// Screenshot region numbers are bounded (+-1e9): 1e300 would turn into inf in
+// the float view and used to reach the grid loop.
+TEST_CASE("mcp_screenshot_region_rejects_huge_numbers") {
+  FakeRuntime rt;
+  Fixture f({}, &rt);
+  json r = send(f.server, call_req(1, "screenshot",
+                                   json{{"region", {{"min", {-1e300, 0}}, {"max", {1e300, 1}}}}, {"grid", true}}));
+  CHECK(tool_error(r));
+  r = send(f.server, call_req(2, "screenshot", json{{"region", {{"min", {0, 0}}, {"max", {10, 10}}}}}));
+  CHECK_FALSE(tool_error(r));
+}

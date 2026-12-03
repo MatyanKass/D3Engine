@@ -114,6 +114,11 @@ void add_grid(Frame2D& f, int width, int height) {
   const float vh = f.view.view_height;
   const float vw = vh * (height > 0 ? float(width) / float(height) : 1.0f);
   const float half = 0.5f * std::sqrt(vw * vw + vh * vh);  // covers a rotated view too
+  // Far from the origin a float cannot step by 1 m (ulp > 1 above ~1.7e7), and a
+  // non-finite view has no grid: skip instead of looping forever.
+  if (!std::isfinite(half) || !std::isfinite(f.view.center.x) || !std::isfinite(f.view.center.y) ||
+      std::fabs(f.view.center.x) + half > 1.0e6f || std::fabs(f.view.center.y) + half > 1.0e6f)
+    return;
   const float x0 = std::floor(f.view.center.x - half), x1 = std::ceil(f.view.center.x + half);
   const float y0 = std::floor(f.view.center.y - half), y1 = std::ceil(f.view.center.y + half);
   if ((x1 - x0) > 400.0f || (y1 - y0) > 400.0f) return;  // too dense to be useful
@@ -123,8 +128,15 @@ void add_grid(Frame2D& f, int width, int height) {
     if (std::fmod(std::fabs(v), 5.0f) == 0.0f) return vec4{0.8f, 0.85f, 1.0f, 0.3f};
     return vec4{0.7f, 0.75f, 0.9f, 0.14f};
   };
-  for (float x = x0; x <= x1; x += 1.0f) line_sprite(f.sprites, {x, y0}, {x, y1}, px, color(x), 1999);
-  for (float y = y0; y <= y1; y += 1.0f) line_sprite(f.sprites, {x0, y}, {x1, y}, px, color(y), 1999);
+  const int nx = static_cast<int>(x1 - x0), ny = static_cast<int>(y1 - y0);  // <= 400 each
+  for (int i = 0; i <= nx; ++i) {
+    const float x = x0 + static_cast<float>(i);
+    line_sprite(f.sprites, {x, y0}, {x, y1}, px, color(x), 1999);
+  }
+  for (int i = 0; i <= ny; ++i) {
+    const float y = y0 + static_cast<float>(i);
+    line_sprite(f.sprites, {x0, y}, {x1, y}, px, color(y), 1999);
+  }
 }
 
 }  // namespace
