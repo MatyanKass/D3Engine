@@ -16,4 +16,9 @@ namespace d3 {
 bool resolve_inside(const std::filesystem::path& root, const std::string& user_path,
                     std::filesystem::path& out, std::string& error);
 
+// Where project templates live: <folder of the running executable>/templates if
+// it exists (installed layout), else the source tree's templates/ this binary
+// was built from, else empty (project.create then uses the built-in scene).
+std::filesystem::path default_templates_root();
+
 }  // namespace d3

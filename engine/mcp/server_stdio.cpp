@@ -10,6 +10,7 @@
 
 #include "commands/builtin.h"
 #include "commands/schema.h"
+#include "core/paths.h"
 #include "core/log.h"
 
 #ifdef _WIN32
@@ -110,6 +111,7 @@ McpServer::McpServer(McpOptions options, IMcpRuntime* runtime)
   ctx_.scene = &scene_;
   ctx_.project = &project_;
   ctx_.session = "mcp";
+  ctx_.templates_root = default_templates_root();
   journal_.bind(ctx_);
 }
 

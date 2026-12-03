@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -370,6 +371,77 @@ TEST_CASE("project_create_save_open_roundtrip") {
   CHECK_FALSE(r.ok);
   CHECK(r.error_text.find("1.json") != std::string::npos);
   CHECK(other.scene.size() == ss.scene.size());
+}
+
+TEST_CASE("project_create_copies_template_folder") {
+  TempDir t;
+  Session ss;
+  ss.ctx.fs_root = t.path / "root";
+  fs::create_directories(ss.ctx.fs_root);
+  ss.ctx.templates_root = fs::path(KINEX_SOURCE_DIR) / "templates";
+  const fs::path tpl = ss.ctx.templates_root / "2d-empty";
+
+  Result r = ss.call("project.create", json{{"path", "game"}, {"name", "Game"}, {"template", "2d-empty"}});
+  REQUIRE_MESSAGE(r.ok, r.error_text);
+  const fs::path game = ss.ctx.fs_root / "game";
+  // Every file of the real template folder is there (scripts too), byte for byte except the project file.
+  std::size_t files = 0;
+  for (const auto& e : fs::recursive_directory_iterator(tpl)) {
+    if (!e.is_regular_file()) continue;
+    const fs::path rel = fs::relative(e.path(), tpl);
+    CAPTURE(rel.generic_string());
+    REQUIRE(fs::exists(game / rel));
+    ++files;
+    if (rel == "kinex.project.json") continue;
+    std::ifstream a(e.path(), std::ios::binary), b(game / rel, std::ios::binary);
+    std::stringstream sa, sb;
+    sa << a.rdbuf();
+    sb << b.rdbuf();
+    CHECK(sa.str() == sb.str());
+  }
+  CHECK(files >= 10);
+  CHECK(fs::exists(game / "scripts" / "box.luau"));
+  // The opened scene is the template's scene; name/seed come from the call.
+  std::size_t tpl_entities = 0;
+  for (const auto& e : fs::directory_iterator(tpl / "scenes" / "main" / "entities")) tpl_entities += e.is_regular_file();
+  CHECK(ss.scene.size() == tpl_entities);
+  CHECK(ss.project.name == "Game");
+  CHECK(ss.project.dir == fs::weakly_canonical(game));
+  Project reread;
+  std::string err;
+  REQUIRE(load_project_file(game, reread, err));
+  CHECK(reread.name == "Game");
+  CHECK(reread.seed == 1u);
+
+  // Still confined: the target must be inside the root, and an existing folder is not overwritten.
+  CHECK(ss.call("project.create", json{{"path", "../out"}, {"template", "2d-empty"}}).error_code == "PathOutsideProject");
+  CHECK_FALSE(fs::exists(t.path / "out"));
+  CHECK(ss.call("project.create", json{{"path", "game"}, {"template", "2d-empty"}}).error_code == "AlreadyExists");
+
+  // A symlink inside a template that points outside is not followed (skipped), nothing leaks.
+  const fs::path fake_root = t.path / "tpls";
+  fs::create_directories(fake_root);
+  fs::copy(tpl, fake_root / "2d-empty", fs::copy_options::recursive);
+  fs::create_directories(t.path / "secret");
+  std::ofstream(t.path / "secret" / "key.txt") << "do not copy";
+  std::error_code ec;
+  const fs::path link = fake_root / "2d-empty" / "leak";
+  fs::create_directory_symlink(t.path / "secret", link, ec);
+#ifdef _WIN32
+  if (ec) {  // no symlink privilege: a junction needs none and is the classic way out
+    const std::string cmd = "cmd /c mklink /J \"" + link.string() + "\" \"" + (t.path / "secret").string() + "\" >NUL";
+    ec = std::system(cmd.c_str()) == 0 && fs::exists(link / "key.txt") ? std::error_code() : std::make_error_code(std::errc::not_supported);
+  }
+#endif
+  if (!ec) {
+    ss.ctx.templates_root = fake_root;
+    r = ss.call("project.create", json{{"path", "game2"}, {"template", "2d-empty"}});
+    REQUIRE_MESSAGE(r.ok, r.error_text);
+    CHECK_FALSE(fs::exists(ss.ctx.fs_root / "game2" / "leak" / "key.txt"));
+    CHECK(fs::exists(ss.ctx.fs_root / "game2" / "scripts" / "box.luau"));
+  } else {
+    MESSAGE("symlink part skipped (no symlink privilege): " << ec.message());
+  }
 }
 
 TEST_CASE("project_paths_stay_inside_root") {

@@ -37,6 +37,9 @@ d3_engine_flags(d3engine)
 if(WIN32)
   target_link_libraries(d3engine PUBLIC shell32)
 endif()
+# Development fallback for project templates (an installed kinex uses <exe dir>/templates).
+set_source_files_properties(core/paths.cpp PROPERTIES
+  COMPILE_DEFINITIONS "KINEX_TEMPLATES_DIR=\"${PROJECT_SOURCE_DIR}/templates\"")
 
 # ---- Runtime (task E4) ---------------------------------------------------------
 if(KINEX_WITH_BOX2D)

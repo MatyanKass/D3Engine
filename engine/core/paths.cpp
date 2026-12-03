@@ -2,8 +2,48 @@
 
 #include <algorithm>
 #include <cctype>
+#include <string>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace d3 {
+
+namespace {
+
+std::filesystem::path executable_dir() {
+#ifdef _WIN32
+  std::wstring buf(32768, L'\0');
+  const DWORD n = GetModuleFileNameW(nullptr, buf.data(), static_cast<DWORD>(buf.size()));
+  if (n == 0 || n >= buf.size()) return {};
+  buf.resize(n);
+  return std::filesystem::path(buf).parent_path();
+#else
+  std::error_code ec;
+  const auto p = std::filesystem::read_symlink("/proc/self/exe", ec);
+  return ec ? std::filesystem::path() : p.parent_path();
+#endif
+}
+
+}  // namespace
+
+std::filesystem::path default_templates_root() {
+  std::error_code ec;
+  const std::filesystem::path near_exe = executable_dir() / "templates";
+  if (!executable_dir().empty() && std::filesystem::is_directory(near_exe, ec)) return near_exe;
+#ifdef KINEX_TEMPLATES_DIR
+  const std::filesystem::path src(std::u8string(reinterpret_cast<const char8_t*>(KINEX_TEMPLATES_DIR)));
+  if (std::filesystem::is_directory(src, ec)) return src;
+#endif
+  return {};
+}
 
 namespace fs = std::filesystem;
 

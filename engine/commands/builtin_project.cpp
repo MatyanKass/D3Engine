@@ -53,6 +53,58 @@ void adopt(Context& ctx, Project p, Scene s) {
   }
 }
 
+// Copies the template folder `src` into the (empty, confined) project folder `dst`.
+// Only plain folders and regular files; symlinks/junctions and anything else are
+// skipped, every target is checked with resolve_inside, and the size is capped.
+bool copy_template_folder(const fs::path& src, const fs::path& dst, std::string& error) {
+  constexpr std::size_t kMaxFiles = 10000;
+  constexpr std::uintmax_t kMaxBytes = 512ull << 20;
+  std::size_t files = 0;
+  std::uintmax_t bytes = 0;
+  std::error_code ec;
+  fs::recursive_directory_iterator it(src, fs::directory_options::none, ec), end;
+  if (ec) {
+    error = "cannot read template folder: " + ec.message();
+    return false;
+  }
+  for (; it != end; it.increment(ec)) {
+    if (ec) {
+      error = "cannot read template folder: " + ec.message();
+      return false;
+    }
+    const fs::directory_entry& e = *it;
+    const fs::path rel = e.path().lexically_relative(src);
+    // The entry itself, not what it points to: symlinks and junctions are never followed.
+    const fs::file_type type = e.symlink_status(ec).type();
+    if (ec || (type != fs::file_type::directory && type != fs::file_type::regular)) {
+      it.disable_recursion_pending();
+      Log::warn("project.create: template entry '{}' is not a plain file or folder; skipped", u8(rel));
+      ec.clear();
+      continue;
+    }
+    fs::path target;
+    if (rel.empty() || !resolve_inside(dst, u8(rel), target, error)) {
+      error = "template entry escapes the project folder: " + error;
+      return false;
+    }
+    if (type == fs::file_type::directory) {
+      fs::create_directories(target, ec);
+    } else {
+      bytes += e.file_size(ec);
+      if (++files > kMaxFiles || bytes > kMaxBytes) {
+        error = "template is too large";
+        return false;
+      }
+      fs::copy_file(e.path(), target, fs::copy_options::none, ec);
+    }
+    if (ec) {
+      error = "cannot copy '" + u8(rel) + "': " + ec.message();
+      return false;
+    }
+  }
+  return true;
+}
+
 Result project_info(const Context& ctx) {
   return Result::success(json{{"dir", u8(ctx.project->dir)},
                               {"name", ctx.project->name},
@@ -87,16 +139,29 @@ void register_project_commands(Registry& reg) {
         fs::create_directories(dir, ec);
         if (ec) return Result::failure("IoError", "cannot create folder: " + ec.message());
 
+        const std::string tpl = p.value("template", std::string("2d-empty"));
         Project proj;
-        proj.dir = dir;
-        proj.name = p.value("name", u8(dir.filename()));
-        proj.seed = p.value("seed", std::uint64_t{1});
         Scene scene;
         std::string err;
-        if (!apply_project_template(p.value("template", std::string("2d-empty")), scene, err))
-          return Result::failure("InvalidParams", err);
-        if (!save_project_file(proj, err) || !save_scene_folder(scene, dir / proj.main_scene, err))
-          return Result::failure("IoError", err);
+        const fs::path tpl_dir = ctx.templates_root.empty() ? fs::path() : ctx.templates_root / tpl;
+        if (!tpl_dir.empty() && fs::is_regular_file(tpl_dir / kProjectFileName, ec)) {
+          // The real template folder: scenes, scripts, images; then our name/seed.
+          if (!copy_template_folder(tpl_dir, dir, err)) return Result::failure("IoError", err);
+          if (!load_project_file(dir, proj, err)) return Result::failure("ProjectLoadError", err);
+          proj.name = p.value("name", u8(dir.filename()));
+          if (p.contains("seed")) proj.seed = p["seed"].get<std::uint64_t>();
+          if (!save_project_file(proj, err)) return Result::failure("IoError", err);
+          SceneIoError io;
+          if (!load_scene_folder(dir / proj.main_scene, scene, io))
+            return Result::failure("SceneLoadError", proj.main_scene + "/" + io.text());
+        } else {
+          proj.dir = dir;
+          proj.name = p.value("name", u8(dir.filename()));
+          proj.seed = p.value("seed", std::uint64_t{1});
+          if (!apply_project_template(tpl, scene, err)) return Result::failure("InvalidParams", err);
+          if (!save_project_file(proj, err) || !save_scene_folder(scene, dir / proj.main_scene, err))
+            return Result::failure("IoError", err);
+        }
         adopt(ctx, std::move(proj), std::move(scene));
         return project_info(ctx);
       },

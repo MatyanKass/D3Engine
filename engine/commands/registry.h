@@ -50,6 +50,9 @@ struct Context {
   std::uint64_t scene_epoch = 0;
   // Non-empty: file commands may only touch paths inside this folder.
   std::filesystem::path fs_root;
+  // Folder with one sub-folder per project template (templates/2d-empty); project.create
+  // copies it. Empty = the built-in minimal scene (one camera). See default_templates_root().
+  std::filesystem::path templates_root;
   std::string session = "local";
 
   // Set by Registry::call / Journal for the duration of one call.
