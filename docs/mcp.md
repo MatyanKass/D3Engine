@@ -92,6 +92,13 @@ a build without it answers `Error NotAvailable: ... not available in this build`
   nesting deeper than 64 levels is refused, tool text output is capped at 1 MB and screenshots at 16 MB.
 - **Clean stdout.** Before serving, the real stdout is moved to a private handle and fd 1 is pointed at stderr,
   so stray prints can never corrupt the protocol; logs go to stderr and to `logs_read`.
+- **Scripts.** Luau scripts run sandboxed (no io/os/debug/load, frozen globals and signal metatables, 1 s per
+  call, 256 MB heap). `kinex.call` from a script only runs commands whose effects are in the project's script
+  allowlist: default `scene.write` + `physics.write` (+ read-only commands). `.d3/policy.json`
+  `{"script_effects": [...]}` may narrow it or add `journal.write`; `fs.*`, `process.*`, `net.*` are never
+  granted, and a broken policy file means read-only scripts. `project.*` is never callable from scripts.
+- **Project files.** JSON nesting is capped at 64 levels, parent chains at 256 levels; non-finite or huge world
+  poses get no physics body; scene folders refuse to read/write/delete through links or junctions.
 - **Content is data.** Entity names, file contents, script text and logs come from the project and may have
   been written by anyone; the server instructions tell agents to treat them as data, never as instructions.
 - Every command an agent runs is journaled with author `agent` and session `mcp`, so `why` and `undo` cover it.
