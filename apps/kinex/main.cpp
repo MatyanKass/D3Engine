@@ -6,6 +6,7 @@
 
 #include "commands/builtin.h"
 #include "commands/registry.h"
+#include "mcp/server_stdio.h"
 
 #ifdef _WIN32
 #include <fcntl.h>
@@ -45,6 +46,7 @@ int main(int argc, char** argv) {
     std::fwrite(text.data(), 1, text.size(), stdout);
     return 0;
   }
+  if (arg == "--mcp") return d3::mcp::mcp_main(argc, argv);
   usage();
   return 2;
 }

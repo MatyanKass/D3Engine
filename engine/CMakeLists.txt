@@ -1,3 +1,10 @@
+include(embed_guides)
+kinex_embed_guides(${CMAKE_CURRENT_BINARY_DIR}/kinex_guides_embedded.cpp
+  basics         ${PROJECT_SOURCE_DIR}/skills/d3-basics/SKILL.md
+  world-building ${PROJECT_SOURCE_DIR}/skills/d3-world-building/SKILL.md
+  playtest       ${PROJECT_SOURCE_DIR}/skills/d3-playtest/SKILL.md
+  mcp            ${PROJECT_SOURCE_DIR}/docs/mcp.md)
+
 add_library(d3engine STATIC
   core/log.cpp
   core/detmath.cpp
@@ -18,7 +25,14 @@ add_library(d3engine STATIC
   scene/serialize_json.cpp
   scene/project.cpp
   scene/describe.cpp
+  mcp/guide.cpp
+  mcp/tools_from_registry.cpp
+  mcp/server_stdio.cpp
+  ${CMAKE_CURRENT_BINARY_DIR}/kinex_guides_embedded.cpp
 )
 target_include_directories(d3engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(d3engine PUBLIC nlohmann_json::nlohmann_json)
 d3_engine_flags(d3engine)
+if(WIN32)
+  target_link_libraries(d3engine PUBLIC shell32)
+endif()

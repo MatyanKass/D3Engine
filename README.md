@@ -5,7 +5,7 @@ every action is a command in one registry, and the MCP tools, Luau API, editor b
 generated from it. Stage 1 is 2D. Design: [`docs/specs/2026-12-02-d3engine-design.md`](docs/specs/2026-12-02-d3engine-design.md).
 
 Status: v0.0.1 skeleton — core, command registry with journal/undo/why, 2D scene stored as a folder of JSON files.
-Window, rendering, physics, scripting and MCP come next.
+MCP server over stdio. Window, rendering, physics and scripting come next.
 
 ## Build (Windows)
 
@@ -33,7 +33,12 @@ across Windows and Android. Use `d3::detmath::sin/cos/sqrt`, `d3::Rng` and `d3::
 ```bat
 kinex --version
 kinex --dump-manifest > manifest.json
+kinex --mcp <project_dir>      :: MCP server on stdio for AI agents, confined to project_dir
 ```
+
+Connect it to Claude Code with `claude mcp add kinex -- <path>\kinex.exe --mcp <project_dir>`; tools, naming
+and the security model are described in [`docs/mcp.md`](docs/mcp.md). Agent skills live in `skills/`
+(also served by the MCP `guide` tool).
 
 `manifest.json` (all commands, their parameter schemas, effects, undo support) is checked in; a test fails if it
 is out of date. Regenerate it with the command above after changing a command.
@@ -44,6 +49,8 @@ is out of date. Regenerate it with the command above after changing a command.
 engine/core       log, detmath, rng, fixed clock, hash64, paths
 engine/commands   registry, schema validator, journal (undo/redo/why), built-in commands
 engine/scene      entity tree, components, scene, JSON folder (de)serialization, describe
+engine/mcp        MCP stdio server, tools generated from the registry, guide (embedded skills)
+skills            agent skills (Claude Code SKILL.md format)
 apps/kinex        command-line app
 tests             doctest unit tests
 cmake             flags and dependencies
