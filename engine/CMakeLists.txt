@@ -90,7 +90,7 @@ if(KINEX_WITH_RENDER)
     set(KINEX_G2D_SPV)
     file(GLOB KINEX_G2D_GLSL ${KINEX_D3GRAPHICS_DIR}/shaders/g2d_*.glsl)
     foreach(SH g2d_trace.comp g2d_fold.comp g2d_mask.comp g2d_resolve.comp g2d_glow.comp g2d_wedge.comp
-               g2d_scan.comp g2d_wfold.comp g2d_wedge.vert g2d_wedge.frag g2d_relief.comp)
+               g2d_scan.comp g2d_wfold.comp g2d_wedge.vert g2d_wedge.frag g2d_relief.comp g2d_bounce.comp)
       string(REPLACE "." "_" VAR ${SH})
       set(OUT ${KINEX_SPV_DIR}/spv/${VAR}.h)
       add_custom_command(

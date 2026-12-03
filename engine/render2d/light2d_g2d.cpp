@@ -2,11 +2,12 @@
 // and surfaces go to the GPU light transport on the renderer's own Vulkan
 // device, and its image is drawn additively over the sprites as one full-view
 // quad. Real time: the light pass is recorded into the renderer's frame and the
-// quad samples the light image in place (no readback, no re-upload); the scene
-// is re-uploaded only when lights/surfaces change. Screenshots (offline) render
-// at higher quality and read the image back. Camera rotation is not supported
-// by d3graphics2d yet (the light image is axis-aligned). Solids absorb light (no
-// diffuse bounce; see g2d_bridge.cpp), mirrors and glass reflect/refract.
+// quad samples the light image in place (no readback); the scene is re-uploaded
+// only when lights/surfaces change, and that upload is recorded into the same
+// frame (changed bytes only, no waiting). Screenshots (offline) render at higher
+// quality and read the image back. Camera rotation is not supported by
+// d3graphics2d yet (the light image is axis-aligned). Solids are diffuse (a soft
+// glow where light hits them; see g2d_bridge.cpp), mirrors and glass reflect/refract.
 #include "core/log.h"
 #include "render2d/g2d_bridge.h"
 #include "render2d/light2d.h"

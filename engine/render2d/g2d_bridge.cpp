@@ -17,7 +17,12 @@ using namespace d3::g2d;
 class Impl final : public Bridge {
  public:
   bool init(d3::gfx::Context& ctx) {
-    if (const char* e = std::getenv("KINEX_G2D_SOLID"); e && std::strcmp(e, "diffuse") == 0) solid_kind_ = Surf::Diffuse;
+    // Diagnostic: KINEX_G2D_SOLID=absorber (solids swallow light, the workaround before the
+    // library's bounce glow), =beams (diffuse solids with the old fan of bounce beams).
+    if (const char* e = std::getenv("KINEX_G2D_SOLID")) {
+      if (std::strcmp(e, "absorber") == 0) solid_kind_ = Surf::Absorber;
+      if (std::strcmp(e, "beams") == 0) bounce_ = Bounce::Beams;
+    }
     return gpu_.init(ctx);
   }
   ~Impl() override { gpu_.shutdown(); }
@@ -36,10 +41,9 @@ class Impl final : public Bridge {
         Material2 m;
         m.albedo = {sh.r, sh.g, sh.b};
         m.roughness = sh.roughness;
-        // Solids absorb: in the wedge method a diffuse bounce becomes a fan of beams over the
-        // whole view (streaks instead of a glow) and cost ~9 ms of the 10 ms light pass at
-        // 1080p in templates/2d-empty (docs/perf/2026-12-03.md). KINEX_G2D_SOLID=diffuse
-        // restores diffuse solids for comparisons.
+        // Solids are diffuse: the library turns a beam hitting them into a soft pool of light
+        // (Bounce::Glow, ~0.15 ms at 1080p) instead of a fan of beams over the whole view
+        // (docs/perf/2026-12-03.md). KINEX_G2D_SOLID=absorber / =beams for comparisons.
         m.kind = sh.kind == 1 ? Surf::Mirror : sh.kind == 2 ? Surf::Glass : solid_kind_;
         m.ior_d = sh.ior;
         m.abbe = sh.abbe;
@@ -76,7 +80,8 @@ class Impl final : public Bridge {
         g.spectral = l.spectral;
         if (!scene_.add_light(g)) refuse("light", li, scene_.error);
       }
-      scene_.build();
+      // No BVH build here: upload() builds it, or refits the last one when only positions
+      // changed (moving bodies).
     } catch (const std::exception& e) {  // e.g. out of memory: no light rather than a crash
       scene_.clear();
       refuse("light scene", 0, e.what());
@@ -96,7 +101,7 @@ class Impl final : public Bridge {
     return cam;
   }
 
-  static RenderSettings2 settings(int width, int height, bool offline) {
+  RenderSettings2 settings(int width, int height, bool offline) const {
     RenderSettings2 rs;
     rs.width = width;
     rs.height = height;
@@ -109,6 +114,7 @@ class Impl final : public Bridge {
     rs.haze = 0.6f;
     rs.exposure_ev = -0.5f;
     rs.method = Method::Wedge;  // beam tracing: noise free, a few ms at 1080p
+    rs.bounce = bounce_;
     // Diagnostic for comparisons: KINEX_G2D_METHOD=rays (the old per-ray method).
     if (const char* m = std::getenv("KINEX_G2D_METHOD"); m && std::strcmp(m, "rays") == 0) rs.method = Method::Rays;
     return rs;
@@ -182,7 +188,8 @@ class Impl final : public Bridge {
   Renderer2D gpu_;
   Scene2 scene_;
   bool dirty_ = true;
-  Surf solid_kind_ = Surf::Absorber;
+  Surf solid_kind_ = Surf::Diffuse;
+  Bounce bounce_ = Bounce::Glow;
   std::string scene_error_, upload_error_, frame_error_, error_;
 };
 
