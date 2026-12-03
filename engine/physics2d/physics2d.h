@@ -39,6 +39,14 @@ class IPhysics2D {
   // Collider2D (collider without body = static). Uses world transforms.
   // Gravity is kept across rebuilds.
   virtual bool build(const Scene& scene, std::string& error) = 0;
+  // Makes the bodies of `ids` (and their descendants, whose world transforms
+  // follow) match the scene while the world runs: a missing entity or one
+  // without RigidBody2D/Collider2D loses its body, a new one gets a body, a
+  // changed transform teleports the body (velocity kept), changed body/collider
+  // data recreates the body (live velocity kept unless RigidBody2D.velocity
+  // itself changed). Unchanged entities are left alone. Called after every
+  // successful command/undo/redo that touched entities.
+  virtual void sync(const Scene& scene, const std::vector<EntityId>& ids) = 0;
   // One fixed step of dt seconds.
   virtual void step(double dt) = 0;
   // Writes the poses of dynamic/kinematic bodies back to their Transform2D

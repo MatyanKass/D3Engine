@@ -45,6 +45,9 @@ struct Context {
   Project* project = nullptr;
   // Runtime subsystems; null in sessions without a running world (physics.* fail with NoPhysics).
   IPhysics2D* physics = nullptr;
+  // Bumped whenever the whole scene object is replaced (project.open/create), so
+  // runtimes holding per-scene state (scripts, simulation) know to rebuild.
+  std::uint64_t scene_epoch = 0;
   // Non-empty: file commands may only touch paths inside this folder.
   std::filesystem::path fs_root;
   std::string session = "local";
@@ -60,6 +63,10 @@ struct Context {
   std::vector<EntityId> touched;
   void touch(EntityId id);
 };
+
+// After a successful command/undo/redo: bring live subsystems (physics) in line
+// with the scene for the given entities. No-op without a running world.
+void sync_runtime(Context& ctx, const std::vector<EntityId>& touched);
 
 // run handler receives the validated params. undo handler receives the
 // undo_data that run() stored in Context::undo_data.

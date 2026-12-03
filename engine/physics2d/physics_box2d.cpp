@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstring>
 #include <map>
+#include <set>
 #include <utility>
 
 #include <box2d/box2d.h>
@@ -44,57 +45,61 @@ class PhysicsBox2D final : public IPhysics2D {
 
     for (const auto& [id, e] : scene.entities()) {  // std::map: id order
       if (!e.body && !e.collider) continue;
-      const Transform2D w = scene.world_transform(id);
-      b2BodyDef bd = b2DefaultBodyDef();
-      BodyType type = e.body ? e.body->type : BodyType::Static;
-      bd.type = type == BodyType::Dynamic ? b2_dynamicBody : type == BodyType::Kinematic ? b2_kinematicBody : b2_staticBody;
-      bd.position = {w.pos.x, w.pos.y};
-      bd.rotation = b2MakeRot(w.rot);
-      bd.userData = id_to_ptr(id);
-      if (e.body) {
-        const RigidBody2D& rb = *e.body;
-        bd.gravityScale = rb.gravity_scale;
-        bd.linearDamping = rb.linear_damping;
-        bd.angularDamping = rb.angular_damping;
-        bd.fixedRotation = rb.fixed_rotation;
-        bd.isBullet = rb.bullet;
-        bd.linearVelocity = {rb.velocity.x, rb.velocity.y};
-        bd.angularVelocity = rb.angular_velocity;
-      }
-      const b2BodyId body = b2CreateBody(world_, &bd);
-      bodies_.emplace(id, Body{body, type});
-
-      if (e.collider) {
-        const Collider2D& c = *e.collider;
-        const float sx = std::fabs(w.scale.x), sy = std::fabs(w.scale.y);
-        b2ShapeDef sd = b2DefaultShapeDef();
-        sd.material.friction = c.friction;
-        sd.material.restitution = c.restitution;
-        sd.isSensor = c.sensor;
-        sd.enableSensorEvents = true;
-        sd.enableContactEvents = true;
-        float area = 0.0f;
-        if (c.shape == ColliderShape::Circle) {
-          const float r = c.radius * std::max(sx, sy);
-          area = 3.14159265f * r * r;
-          sd.density = density_for(e, c, area);
-          b2Circle circle{{0.0f, 0.0f}, r};
-          b2CreateCircleShape(body, &sd, &circle);
-        } else {
-          const float hx = c.half.x * sx, hy = c.half.y * sy;
-          if (!(hx > 0.0f && hy > 0.0f)) {
-            error = "entity " + std::to_string(id) + " '" + e.name + "': box collider has zero size";
-            destroy();
-            return false;
-          }
-          area = 4.0f * hx * hy;
-          sd.density = density_for(e, c, area);
-          const b2Polygon box = b2MakeBox(hx, hy);
-          b2CreatePolygonShape(body, &sd, &box);
-        }
+      if (!create_body(scene, id, e, nullptr, error)) {
+        destroy();
+        return false;
       }
     }
     return true;
+  }
+
+  void sync(const Scene& scene, const std::vector<EntityId>& ids) override {
+    if (!b2World_IsValid(world_)) return;
+    std::set<EntityId> todo;
+    for (EntityId id : ids) {
+      if (scene.find(id)) {
+        for (EntityId d : scene.subtree(id)) todo.insert(d);
+      } else {
+        todo.insert(id);
+      }
+    }
+    for (EntityId id : todo) {
+      const Entity* e = scene.find(id);
+      auto it = bodies_.find(id);
+      if (!e || (!e->body && !e->collider)) {
+        if (it != bodies_.end()) {
+          b2DestroyBody(it->second.id);
+          bodies_.erase(it);
+        }
+        continue;
+      }
+      const Transform2D w = scene.world_transform(id);
+      const Signature sig = signature(*e, w);
+      if (it != bodies_.end() && it->second.sig == sig) {
+        const Transform2D& last = it->second.pose;
+        if (last.pos.x != w.pos.x || last.pos.y != w.pos.y || last.rot != w.rot) {
+          b2Body_SetTransform(it->second.id, {w.pos.x, w.pos.y}, b2MakeRot(w.rot));
+          b2Body_SetAwake(it->second.id, true);
+          it->second.pose = w;
+        }
+        continue;
+      }
+      // (Re)create. Keep the live motion unless the initial velocity itself was edited.
+      Motion keep;
+      const Motion* carry = nullptr;
+      if (it != bodies_.end()) {
+        const bool velocity_edited = std::memcmp(it->second.sig.velocity, sig.velocity, sizeof sig.velocity) != 0;
+        if (!velocity_edited) {
+          const b2Vec2 v = b2Body_GetLinearVelocity(it->second.id);
+          keep = Motion{{v.x, v.y}, b2Body_GetAngularVelocity(it->second.id)};
+          carry = &keep;
+        }
+        b2DestroyBody(it->second.id);
+        bodies_.erase(it);
+      }
+      std::string err;
+      if (!create_body(scene, id, *e, carry, err)) Log::warn("physics: {}", err);
+    }
   }
 
   void step(double dt) override {
@@ -120,6 +125,7 @@ class PhysicsBox2D final : public IPhysics2D {
       t.pos.y = static_cast<float>(pw.scale.y != 0.0f ? ly / pw.scale.y : ly);
       t.rot = rot - pw.rot;
       e->transform = t;
+      b.pose = scene.world_transform(id);  // what the scene now says; sync() compares against it
     }
   }
 
@@ -181,10 +187,116 @@ class PhysicsBox2D final : public IPhysics2D {
   }
 
  private:
+  // Everything about an entity that shapes its body, except the pose.
+  struct Signature {
+    bool has_body = false, has_collider = false;
+    int type = 0, shape = 0;
+    bool fixed_rotation = false, bullet = false, sensor = false;
+    float body[4]{};      // mass, gravity_scale, linear/angular damping
+    float velocity[3]{};  // initial linear x, y, angular
+    float collider[6]{};  // half x/y, radius, friction, restitution, density
+    float scale[2]{};     // |world scale|
+    bool operator==(const Signature& o) const {
+      return has_body == o.has_body && has_collider == o.has_collider && type == o.type && shape == o.shape &&
+             fixed_rotation == o.fixed_rotation && bullet == o.bullet && sensor == o.sensor &&
+             std::memcmp(body, o.body, sizeof body) == 0 && std::memcmp(velocity, o.velocity, sizeof velocity) == 0 &&
+             std::memcmp(collider, o.collider, sizeof collider) == 0 && std::memcmp(scale, o.scale, sizeof scale) == 0;
+    }
+  };
+
+  struct Motion {
+    vec2 velocity{};
+    float angular = 0.0f;
+  };
+
   struct Body {
     b2BodyId id;
     BodyType type;
+    Signature sig;
+    mutable Transform2D pose;  // world pose the scene had when last created/synced/written back
   };
+
+  static Signature signature(const Entity& e, const Transform2D& w) {
+    Signature g;
+    if (e.body) {
+      const RigidBody2D& rb = *e.body;
+      g.has_body = true;
+      g.type = static_cast<int>(rb.type);
+      g.fixed_rotation = rb.fixed_rotation;
+      g.bullet = rb.bullet;
+      const float b[4] = {rb.mass, rb.gravity_scale, rb.linear_damping, rb.angular_damping};
+      std::memcpy(g.body, b, sizeof b);
+      const float v[3] = {rb.velocity.x, rb.velocity.y, rb.angular_velocity};
+      std::memcpy(g.velocity, v, sizeof v);
+    }
+    if (e.collider) {
+      const Collider2D& c = *e.collider;
+      g.has_collider = true;
+      g.shape = static_cast<int>(c.shape);
+      g.sensor = c.sensor;
+      const float cv[6] = {c.half.x, c.half.y, c.radius, c.friction, c.restitution, c.density};
+      std::memcpy(g.collider, cv, sizeof cv);
+    }
+    g.scale[0] = std::fabs(w.scale.x);
+    g.scale[1] = std::fabs(w.scale.y);
+    return g;
+  }
+
+  bool create_body(const Scene& scene, EntityId id, const Entity& e, const Motion* carry, std::string& error) {
+    const Transform2D w = scene.world_transform(id);
+    if (e.collider && e.collider->shape == ColliderShape::Box) {
+      const float hx = e.collider->half.x * std::fabs(w.scale.x), hy = e.collider->half.y * std::fabs(w.scale.y);
+      if (!(hx > 0.0f && hy > 0.0f)) {
+        error = "entity " + std::to_string(id) + " '" + e.name + "': box collider has zero size";
+        return false;
+      }
+    }
+    b2BodyDef bd = b2DefaultBodyDef();
+    BodyType type = e.body ? e.body->type : BodyType::Static;
+    bd.type = type == BodyType::Dynamic ? b2_dynamicBody : type == BodyType::Kinematic ? b2_kinematicBody : b2_staticBody;
+    bd.position = {w.pos.x, w.pos.y};
+    bd.rotation = b2MakeRot(w.rot);
+    bd.userData = id_to_ptr(id);
+    if (e.body) {
+      const RigidBody2D& rb = *e.body;
+      bd.gravityScale = rb.gravity_scale;
+      bd.linearDamping = rb.linear_damping;
+      bd.angularDamping = rb.angular_damping;
+      bd.fixedRotation = rb.fixed_rotation;
+      bd.isBullet = rb.bullet;
+      bd.linearVelocity = {rb.velocity.x, rb.velocity.y};
+      bd.angularVelocity = rb.angular_velocity;
+      if (carry) {
+        bd.linearVelocity = {carry->velocity.x, carry->velocity.y};
+        bd.angularVelocity = carry->angular;
+      }
+    }
+    const b2BodyId body = b2CreateBody(world_, &bd);
+    bodies_.emplace(id, Body{body, type, signature(e, w), w});
+
+    if (e.collider) {
+      const Collider2D& c = *e.collider;
+      const float sx = std::fabs(w.scale.x), sy = std::fabs(w.scale.y);
+      b2ShapeDef sd = b2DefaultShapeDef();
+      sd.material.friction = c.friction;
+      sd.material.restitution = c.restitution;
+      sd.isSensor = c.sensor;
+      sd.enableSensorEvents = true;
+      sd.enableContactEvents = true;
+      if (c.shape == ColliderShape::Circle) {
+        const float r = c.radius * std::max(sx, sy);
+        sd.density = density_for(e, c, 3.14159265f * r * r);
+        b2Circle circle{{0.0f, 0.0f}, r};
+        b2CreateCircleShape(body, &sd, &circle);
+      } else {
+        const float hx = c.half.x * sx, hy = c.half.y * sy;
+        sd.density = density_for(e, c, 4.0f * hx * hy);
+        const b2Polygon box = b2MakeBox(hx, hy);
+        b2CreatePolygonShape(body, &sd, &box);
+      }
+    }
+    return true;
+  }
 
   static float density_for(const Entity& e, const Collider2D& c, float area) {
     // RigidBody2D.mass (> 0) wins for dynamic bodies: density = mass / area.

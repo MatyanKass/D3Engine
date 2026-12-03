@@ -6,6 +6,7 @@
 #include "commands/journal.h"
 #include "commands/schema.h"
 #include "core/log.h"
+#include "physics2d/physics2d.h"
 
 namespace d3 {
 
@@ -107,6 +108,15 @@ std::vector<std::string> Registry::suggest(std::string_view name) const {
   return out;
 }
 
+void sync_runtime(Context& ctx, const std::vector<EntityId>& touched) {
+  if (!ctx.physics || !ctx.scene || touched.empty()) return;
+  try {
+    ctx.physics->sync(*ctx.scene, touched);
+  } catch (const std::exception& e) {
+    Log::error("physics sync failed: {}", e.what());
+  }
+}
+
 Result Registry::call(Context& ctx, std::string_view name, const json& params_in, Author author) {
   const CommandDesc* desc = find(name);
   if (!desc) {
@@ -140,6 +150,8 @@ Result Registry::call(Context& ctx, std::string_view name, const json& params_in
       r = Result::failure("InternalError", desc->name + ": unknown exception");
     }
   }
+
+  if (r.ok) sync_runtime(ctx, ctx.touched);
 
   if (ctx.journal && is_journaled(*desc)) {
     JournalEntry e;

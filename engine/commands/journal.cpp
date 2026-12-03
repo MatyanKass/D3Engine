@@ -87,6 +87,7 @@ Result Journal::undo(Context& ctx) {
   e.ok = true;
   e.touched = entries_[idx].touched;
   merge_touched(e.touched, ctx.touched);
+  sync_runtime(ctx, e.touched);
   record(std::move(e));
   return Result::success(json{{"undone", entries_[idx].seq}, {"command", entries_[idx].command}});
 }
@@ -110,6 +111,7 @@ Result Journal::redo(Context& ctx) {
   entries_[idx].undone = false;
   entries_[idx].undo_data = ctx.undo_data;
   merge_touched(entries_[idx].touched, ctx.touched);
+  sync_runtime(ctx, entries_[idx].touched);
 
   JournalEntry e;
   e.action = "redo";

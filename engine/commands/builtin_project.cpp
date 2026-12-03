@@ -5,7 +5,9 @@
 #include "commands/builtin.h"
 #include "commands/journal.h"
 #include "commands/registry.h"
+#include "core/log.h"
 #include "core/paths.h"
+#include "physics2d/physics2d.h"
 #include "scene/project.h"
 #include "scene/serialize_json.h"
 
@@ -43,7 +45,12 @@ bool resolve(Context& ctx, const std::string& user, fs::path& out, Result& fail)
 void adopt(Context& ctx, Project p, Scene s) {
   *ctx.project = std::move(p);
   *ctx.scene = std::move(s);
+  ++ctx.scene_epoch;
   if (ctx.journal) ctx.journal->clear_history();
+  if (ctx.physics) {
+    std::string err;
+    if (!ctx.physics->build(*ctx.scene, err)) Log::error("physics: rebuild after project load failed: {}", err);
+  }
 }
 
 Result project_info(const Context& ctx) {

@@ -137,3 +137,78 @@ TEST_CASE("physics_commands_without_world_fail_cleanly") {
   CHECK(!r.ok);
   CHECK(r.error_code == "NoPhysics");
 }
+
+TEST_CASE("physics_syncs_scene_edits_while_running") {
+  Session s;
+  for (int i = 0; i < 30; ++i) {
+    s.physics->step(1.0 / 60.0);
+    s.physics->write_back(s.scene);
+  }
+  const std::size_t bodies = s.physics->body_count();
+  vec2 pos{}, vel{};
+  float rot = 0.0f;
+
+  // set: teleport a dynamic body; the live body follows.
+  Result r = s.reg.call(s.ctx, "scene.set", json{{"id", 2}, {"components", {{"Transform2D", {{"pos", {10, 7}}}}}}},
+                        Author::Agent);
+  REQUIRE_MESSAGE(r.ok, r.error_text);
+  REQUIRE(s.physics->body_state(2, pos, rot, vel));
+  CHECK(pos.x == doctest::Approx(10.0f));
+  CHECK(pos.y == doctest::Approx(7.0f));
+
+  // A change that does not touch physics keeps the live velocity.
+  REQUIRE(s.physics->apply_impulse(3, {0.0f, 5.0f}, nullptr));
+  vec2 v_before{};
+  REQUIRE(s.physics->body_state(3, pos, rot, v_before));
+  REQUIRE(s.reg.call(s.ctx, "scene.set", json{{"id", 3}, {"name", "Renamed"}}, Author::Agent).ok);
+  REQUIRE(s.physics->body_state(3, pos, rot, vel));
+  CHECK(vel.y == doctest::Approx(v_before.y));
+
+  // Changing the collider rebuilds that body (bigger circle, moved clear of the pile) and keeps velocity.
+  REQUIRE(s.reg.call(s.ctx, "scene.set",
+                     json{{"id", 3},
+                          {"components",
+                           {{"Collider2D", {{"shape", "circle"}, {"radius", 1.5}}}, {"Transform2D", {{"pos", {-15, 10}}}}}}},
+                     Author::Agent)
+              .ok);
+  REQUIRE(s.physics->body_state(3, pos, rot, vel));
+  CHECK(vel.y == doctest::Approx(v_before.y));
+  const RayHit2 hit = s.physics->raycast({pos.x + 3.0f, pos.y}, {pos.x - 3.0f, pos.y});
+  CHECK(hit.entity == 3);
+  CHECK(hit.point.x == doctest::Approx(pos.x + 1.5f).epsilon(1e-3));
+
+  // create: a new body exists at once and falls.
+  r = s.reg.call(s.ctx, "scene.create_entity",
+                 json{{"name", "New"},
+                      {"components",
+                       {{"Transform2D", {{"pos", {12, 20}}}},
+                        {"RigidBody2D", json::object()},
+                        {"Collider2D", {{"shape", "box"}, {"half", {0.5, 0.5}}}}}}},
+                 Author::Agent);
+  REQUIRE_MESSAGE(r.ok, r.error_text);
+  const EntityId nid = r.value.at("id").get<EntityId>();
+  CHECK(s.physics->body_count() == bodies + 1);
+  for (int i = 0; i < 20; ++i) s.physics->step(1.0 / 60.0);
+  REQUIRE(s.physics->body_state(nid, pos, rot, vel));
+  CHECK(pos.y < 20.0f);
+
+  // delete: the body is gone; undo brings it back.
+  REQUIRE(s.reg.call(s.ctx, "scene.delete_entity", json{{"id", nid}}, Author::Agent).ok);
+  CHECK(s.physics->body_count() == bodies);
+  CHECK_FALSE(s.physics->body_state(nid, pos, rot, vel));
+  REQUIRE(s.journal.undo().ok);
+  CHECK(s.physics->body_count() == bodies + 1);
+  CHECK(s.physics->body_state(nid, pos, rot, vel));
+
+  // Removing the RigidBody2D of a body leaves a static collider; removing the collider too drops it.
+  REQUIRE(s.reg.call(s.ctx, "scene.set", json{{"id", nid}, {"components", {{"RigidBody2D", nullptr}}}}, Author::Agent)
+              .ok);
+  REQUIRE(s.physics->body_state(nid, pos, rot, vel));
+  const vec2 rest = pos;
+  for (int i = 0; i < 10; ++i) s.physics->step(1.0 / 60.0);
+  REQUIRE(s.physics->body_state(nid, pos, rot, vel));
+  CHECK(pos.y == doctest::Approx(rest.y));
+  REQUIRE(s.reg.call(s.ctx, "scene.set", json{{"id", nid}, {"components", {{"Collider2D", nullptr}}}}, Author::Agent)
+              .ok);
+  CHECK_FALSE(s.physics->body_state(nid, pos, rot, vel));
+}
