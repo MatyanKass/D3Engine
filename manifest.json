@@ -115,6 +115,1392 @@
         "type": "object"
       },
       "undoable": false
+    },
+    {
+      "doc": "Create a new project folder from a template and open it.",
+      "effects": [
+        "fs.write",
+        "scene.write"
+      ],
+      "group": "project",
+      "name": "project.create",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "path": {
+            "description": "new project folder (inside the allowed root)",
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "seed": {
+            "description": "deterministic RNG seed; default 1",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "template": {
+            "description": "default 2d-empty",
+            "enum": [
+              "2d-empty"
+            ]
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "dir": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Open a project folder: loads kinex.project.json and its main scene. Fails with the offending file name.",
+      "effects": [
+        "fs.read",
+        "scene.write"
+      ],
+      "group": "project",
+      "name": "project.open",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "description": "project folder",
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "dir": {
+            "type": "string"
+          },
+          "entities": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Save the open project and its main scene to disk.",
+      "effects": [
+        "fs.write"
+      ],
+      "group": "project",
+      "name": "project.save",
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "dir": {
+            "type": "string"
+          },
+          "entities": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Create an entity (optionally under a parent, with components). Positions are meters, angles radians.",
+      "effects": [
+        "scene.write"
+      ],
+      "group": "scene",
+      "name": "scene.create_entity",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "components": {
+            "additionalProperties": false,
+            "description": "components by name; a field object merges into the component, null removes it",
+            "properties": {
+              "Camera2D": {
+                "additionalProperties": false,
+                "description": "2D orthographic camera.",
+                "properties": {
+                  "view_height": {
+                    "description": "world height visible at zoom 1",
+                    "maximum": 1000000.0,
+                    "minimum": 0.001,
+                    "type": "number",
+                    "x-units": "m"
+                  },
+                  "zoom": {
+                    "description": "zoom factor (2 = things look twice as big)",
+                    "maximum": 1000.0,
+                    "minimum": 0.001,
+                    "type": "number"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "Collider2D": {
+                "additionalProperties": false,
+                "description": "Collision shape for 2D physics.",
+                "properties": {
+                  "density": {
+                    "description": "mass per area",
+                    "maximum": 1000000000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "kg/m^2"
+                  },
+                  "friction": {
+                    "description": "Coulomb friction",
+                    "maximum": 100.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  "half": {
+                    "description": "box half extents",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array",
+                    "x-units": "m"
+                  },
+                  "radius": {
+                    "description": "circle radius",
+                    "maximum": 1000000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "m"
+                  },
+                  "restitution": {
+                    "description": "bounciness (0 = none, 1 = perfect)",
+                    "maximum": 10.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  "sensor": {
+                    "description": "trigger only: reports touches, no collision response",
+                    "type": "boolean"
+                  },
+                  "shape": {
+                    "description": "shape kind",
+                    "enum": [
+                      "box",
+                      "circle"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "Glass2D": {
+                "additionalProperties": false,
+                "description": "Glass for 2D light: refracts and disperses light.",
+                "properties": {
+                  "abbe": {
+                    "description": "Abbe number (lower = stronger dispersion)",
+                    "maximum": 200.0,
+                    "minimum": 1.0,
+                    "type": "number"
+                  },
+                  "albedo": {
+                    "description": "transmission tint (linear RGB)",
+                    "items": {
+                      "maximum": 1.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  },
+                  "bevel": {
+                    "description": "bevel width for the 3D look",
+                    "maximum": 1000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "m"
+                  },
+                  "height": {
+                    "description": "height for the 3D look",
+                    "maximum": 1000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "m"
+                  },
+                  "ior_d": {
+                    "description": "index of refraction at 587.6 nm",
+                    "maximum": 4.0,
+                    "minimum": 1.0,
+                    "type": "number"
+                  },
+                  "polygon": {
+                    "description": "local outline, CCW; empty = use Collider2D",
+                    "items": {
+                      "description": "point",
+                      "items": {
+                        "maximum": 1000000.0,
+                        "minimum": -1000000.0,
+                        "type": "number"
+                      },
+                      "maxItems": 2,
+                      "minItems": 2,
+                      "type": "array",
+                      "x-units": "m"
+                    },
+                    "maxItems": 256,
+                    "type": "array",
+                    "x-units": "m"
+                  },
+                  "roughness": {
+                    "description": "surface roughness",
+                    "maximum": 1.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "Light2D": {
+                "additionalProperties": false,
+                "description": "2D light source (D3 Graphics 2D light).",
+                "properties": {
+                  "dir": {
+                    "description": "direction (beam/spot), local",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": -1000000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "kind": {
+                    "description": "light kind",
+                    "enum": [
+                      "point",
+                      "beam",
+                      "spot"
+                    ],
+                    "type": "string"
+                  },
+                  "pos": {
+                    "description": "offset from the entity",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": -1000000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array",
+                    "x-units": "m"
+                  },
+                  "power": {
+                    "description": "emitted power (relative)",
+                    "maximum": 1000000000.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  "spectral": {
+                    "description": "trace per wavelength (dispersion in glass)",
+                    "type": "boolean"
+                  },
+                  "spread": {
+                    "description": "spot cone half-angle",
+                    "maximum": 3.1416,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "rad"
+                  },
+                  "temperature_k": {
+                    "description": "color temperature",
+                    "maximum": 40000.0,
+                    "minimum": 500.0,
+                    "type": "number",
+                    "x-units": "K"
+                  },
+                  "width": {
+                    "description": "beam width",
+                    "maximum": 1000000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "m"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "Mirror2D": {
+                "additionalProperties": false,
+                "description": "Mirror for 2D light.",
+                "properties": {
+                  "a": {
+                    "description": "segment start, local",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": -1000000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array",
+                    "x-units": "m"
+                  },
+                  "albedo": {
+                    "description": "reflectance (linear RGB)",
+                    "items": {
+                      "maximum": 1.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  },
+                  "b": {
+                    "description": "segment end, local",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": -1000000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array",
+                    "x-units": "m"
+                  },
+                  "curvature": {
+                    "description": "1/radius; 0 = flat, > 0 convex, < 0 concave",
+                    "maximum": 1000000.0,
+                    "minimum": -1000000.0,
+                    "type": "number",
+                    "x-units": "1/m"
+                  },
+                  "polygon": {
+                    "description": "local outline, CCW; non-empty replaces the segment",
+                    "items": {
+                      "description": "point",
+                      "items": {
+                        "maximum": 1000000.0,
+                        "minimum": -1000000.0,
+                        "type": "number"
+                      },
+                      "maxItems": 2,
+                      "minItems": 2,
+                      "type": "array",
+                      "x-units": "m"
+                    },
+                    "maxItems": 256,
+                    "type": "array",
+                    "x-units": "m"
+                  },
+                  "roughness": {
+                    "description": "surface roughness",
+                    "maximum": 1.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "RigidBody2D": {
+                "additionalProperties": false,
+                "description": "2D physics body.",
+                "properties": {
+                  "angular_damping": {
+                    "description": "angular velocity damping",
+                    "maximum": 1000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "1/s"
+                  },
+                  "angular_velocity": {
+                    "description": "initial angular velocity",
+                    "maximum": 1000000.0,
+                    "minimum": -1000000.0,
+                    "type": "number",
+                    "x-units": "rad/s"
+                  },
+                  "bullet": {
+                    "description": "continuous collision for fast bodies",
+                    "type": "boolean"
+                  },
+                  "fixed_rotation": {
+                    "description": "never rotates",
+                    "type": "boolean"
+                  },
+                  "gravity_scale": {
+                    "description": "gravity multiplier",
+                    "maximum": 1000.0,
+                    "minimum": -1000.0,
+                    "type": "number"
+                  },
+                  "linear_damping": {
+                    "description": "linear velocity damping",
+                    "maximum": 1000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "1/s"
+                  },
+                  "mass": {
+                    "description": "mass",
+                    "maximum": 1000000000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "kg"
+                  },
+                  "type": {
+                    "description": "body type",
+                    "enum": [
+                      "static",
+                      "dynamic",
+                      "kinematic"
+                    ],
+                    "type": "string"
+                  },
+                  "velocity": {
+                    "description": "initial linear velocity",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": -1000000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array",
+                    "x-units": "m/s"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "Script": {
+                "additionalProperties": false,
+                "description": "Luau behaviour script attached to the entity.",
+                "properties": {
+                  "file": {
+                    "description": "project-relative .luau file",
+                    "maxLength": 1024,
+                    "type": "string"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "Sprite": {
+                "additionalProperties": false,
+                "description": "Textured quad.",
+                "properties": {
+                  "image": {
+                    "description": "project-relative image path",
+                    "maxLength": 1024,
+                    "type": "string"
+                  },
+                  "size": {
+                    "description": "size in the world",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array",
+                    "x-units": "m"
+                  },
+                  "tint": {
+                    "description": "RGBA multiplier (linear)",
+                    "items": {
+                      "maximum": 1000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "Transform2D": {
+                "additionalProperties": false,
+                "description": "Position, rotation, scale relative to the parent.",
+                "properties": {
+                  "layer": {
+                    "description": "draw order (higher = in front)",
+                    "maximum": 100000.0,
+                    "minimum": -100000.0,
+                    "type": "integer"
+                  },
+                  "pos": {
+                    "description": "position relative to parent (X right, Y up)",
+                    "items": {
+                      "maximum": 1000000000.0,
+                      "minimum": -1000000000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array",
+                    "x-units": "m"
+                  },
+                  "rot": {
+                    "description": "rotation, counter-clockwise",
+                    "maximum": 1000000.0,
+                    "minimum": -1000000.0,
+                    "type": "number",
+                    "x-units": "rad"
+                  },
+                  "scale": {
+                    "description": "scale factors",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": -1000000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "name": {
+            "description": "display name",
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "parent": {
+            "description": "parent id; 0 or absent = root",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tags": {
+            "description": "free-form tags",
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 64,
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "entity": {
+            "type": "object"
+          },
+          "id": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": true
+    },
+    {
+      "doc": "Delete an entity and all its children.",
+      "effects": [
+        "scene.write"
+      ],
+      "group": "scene",
+      "name": "scene.delete_entity",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "entity to delete",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "deleted": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": true
+    },
+    {
+      "doc": "Describe the world in text: what is where (meters), sizes, colliders, bodies, who touches whom. Optionally one entity or a region.",
+      "effects": [],
+      "group": "scene",
+      "name": "scene.describe",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "describe only this entity",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "region": {
+            "additionalProperties": false,
+            "description": "world-space axis-aligned box",
+            "properties": {
+              "max": {
+                "description": "upper-right corner",
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array",
+                "x-units": "m"
+              },
+              "min": {
+                "description": "lower-left corner",
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array",
+                "x-units": "m"
+              }
+            },
+            "required": [
+              "min",
+              "max"
+            ],
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Get one entity: components, children, world position.",
+      "effects": [],
+      "group": "scene",
+      "name": "scene.get",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "entity id",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "entity": {
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Find entities by name (case-insensitive substring), tag, component, parent or world region.",
+      "effects": [],
+      "group": "scene",
+      "name": "scene.query",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "component": {
+            "enum": [
+              "Camera2D",
+              "Collider2D",
+              "Glass2D",
+              "Light2D",
+              "Mirror2D",
+              "RigidBody2D",
+              "Script",
+              "Sprite",
+              "Transform2D"
+            ]
+          },
+          "limit": {
+            "description": "default 1000",
+            "maximum": 10000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "parent": {
+            "description": "direct children of; 0 = roots",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "region": {
+            "additionalProperties": false,
+            "description": "world-space axis-aligned box",
+            "properties": {
+              "max": {
+                "description": "upper-right corner",
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array",
+                "x-units": "m"
+              },
+              "min": {
+                "description": "lower-left corner",
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array",
+                "x-units": "m"
+              }
+            },
+            "required": [
+              "min",
+              "max"
+            ],
+            "type": "object"
+          },
+          "tag": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "entities": {
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Change an entity: name, parent, tags, components. Component fields merge; a component set to null is removed.",
+      "effects": [
+        "scene.write"
+      ],
+      "group": "scene",
+      "name": "scene.set",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "components": {
+            "additionalProperties": false,
+            "description": "components by name; a field object merges into the component, null removes it",
+            "properties": {
+              "Camera2D": {
+                "additionalProperties": false,
+                "description": "2D orthographic camera.",
+                "properties": {
+                  "view_height": {
+                    "description": "world height visible at zoom 1",
+                    "maximum": 1000000.0,
+                    "minimum": 0.001,
+                    "type": "number",
+                    "x-units": "m"
+                  },
+                  "zoom": {
+                    "description": "zoom factor (2 = things look twice as big)",
+                    "maximum": 1000.0,
+                    "minimum": 0.001,
+                    "type": "number"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "Collider2D": {
+                "additionalProperties": false,
+                "description": "Collision shape for 2D physics.",
+                "properties": {
+                  "density": {
+                    "description": "mass per area",
+                    "maximum": 1000000000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "kg/m^2"
+                  },
+                  "friction": {
+                    "description": "Coulomb friction",
+                    "maximum": 100.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  "half": {
+                    "description": "box half extents",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array",
+                    "x-units": "m"
+                  },
+                  "radius": {
+                    "description": "circle radius",
+                    "maximum": 1000000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "m"
+                  },
+                  "restitution": {
+                    "description": "bounciness (0 = none, 1 = perfect)",
+                    "maximum": 10.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  "sensor": {
+                    "description": "trigger only: reports touches, no collision response",
+                    "type": "boolean"
+                  },
+                  "shape": {
+                    "description": "shape kind",
+                    "enum": [
+                      "box",
+                      "circle"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "Glass2D": {
+                "additionalProperties": false,
+                "description": "Glass for 2D light: refracts and disperses light.",
+                "properties": {
+                  "abbe": {
+                    "description": "Abbe number (lower = stronger dispersion)",
+                    "maximum": 200.0,
+                    "minimum": 1.0,
+                    "type": "number"
+                  },
+                  "albedo": {
+                    "description": "transmission tint (linear RGB)",
+                    "items": {
+                      "maximum": 1.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  },
+                  "bevel": {
+                    "description": "bevel width for the 3D look",
+                    "maximum": 1000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "m"
+                  },
+                  "height": {
+                    "description": "height for the 3D look",
+                    "maximum": 1000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "m"
+                  },
+                  "ior_d": {
+                    "description": "index of refraction at 587.6 nm",
+                    "maximum": 4.0,
+                    "minimum": 1.0,
+                    "type": "number"
+                  },
+                  "polygon": {
+                    "description": "local outline, CCW; empty = use Collider2D",
+                    "items": {
+                      "description": "point",
+                      "items": {
+                        "maximum": 1000000.0,
+                        "minimum": -1000000.0,
+                        "type": "number"
+                      },
+                      "maxItems": 2,
+                      "minItems": 2,
+                      "type": "array",
+                      "x-units": "m"
+                    },
+                    "maxItems": 256,
+                    "type": "array",
+                    "x-units": "m"
+                  },
+                  "roughness": {
+                    "description": "surface roughness",
+                    "maximum": 1.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "Light2D": {
+                "additionalProperties": false,
+                "description": "2D light source (D3 Graphics 2D light).",
+                "properties": {
+                  "dir": {
+                    "description": "direction (beam/spot), local",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": -1000000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "kind": {
+                    "description": "light kind",
+                    "enum": [
+                      "point",
+                      "beam",
+                      "spot"
+                    ],
+                    "type": "string"
+                  },
+                  "pos": {
+                    "description": "offset from the entity",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": -1000000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array",
+                    "x-units": "m"
+                  },
+                  "power": {
+                    "description": "emitted power (relative)",
+                    "maximum": 1000000000.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  "spectral": {
+                    "description": "trace per wavelength (dispersion in glass)",
+                    "type": "boolean"
+                  },
+                  "spread": {
+                    "description": "spot cone half-angle",
+                    "maximum": 3.1416,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "rad"
+                  },
+                  "temperature_k": {
+                    "description": "color temperature",
+                    "maximum": 40000.0,
+                    "minimum": 500.0,
+                    "type": "number",
+                    "x-units": "K"
+                  },
+                  "width": {
+                    "description": "beam width",
+                    "maximum": 1000000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "m"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "Mirror2D": {
+                "additionalProperties": false,
+                "description": "Mirror for 2D light.",
+                "properties": {
+                  "a": {
+                    "description": "segment start, local",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": -1000000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array",
+                    "x-units": "m"
+                  },
+                  "albedo": {
+                    "description": "reflectance (linear RGB)",
+                    "items": {
+                      "maximum": 1.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  },
+                  "b": {
+                    "description": "segment end, local",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": -1000000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array",
+                    "x-units": "m"
+                  },
+                  "curvature": {
+                    "description": "1/radius; 0 = flat, > 0 convex, < 0 concave",
+                    "maximum": 1000000.0,
+                    "minimum": -1000000.0,
+                    "type": "number",
+                    "x-units": "1/m"
+                  },
+                  "polygon": {
+                    "description": "local outline, CCW; non-empty replaces the segment",
+                    "items": {
+                      "description": "point",
+                      "items": {
+                        "maximum": 1000000.0,
+                        "minimum": -1000000.0,
+                        "type": "number"
+                      },
+                      "maxItems": 2,
+                      "minItems": 2,
+                      "type": "array",
+                      "x-units": "m"
+                    },
+                    "maxItems": 256,
+                    "type": "array",
+                    "x-units": "m"
+                  },
+                  "roughness": {
+                    "description": "surface roughness",
+                    "maximum": 1.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "RigidBody2D": {
+                "additionalProperties": false,
+                "description": "2D physics body.",
+                "properties": {
+                  "angular_damping": {
+                    "description": "angular velocity damping",
+                    "maximum": 1000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "1/s"
+                  },
+                  "angular_velocity": {
+                    "description": "initial angular velocity",
+                    "maximum": 1000000.0,
+                    "minimum": -1000000.0,
+                    "type": "number",
+                    "x-units": "rad/s"
+                  },
+                  "bullet": {
+                    "description": "continuous collision for fast bodies",
+                    "type": "boolean"
+                  },
+                  "fixed_rotation": {
+                    "description": "never rotates",
+                    "type": "boolean"
+                  },
+                  "gravity_scale": {
+                    "description": "gravity multiplier",
+                    "maximum": 1000.0,
+                    "minimum": -1000.0,
+                    "type": "number"
+                  },
+                  "linear_damping": {
+                    "description": "linear velocity damping",
+                    "maximum": 1000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "1/s"
+                  },
+                  "mass": {
+                    "description": "mass",
+                    "maximum": 1000000000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "kg"
+                  },
+                  "type": {
+                    "description": "body type",
+                    "enum": [
+                      "static",
+                      "dynamic",
+                      "kinematic"
+                    ],
+                    "type": "string"
+                  },
+                  "velocity": {
+                    "description": "initial linear velocity",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": -1000000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array",
+                    "x-units": "m/s"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "Script": {
+                "additionalProperties": false,
+                "description": "Luau behaviour script attached to the entity.",
+                "properties": {
+                  "file": {
+                    "description": "project-relative .luau file",
+                    "maxLength": 1024,
+                    "type": "string"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "Sprite": {
+                "additionalProperties": false,
+                "description": "Textured quad.",
+                "properties": {
+                  "image": {
+                    "description": "project-relative image path",
+                    "maxLength": 1024,
+                    "type": "string"
+                  },
+                  "size": {
+                    "description": "size in the world",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array",
+                    "x-units": "m"
+                  },
+                  "tint": {
+                    "description": "RGBA multiplier (linear)",
+                    "items": {
+                      "maximum": 1000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "Transform2D": {
+                "additionalProperties": false,
+                "description": "Position, rotation, scale relative to the parent.",
+                "properties": {
+                  "layer": {
+                    "description": "draw order (higher = in front)",
+                    "maximum": 100000.0,
+                    "minimum": -100000.0,
+                    "type": "integer"
+                  },
+                  "pos": {
+                    "description": "position relative to parent (X right, Y up)",
+                    "items": {
+                      "maximum": 1000000000.0,
+                      "minimum": -1000000000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array",
+                    "x-units": "m"
+                  },
+                  "rot": {
+                    "description": "rotation, counter-clockwise",
+                    "maximum": 1000000.0,
+                    "minimum": -1000000.0,
+                    "type": "number",
+                    "x-units": "rad"
+                  },
+                  "scale": {
+                    "description": "scale factors",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": -1000000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "description": "entity to change",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "name": {
+            "description": "display name",
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "parent": {
+            "description": "new parent id; 0 = root",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tags": {
+            "description": "free-form tags",
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 64,
+            "type": "array"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "entity": {
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": true
     }
   ],
   "engine": "Kinex",

@@ -1,0 +1,34 @@
+// Kinex (D3 Engine) — project: a folder with kinex.project.json and scenes.
+//
+//   <dir>/kinex.project.json  {"format":"kinex.project","version":1,"name":..,
+//                              "seed":..,"main_scene":"scenes/main","physics_hz":60}
+//   <dir>/scenes/main/        scene folder (see serialize_json.h)
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <string>
+
+#include "scene/scene.h"
+
+namespace d3 {
+
+struct Project {
+  std::filesystem::path dir;  // absolute; empty = no project open
+  std::string name = "Untitled";
+  std::uint64_t seed = 1;                    // deterministic RNG seed
+  std::string main_scene = "scenes/main";    // project-relative scene folder
+  double physics_hz = 60.0;                  // fixed simulation step rate
+};
+
+inline constexpr const char* kProjectFileName = "kinex.project.json";
+
+bool save_project_file(const Project& p, std::string& error);
+// Reads <dir>/kinex.project.json into out (out.dir = dir). Validates fields;
+// main_scene must stay inside the project folder.
+bool load_project_file(const std::filesystem::path& dir, Project& out, std::string& error);
+
+// Fills `scene` from a template. Known: "2d-empty" (a Camera entity).
+bool apply_project_template(const std::string& name, Scene& scene, std::string& error);
+
+}  // namespace d3

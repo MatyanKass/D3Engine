@@ -19,3 +19,4 @@ endfunction()
 
 kinex_add_test(test_core test_core.cpp)
 kinex_add_test(test_commands test_commands.cpp)
+kinex_add_test(test_scene test_scene.cpp)

@@ -9,6 +9,15 @@ add_library(d3engine STATIC
   commands/journal.cpp
   commands/builtin.cpp
   commands/builtin_journal.cpp
+  commands/builtin_scene.cpp
+  commands/builtin_project.cpp
+  core/paths.cpp
+  scene/components.cpp
+  scene/entity.cpp
+  scene/scene.cpp
+  scene/serialize_json.cpp
+  scene/project.cpp
+  scene/describe.cpp
 )
 target_include_directories(d3engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(d3engine PUBLIC nlohmann_json::nlohmann_json)

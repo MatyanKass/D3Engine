@@ -4,6 +4,8 @@ namespace d3 {
 
 void register_builtin_commands(Registry& reg) {
   register_journal_commands(reg);
+  register_project_commands(reg);
+  register_scene_commands(reg);
 }
 
 }  // namespace d3

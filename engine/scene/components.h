@@ -1,0 +1,122 @@
+// Kinex (D3 Engine) — 2D components (plain data). Every field is described
+// once in components.cpp (type, range, units, doc); JSON I/O, validation
+// schemas, the manifest and (later) the inspector/Luau are generated from that.
+// Units: meters, seconds, kilograms, radians. X right, Y up, layer = draw order.
+#pragma once
+
+#include <string>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+#include "core/vec.h"
+
+namespace d3 {
+
+struct Entity;
+
+struct Transform2D {
+  vec2 pos{};            // m, relative to parent
+  float rot = 0.0f;      // rad, counter-clockwise
+  vec2 scale{1.0f, 1.0f};
+  int layer = 0;         // draw order (Z)
+};
+
+struct Sprite {
+  std::string image;     // project-relative path
+  vec4 tint{1.0f, 1.0f, 1.0f, 1.0f};
+  vec2 size{1.0f, 1.0f};  // m
+};
+
+struct Camera2D {
+  float zoom = 1.0f;
+  float view_height = 10.0f;  // m visible vertically at zoom 1
+};
+
+enum class BodyType { Static, Dynamic, Kinematic };
+
+struct RigidBody2D {
+  BodyType type = BodyType::Dynamic;
+  float mass = 1.0f;  // kg
+  float gravity_scale = 1.0f;
+  float linear_damping = 0.0f;
+  float angular_damping = 0.0f;
+  bool fixed_rotation = false;
+  bool bullet = false;
+  vec2 velocity{};               // m/s, initial
+  float angular_velocity = 0.0f;  // rad/s, initial
+};
+
+enum class ColliderShape { Box, Circle };
+
+struct Collider2D {
+  ColliderShape shape = ColliderShape::Box;
+  vec2 half{0.5f, 0.5f};  // m, box half extents
+  float radius = 0.5f;    // m, circle
+  float friction = 0.6f;
+  float restitution = 0.0f;
+  float density = 1.0f;   // kg/m^2
+  bool sensor = false;
+};
+
+// Mirrors d3g2d::Light2 (D3Graphics 2D light); pos/dir are local to the entity.
+struct Light2D {
+  enum Kind { Point, Beam, Spot };
+  Kind kind = Point;
+  vec2 pos{};
+  vec2 dir{1.0f, 0.0f};
+  float width = 0.0f;   // m, beam width
+  float spread = 0.0f;  // rad, spot cone half-angle
+  float power = 1.0f;
+  float temperature_k = 6500.0f;
+  bool spectral = false;
+};
+
+// Glass for the 2D light (d3g2d Material2 kind Glass). polygon: local, CCW;
+// empty = use the entity's Collider2D shape.
+struct Glass2D {
+  vec3 albedo{1.0f, 1.0f, 1.0f};
+  float ior_d = 1.5f;
+  float abbe = 50.0f;
+  float roughness = 0.0f;
+  float bevel = 0.0f;   // m, "3D look" bevel width
+  float height = 0.0f;  // m, "3D look" height
+  std::vector<vec2> polygon;
+};
+
+// Mirror for the 2D light. Segment a-b (local) bent by curvature (1/m,
+// 0 = flat, > 0 convex); a non-empty polygon (local, CCW) replaces the segment.
+struct Mirror2D {
+  vec3 albedo{0.95f, 0.95f, 0.95f};
+  float roughness = 0.0f;
+  vec2 a{-0.5f, 0.0f};
+  vec2 b{0.5f, 0.0f};
+  float curvature = 0.0f;
+  std::vector<vec2> polygon;
+};
+
+struct Script {
+  std::string file;  // project-relative .luau
+};
+
+// Component names as used in JSON / commands, sorted.
+const std::vector<std::string>& component_names();
+
+// JSON schema {"type":"object","properties":{<Component>: object|null}} for
+// command params and file validation (with ranges, docs and "x-units").
+const nlohmann::json& components_schema();
+
+// {"Transform2D": {...all fields...}, ...} for the components the entity has.
+nlohmann::json components_to_json(const Entity& e);
+
+// Applies {"Name": {partial fields} | null, ...}: fields merge into the
+// existing (or default) component; null removes it. Validates first; on error
+// the entity is unchanged and error names the field.
+bool apply_components_json(Entity& e, const nlohmann::json& comps, std::string& error);
+
+bool has_component(const Entity& e, std::string_view name);
+
+// Shortest round-trip JSON number for a float (0.1f -> 0.1).
+nlohmann::json float_json(float f);
+
+}  // namespace d3
