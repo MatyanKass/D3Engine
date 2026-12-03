@@ -1,0 +1,25 @@
+{
+  "components": {
+    "Collider2D": {
+      "half": [
+        0.9,
+        0.5
+      ],
+      "shape": "box"
+    },
+    "Glass2D": {
+      "ior_d": 1.5
+    },
+    "Transform2D": {
+      "pos": [
+        5,
+        3
+      ],
+      "rot": 0.35
+    }
+  },
+  "id": 8,
+  "name": "Glass Block",
+  "parent": 0,
+  "tags": []
+}

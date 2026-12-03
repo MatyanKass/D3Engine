@@ -4,13 +4,20 @@ Kinex (technical name: D3 Engine) is a game engine where a human and an AI agent
 every action is a command in one registry, and the MCP tools, Luau API, editor buttons and help are
 generated from it. Stage 1 is 2D. Design: [`docs/specs/2026-12-02-d3engine-design.md`](docs/specs/2026-12-02-d3engine-design.md).
 
-Status: v0.0.1 skeleton — core, command registry with journal/undo/why, 2D scene stored as a folder of JSON files.
-Window, rendering, physics, scripting and MCP come next.
+Status: v0.0.1 skeleton — core, command registry with journal/undo/why, 2D scene stored as a folder of JSON files,
+SDL3 window, Vulkan 2D sprite renderer (window or headless), Box2D v3 physics, Luau scripts in a sandbox.
+The 2D light is a CPU ray-path stand-in until the D3Graphics `d3graphics2d` GPU light is wired in. MCP comes next.
 
 ## Build (Windows)
 
-Requirements: MSVC Build Tools (2026 / v18), CMake ≥ 3.25, Ninja. Dependencies are fetched by CMake
-(FetchContent, exact versions).
+Requirements: MSVC Build Tools (2026 / v18), CMake ≥ 3.25, Ninja, Vulkan SDK (glslangValidator, validation
+layers). Dependencies are fetched by CMake (FetchContent, exact tags: SDL 3.2.28, Box2D v3.1.1, Luau 0.748,
+nlohmann/json 3.11.3, doctest 2.4.11); `build.cmd` uses a local mirror in `D:\Projects\_deps` when it exists.
+D3Graphics (Vulkan context, VMA, stb) is a git submodule:
+
+```bat
+git submodule update --init
+```
 
 ```bat
 build.cmd win-debug      :: configure + build + run tests
@@ -33,7 +40,15 @@ across Windows and Android. Use `d3::detmath::sin/cos/sqrt`, `d3::Rng` and `d3::
 ```bat
 kinex --version
 kinex --dump-manifest > manifest.json
+kinex run templates/2d-empty [--validation]                        :: window, Esc to quit
+kinex shot templates/2d-empty --out shot.png --steps 120 [--width 1280 --height 720]  :: headless PNG
 ```
+
+Logs go to stderr; stdout is reserved for machine output (manifest, MCP).
+
+Scripts (Luau, `Script` component) see `kinex.call(name, params)` and `kinex.<group>.<command>(params)` for every
+registry command, `kinex.Heartbeat:Connect(fn(dt))`, `script.Touched:Connect(fn(otherId, isSensor))`. No io/os/
+debug/loadstring; `require` only inside the project. Errors read `file:line: message (entity N 'Name')`.
 
 `manifest.json` (all commands, their parameter schemas, effects, undo support) is checked in; a test fails if it
 is out of date. Regenerate it with the command above after changing a command.
@@ -44,7 +59,14 @@ is out of date. Regenerate it with the command above after changing a command.
 engine/core       log, detmath, rng, fixed clock, hash64, paths
 engine/commands   registry, schema validator, journal (undo/redo/why), built-in commands
 engine/scene      entity tree, components, scene, JSON folder (de)serialization, describe
+engine/physics2d  IPhysics2D + Box2D v3 backend (fixed 60 Hz, state hash)
+engine/script     Luau VM: sandbox, registry-generated API, events
+engine/render2d   Vulkan sprite renderer, ILight2DBackend (+ CPU ray-path stand-in), PNG I/O
+engine/platform   SDL3 window and input
+engine/runtime    World (project + physics + scripts, fixed step), headless shot
 apps/kinex        command-line app
+templates/2d-empty  demo: floor, boxes, ball, mirror, glass, beam light, one script
+external/D3Graphics git submodule (branch feat/2d-light)
 tests             doctest unit tests
 cmake             flags and dependencies
 ```

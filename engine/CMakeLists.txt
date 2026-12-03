@@ -11,6 +11,7 @@ add_library(d3engine STATIC
   commands/builtin_journal.cpp
   commands/builtin_scene.cpp
   commands/builtin_project.cpp
+  commands/builtin_physics.cpp
   core/paths.cpp
   scene/components.cpp
   scene/entity.cpp
@@ -22,3 +23,67 @@ add_library(d3engine STATIC
 target_include_directories(d3engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(d3engine PUBLIC nlohmann_json::nlohmann_json)
 d3_engine_flags(d3engine)
+
+# ---- Runtime (task E4) ---------------------------------------------------------
+if(KINEX_WITH_BOX2D)
+  add_library(d3physics2d STATIC physics2d/physics_box2d.cpp)
+  target_link_libraries(d3physics2d PUBLIC d3engine PRIVATE box2d)
+  d3_engine_flags(d3physics2d)
+endif()
+
+if(KINEX_WITH_LUAU)
+  add_library(d3script STATIC script/luau_vm.cpp)
+  target_link_libraries(d3script PUBLIC d3engine PRIVATE Luau.VM Luau.Compiler)
+  d3_engine_flags(d3script)
+endif()
+
+if(KINEX_WITH_RENDER)
+  # Vulkan context + VMA from D3Graphics (external/D3Graphics); only these two units are built.
+  add_library(d3gfx_vk STATIC
+    ${KINEX_D3GRAPHICS_DIR}/d3graphics/src/vk_context.cpp
+    ${KINEX_D3GRAPHICS_DIR}/d3graphics/src/vma_impl.cpp)
+  target_include_directories(d3gfx_vk PUBLIC ${KINEX_D3GRAPHICS_DIR}/d3graphics/include
+                                             ${KINEX_D3GRAPHICS_DIR}/third_party/vma)
+  target_link_libraries(d3gfx_vk PUBLIC Vulkan::Vulkan)
+  if(MSVC)
+    target_compile_options(d3gfx_vk PRIVATE /W0 /utf-8)
+    target_compile_definitions(d3gfx_vk PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)
+  endif()
+
+  set(KINEX_SPV_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated)
+  file(MAKE_DIRECTORY ${KINEX_SPV_DIR})
+  set(KINEX_SPV_HEADERS)
+  foreach(SH sprite.vert sprite.frag)
+    string(REPLACE "." "_" VAR ${SH})
+    set(OUT ${KINEX_SPV_DIR}/${VAR}.h)
+    add_custom_command(
+      OUTPUT ${OUT}
+      COMMAND ${GLSLANG_VALIDATOR} -V --target-env vulkan1.1 --vn ${VAR} -o ${OUT}
+              ${CMAKE_CURRENT_SOURCE_DIR}/render2d/shaders/${SH}
+      DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/render2d/shaders/${SH}
+      COMMENT "SPIR-V ${SH}"
+      VERBATIM)
+    list(APPEND KINEX_SPV_HEADERS ${OUT})
+  endforeach()
+
+  add_library(d3render2d STATIC render2d/render2d.cpp render2d/light2d_raypath.cpp render2d/image_io.cpp
+              ${KINEX_SPV_HEADERS})
+  target_include_directories(d3render2d PRIVATE ${KINEX_SPV_DIR} ${KINEX_D3GRAPHICS_DIR}/third_party/stb)
+  target_link_libraries(d3render2d PUBLIC d3engine d3gfx_vk)
+  d3_engine_flags(d3render2d)
+  if(MSVC)  # third-party stb inside this unit
+    set_source_files_properties(render2d/image_io.cpp PROPERTIES COMPILE_OPTIONS "/W0")
+  endif()
+endif()
+
+if(KINEX_WITH_SDL3 AND KINEX_WITH_RENDER)
+  add_library(d3platform STATIC platform/window_sdl.cpp)
+  target_link_libraries(d3platform PUBLIC d3engine Vulkan::Vulkan PRIVATE SDL3::SDL3-static)
+  d3_engine_flags(d3platform)
+endif()
+
+if(KINEX_WITH_BOX2D AND KINEX_WITH_LUAU AND KINEX_WITH_RENDER)
+  add_library(d3runtime STATIC runtime/world.cpp runtime/shot.cpp)
+  target_link_libraries(d3runtime PUBLIC d3engine d3physics2d d3script d3render2d)
+  d3_engine_flags(d3runtime)
+endif()

@@ -1,0 +1,200 @@
+#include <doctest/doctest.h>
+
+#include <SDL3/SDL.h>
+
+#include <cmath>
+#include <filesystem>
+
+#include "d3/graphics/vk_context.h"
+#include "platform/window_sdl.h"
+#include "render2d/image_io.h"
+#include "render2d/light2d.h"
+#include "render2d/render2d.h"
+#include "runtime/shot.h"
+#include "runtime/world.h"
+
+namespace fs = std::filesystem;
+using namespace d3;
+
+namespace {
+
+const fs::path kTemplate = fs::path(KINEX_SOURCE_DIR) / "templates" / "2d-empty";
+
+// Pixel at world-ish position: (x, y) in pixels from the top-left.
+const std::uint8_t* px(const ShotResult& r, int x, int y) { return &r.rgba[(size_t(y) * size_t(r.width) + size_t(x)) * 4]; }
+
+}  // namespace
+
+TEST_CASE("template_world_opens_and_simulates") {
+  World w;
+  std::string err;
+  REQUIRE_MESSAGE(w.open(kTemplate, err), err);
+  CHECK(w.physics().body_count() == 5);  // floor, box, box 2, ball, glass block (static)
+  CHECK(w.scripts().script_count() == 1);
+  vec2 p0{}, v{};
+  float rot = 0;
+  REQUIRE(w.physics().body_state(3, p0, rot, v));
+  for (int i = 0; i < 120; ++i) w.step();
+  CHECK(w.scripts().errors().empty());
+  // The box script hopped after 1 s (impulse via kinex.physics.apply_impulse) and turned red on touch.
+  const Sprite& sp = *w.scene().find(3)->sprite;
+  CHECK(sp.tint.y < 0.3f);
+  bool by_script = false;
+  for (const auto& e : w.context().journal->entries())
+    if (e.command == "physics.apply_impulse" && e.author == Author::Script && e.ok) by_script = true;
+  CHECK(by_script);
+}
+
+TEST_CASE("light_path_mirror_and_glass") {
+  Light2DScene ls;
+  // 45-degree mirror at x=5: a ray going +x turns to -y.
+  LightSurface2 m;
+  m.kind = LightSurface2::Mirror;
+  m.a = {4.0f, 1.0f};
+  m.b = {6.0f, -1.0f};
+  m.normal = {-0.70710678f, -0.70710678f};
+  ls.surfaces.push_back(m);
+  auto path = trace_light_path(ls, {0, 0}, {1, 0}, 4, 20.0f);
+  REQUIRE(path.size() >= 3);
+  CHECK(path[1].p.x == doctest::Approx(5.0f).epsilon(1e-3));
+  CHECK(path[2].p.x == doctest::Approx(5.0f).epsilon(1e-3));
+  CHECK(path[2].p.y < -5.0f);
+
+  // Grazing a vertex / running along an edge: finite numbers, no leak.
+  Light2DScene g;
+  const vec2 sq[4] = {{1, -1}, {3, -1}, {3, 1}, {1, 1}};
+  for (int i = 0; i < 4; ++i) {
+    LightSurface2 s;
+    s.kind = LightSurface2::Glass;
+    s.a = sq[i];
+    s.b = sq[(i + 1) % 4];
+    s.normal = {s.b.y - s.a.y, -(s.b.x - s.a.x)};
+    g.surfaces.push_back(s);
+  }
+  for (const vec2 dir : {vec2{1, 0}, vec2{1, 1}, vec2{1, -1e-7f}}) {
+    for (const vec2 o : {vec2{0, 1}, vec2{0, -1}, vec2{0, 0}, vec2{0, 2}}) {
+      const auto p = trace_light_path(g, o, dir, 16, 50.0f);
+      for (const auto& q : p) CHECK((std::isfinite(q.p.x) && std::isfinite(q.p.y)));
+    }
+  }
+}
+
+TEST_CASE("validation_layer_is_live") {
+  // Positive control: the "validation errors == 0" checks below mean something
+  // only if the layer really reports errors.
+  Renderer2D r;
+  std::string err;
+  if (!r.init_headless(true, err)) {
+    MESSAGE("no Vulkan device: " << err);
+    return;
+  }
+  const std::uint32_t before = Renderer2D::validation_errors();
+  VkBufferCreateInfo bci{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+  bci.size = 0;  // invalid on purpose
+  bci.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+  VkBuffer b = VK_NULL_HANDLE;
+  const VkResult res = vkCreateBuffer(r.context().device, &bci, nullptr, &b);
+  if (res == VK_SUCCESS && b) vkDestroyBuffer(r.context().device, b, nullptr);
+  const bool live = Renderer2D::validation_errors() > before;
+  if (!live) MESSAGE("VK_LAYER_KHRONOS_validation is not installed: validation checks are vacuous here");
+  CHECK(live);
+}
+
+TEST_CASE("headless_screenshot_no_window") {
+  const Uint32 video_before = SDL_WasInit(SDL_INIT_VIDEO);
+  ShotOptions opt;
+  opt.steps = 90;
+  opt.width = 640;
+  opt.height = 360;
+  opt.validation = true;
+  ShotResult r;
+  std::string err;
+  const bool ok = render_shot(kTemplate, opt, r, err);
+  if (!ok && err.find("Vulkan") != std::string::npos) {
+    MESSAGE("no Vulkan device on this machine: " << err);
+    return;
+  }
+  REQUIRE_MESSAGE(ok, err);
+  CHECK(SDL_WasInit(SDL_INIT_VIDEO) == video_before);  // no window system touched
+  CHECK(r.width == 640);
+  CHECK(r.rgba.size() == size_t(640) * 360 * 4);
+  CHECK(r.validation_errors == 0);
+  CHECK(r.script_errors.empty());
+  // Background is dark; the floor (grey) is near the bottom, the beam is bright.
+  const std::uint8_t* corner = px(r, 2, 2);
+  CHECK(corner[0] < 40);
+  int bright = 0, coloured = 0;
+  for (size_t i = 0; i < r.rgba.size(); i += 4) {
+    if (r.rgba[i] > 200 && r.rgba[i + 1] > 200 && r.rgba[i + 2] > 200) ++bright;
+    if (r.rgba[i] > 150 && r.rgba[i + 2] < 120) ++coloured;  // orange/red box
+  }
+  CHECK(bright > 200);
+  CHECK(coloured > 100);
+  const auto png = encode_png(r.rgba, r.width, r.height);
+  REQUIRE(png.size() > 8);
+  CHECK(png[1] == 'P');
+  CHECK(png[2] == 'N');
+  CHECK(png[3] == 'G');
+
+  // Bad sizes are errors, not crashes.
+  ShotOptions bad = opt;
+  bad.width = 0;
+  CHECK(!render_shot(kTemplate, bad, r, err));
+  CHECK(!render_shot(kTemplate / "missing", opt, r, err));
+}
+
+TEST_CASE("window_minimize_zero_extent") {
+  WindowSDL window;
+  std::string err;
+  if (!window.create("kinex test", 320, 200, err)) {
+    MESSAGE("no window system: " << err);
+    return;
+  }
+  Renderer2D renderer;
+  const std::uint32_t errors_before = Renderer2D::validation_errors();
+  if (!renderer.init_window(window.vulkan_instance_extensions(),
+                            [&](VkInstance i) { return window.create_surface(i); }, true, err)) {
+    MESSAGE("no Vulkan presentation: " << err);
+    return;
+  }
+  Frame2D frame;
+  SpriteDraw s;
+  s.size = {2, 2};
+  frame.sprites.push_back(s);
+  auto present = [&] {
+    window.poll();
+    int w = 0, h = 0;
+    window.drawable_size(w, h);
+    return renderer.present(frame, w, h);
+  };
+  for (int i = 0; i < 3; ++i) CHECK(present() != Renderer2D::PresentResult::Error);
+
+  // A 0x0 drawable (what a minimized window reports) skips the frame and touches nothing.
+  CHECK(renderer.present(frame, 0, 0) == Renderer2D::PresentResult::Skipped);
+  CHECK(renderer.present(frame, -5, 10) == Renderer2D::PresentResult::Skipped);
+
+  // Real minimize: frames keep going without errors or crashes.
+  window.minimize();
+  for (int i = 0; i < 30 && !window.minimized(); ++i) {
+    window.poll();
+    SDL_Delay(10);
+  }
+  for (int i = 0; i < 5; ++i) CHECK(present() != Renderer2D::PresentResult::Error);
+  MESSAGE("window minimized by the OS: " << std::string(window.minimized() ? "yes" : "no"));
+  if (window.minimized()) {
+    int w = 1, h = 1;
+    window.drawable_size(w, h);
+    CHECK(w == 0);
+    CHECK(h == 0);
+  }
+  window.restore();
+  for (int i = 0; i < 30 && window.minimized(); ++i) {
+    window.poll();
+    SDL_Delay(10);
+  }
+  // Resize: the swapchain is recreated.
+  SDL_SetWindowSize(window.handle(), 400, 260);
+  for (int i = 0; i < 10; ++i) CHECK(present() != Renderer2D::PresentResult::Error);
+  renderer.shutdown();
+  CHECK(Renderer2D::validation_errors() == errors_before);
+}

@@ -1,0 +1,91 @@
+// Kinex (D3 Engine) — Vulkan 2D renderer: batched sprite quads with a 2D camera
+// and draw layers; the same frame renders offscreen (headless screenshots, no
+// window, no swapchain) or to a window swapchain. Vulkan instance/device/memory
+// come from D3Graphics (external/D3Graphics, d3::gfx::Context).
+//
+// Every frame is drawn into an offscreen RGBA8 target; the window path blits it
+// to the swapchain image. A minimized window (0x0 drawable) skips the frame.
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <vulkan/vulkan.h>
+
+#include "core/vec.h"
+
+namespace d3::gfx {
+class Context;
+}
+
+namespace d3 {
+
+enum class Blend2D { Alpha, Add };
+
+// One textured, rotated quad. Units: meters, radians.
+struct SpriteDraw {
+  vec2 pos{};
+  float rot = 0.0f;
+  vec2 size{1.0f, 1.0f};
+  vec4 color{1.0f, 1.0f, 1.0f, 1.0f};
+  int layer = 0;      // draw order; equal layers keep submission order
+  std::string image;  // project-relative path; "" = white; "builtin:glow|beam|circle"
+  Blend2D blend = Blend2D::Alpha;
+};
+
+struct View2D {
+  vec2 center{};
+  float rot = 0.0f;
+  float view_height = 10.0f;  // m visible vertically (aspect from the target)
+};
+
+struct Frame2D {
+  vec4 clear{0.04f, 0.045f, 0.06f, 1.0f};
+  View2D view;
+  std::vector<SpriteDraw> sprites;
+};
+
+class Renderer2D {
+ public:
+  enum class PresentResult { Ok, Skipped, Recreated, Error };
+
+  Renderer2D();
+  ~Renderer2D();
+  Renderer2D(const Renderer2D&) = delete;
+  Renderer2D& operator=(const Renderer2D&) = delete;
+
+  // Headless: no surface, no swapchain extension, no window system at all.
+  bool init_headless(bool validation, std::string& error);
+  // Window: instance extensions from the platform and a callback creating the surface.
+  bool init_window(const std::vector<const char*>& instance_extensions,
+                   const std::function<VkSurfaceKHR(VkInstance)>& make_surface, bool validation, std::string& error);
+  void shutdown();
+
+  // Root for sprite images (relative paths are resolved inside it).
+  void set_asset_root(std::filesystem::path root) { asset_root_ = std::move(root); }
+
+  // Renders the frame offscreen and reads it back (RGBA8, top row first).
+  bool render_offscreen(const Frame2D& frame, int width, int height, std::vector<std::uint8_t>& rgba);
+  // Renders and presents. drawable 0x0 (minimized) -> Skipped, nothing touched.
+  PresentResult present(const Frame2D& frame, int drawable_width, int drawable_height);
+
+  gfx::Context& context();
+  bool ready() const { return ready_; }
+  // Validation-layer errors/warnings seen in this process (0 if validation is off).
+  static std::uint32_t validation_errors();
+  static std::uint32_t validation_warnings();
+
+  struct Impl;
+
+ private:
+  std::unique_ptr<Impl> impl_;
+  std::filesystem::path asset_root_;
+  bool ready_ = false;
+};
+
+}  // namespace d3

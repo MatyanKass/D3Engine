@@ -1,0 +1,268 @@
+// Running world. See world.h.
+#include "runtime/world.h"
+
+#include <cmath>
+
+#include "commands/builtin.h"
+#include "core/log.h"
+#include "physics2d/physics_box2d.h"
+#include "scene/serialize_json.h"
+
+namespace d3 {
+
+namespace fs = std::filesystem;
+
+namespace {
+
+vec2 to_world(const Transform2D& w, vec2 p) {
+  const float x = p.x * w.scale.x, y = p.y * w.scale.y;
+  const float c = std::cos(w.rot), s = std::sin(w.rot);
+  return {w.pos.x + c * x - s * y, w.pos.y + s * x + c * y};
+}
+
+vec2 rotate(vec2 v, float a) {
+  const float c = std::cos(a), s = std::sin(a);
+  return {c * v.x - s * v.y, s * v.x + c * v.y};
+}
+
+vec2 normalized(vec2 v) {
+  const float l = std::sqrt(v.x * v.x + v.y * v.y);
+  return l > 0.0f ? vec2{v.x / l, v.y / l} : vec2{1.0f, 0.0f};
+}
+
+// Closed polygon (world, CCW after transform unless mirrored) -> surfaces.
+void add_polygon(Light2DScene& ls, const std::vector<vec2>& pts, LightSurface2::Kind kind, float ior, vec3 tint,
+                 EntityId id) {
+  if (pts.size() < 2) return;
+  // Signed area decides the outward side (a negative scale flips the winding).
+  float area = 0.0f;
+  for (std::size_t i = 0; i < pts.size(); ++i) {
+    const vec2 a = pts[i], b = pts[(i + 1) % pts.size()];
+    area += a.x * b.y - b.x * a.y;
+  }
+  const float side = area >= 0.0f ? 1.0f : -1.0f;
+  for (std::size_t i = 0; i < pts.size(); ++i) {
+    const vec2 a = pts[i], b = pts[(i + 1) % pts.size()];
+    LightSurface2 s;
+    s.kind = kind;
+    s.a = a;
+    s.b = b;
+    s.normal = normalized({side * (b.y - a.y), -side * (b.x - a.x)});
+    s.ior = ior;
+    s.tint = tint;
+    s.entity = id;
+    ls.surfaces.push_back(s);
+  }
+}
+
+std::vector<vec2> collider_outline(const Collider2D& c) {
+  std::vector<vec2> pts;
+  if (c.shape == ColliderShape::Box) {
+    pts = {{-c.half.x, -c.half.y}, {c.half.x, -c.half.y}, {c.half.x, c.half.y}, {-c.half.x, c.half.y}};
+  } else {
+    const int n = 24;
+    for (int i = 0; i < n; ++i) {
+      const float a = 6.2831853f * float(i) / float(n);
+      pts.push_back({c.radius * std::cos(a), c.radius * std::sin(a)});
+    }
+  }
+  return pts;
+}
+
+// Mirror polyline in local space: segment a-b bent into an arc by curvature.
+std::vector<vec2> mirror_polyline(const Mirror2D& m) {
+  if (m.curvature == 0.0f) return {m.a, m.b};
+  std::vector<vec2> pts;
+  const vec2 d{m.b.x - m.a.x, m.b.y - m.a.y};
+  const float len = std::sqrt(d.x * d.x + d.y * d.y);
+  const vec2 n = normalized({-d.y, d.x});
+  const int segs = 12;
+  // Sagitta-style bulge along the left normal: convex for curvature > 0.
+  const float r = 1.0f / std::fabs(m.curvature);
+  const float half = std::min(len * 0.5f, r * 0.999f);
+  const float sag = r - std::sqrt(r * r - half * half);
+  for (int i = 0; i <= segs; ++i) {
+    const float t = float(i) / float(segs);
+    const float x = (t - 0.5f) * 2.0f * half;  // -half..half
+    const float h = (std::sqrt(r * r - x * x) - (r - sag)) * (m.curvature > 0.0f ? 1.0f : -1.0f);
+    pts.push_back({m.a.x + d.x * t + n.x * h, m.a.y + d.y * t + n.y * h});
+  }
+  return pts;
+}
+
+void line_sprite(std::vector<SpriteDraw>& out, vec2 a, vec2 b, float width, vec4 color, int layer) {
+  const vec2 d{b.x - a.x, b.y - a.y};
+  SpriteDraw s;
+  s.pos = {(a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f};
+  s.rot = std::atan2(d.y, d.x);
+  s.size = {std::sqrt(d.x * d.x + d.y * d.y) + width, width};
+  s.color = color;
+  s.layer = layer;
+  out.push_back(s);
+}
+
+}  // namespace
+
+World::World() : journal_(registry_) { register_builtin_commands(registry_); }
+
+World::~World() {
+  vm_.reset();  // scripts may reference the context
+}
+
+bool World::open(const fs::path& dir_in, std::string& error) {
+  std::error_code ec;
+  const fs::path dir = fs::weakly_canonical(fs::absolute(dir_in, ec), ec);
+  if (!load_project_file(dir, project_, error)) return false;
+  SceneIoError io;
+  if (!load_scene_folder(dir / project_.main_scene, scene_, io)) {
+    error = project_.main_scene + "/" + io.text();
+    return false;
+  }
+  physics_ = make_physics_box2d();
+  if (!physics_->build(scene_, error)) return false;
+
+  ctx_.registry = &registry_;
+  ctx_.journal = &journal_;
+  ctx_.scene = &scene_;
+  ctx_.project = &project_;
+  ctx_.physics = physics_.get();
+  ctx_.fs_root = dir;
+  ctx_.session = "runtime";
+  journal_.bind(ctx_);
+
+  vm_ = std::make_unique<LuauVM>();
+  vm_->bind(&ctx_, dir);
+  std::vector<std::pair<EntityId, std::pair<std::string, std::string>>> scripts;
+  for (const auto& [id, e] : scene_.entities())
+    if (e.script && !e.script->file.empty()) scripts.push_back({id, {e.name, e.script->file}});
+  for (const auto& [id, nf] : scripts) vm_->load_script(id, nf.first, nf.second);
+  Log::info("world: '{}' {} entities, {} bodies, {} scripts", project_.name, scene_.size(), physics_->body_count(),
+            vm_->script_count());
+  return true;
+}
+
+void World::step() {
+  if (!physics_) return;
+  physics_->step(dt());
+  physics_->write_back(scene_);
+  for (const Contact2& c : physics_->take_contacts()) vm_->touched(c.a, c.b, c.sensor);
+  vm_->heartbeat(dt());
+  ++steps_;
+}
+
+Light2DScene World::light_scene() const {
+  Light2DScene ls;
+  for (const auto& [id, e] : scene_.entities()) {
+    const Transform2D w = scene_.world_transform(id);
+    if (e.light) {
+      const Light2D& l = *e.light;
+      LightSource2 s;
+      s.kind = l.kind == Light2D::Beam ? LightSource2::Beam : l.kind == Light2D::Spot ? LightSource2::Spot
+                                                                                       : LightSource2::Point;
+      s.pos = to_world(w, l.pos);
+      s.dir = normalized(rotate(l.dir, w.rot));
+      s.width = l.width * std::fabs(w.scale.y);
+      s.spread = l.spread;
+      s.power = l.power;
+      s.temperature_k = l.temperature_k;
+      s.spectral = l.spectral;
+      s.entity = id;
+      ls.lights.push_back(s);
+    }
+    if (e.mirror) {
+      std::vector<vec2> local = e.mirror->polygon.empty() ? mirror_polyline(*e.mirror) : e.mirror->polygon;
+      std::vector<vec2> pts;
+      for (vec2 p : local) pts.push_back(to_world(w, p));
+      if (!e.mirror->polygon.empty()) {
+        add_polygon(ls, pts, LightSurface2::Mirror, 1.0f, e.mirror->albedo, id);
+      } else {
+        for (std::size_t i = 1; i < pts.size(); ++i) {
+          LightSurface2 s;
+          s.kind = LightSurface2::Mirror;
+          s.a = pts[i - 1];
+          s.b = pts[i];
+          s.normal = normalized({-(s.b.y - s.a.y), s.b.x - s.a.x});
+          s.tint = e.mirror->albedo;
+          s.entity = id;
+          ls.surfaces.push_back(s);
+        }
+      }
+      continue;
+    }
+    if (e.glass) {
+      std::vector<vec2> local = e.glass->polygon;
+      if (local.empty() && e.collider) local = collider_outline(*e.collider);
+      std::vector<vec2> pts;
+      for (vec2 p : local) pts.push_back(to_world(w, p));
+      add_polygon(ls, pts, LightSurface2::Glass, e.glass->ior_d, e.glass->albedo, id);
+      continue;
+    }
+    if (e.collider && !e.collider->sensor) {
+      std::vector<vec2> pts;
+      for (vec2 p : collider_outline(*e.collider)) pts.push_back(to_world(w, p));
+      add_polygon(ls, pts, LightSurface2::Solid, 1.0f, {1, 1, 1}, id);
+    }
+  }
+  return ls;
+}
+
+void World::build_frame(Frame2D& f, ILight2DBackend& light, int width, int height) const {
+  f.sprites.clear();
+  // Camera.
+  f.view = View2D{};
+  for (const auto& [id, e] : scene_.entities()) {
+    if (!e.camera) continue;
+    const Transform2D w = scene_.world_transform(id);
+    f.view.center = w.pos;
+    f.view.rot = w.rot;
+    const float zoom = e.camera->zoom > 1e-4f ? e.camera->zoom : 1.0f;
+    f.view.view_height = e.camera->view_height / zoom;
+    break;
+  }
+  for (const auto& [id, e] : scene_.entities()) {
+    const Transform2D w = scene_.world_transform(id);
+    if (e.sprite) {
+      SpriteDraw s;
+      s.pos = w.pos;
+      s.rot = w.rot;
+      s.size = {e.sprite->size.x * w.scale.x, e.sprite->size.y * w.scale.y};
+      s.color = e.sprite->tint;
+      s.layer = w.layer;
+      s.image = e.sprite->image;
+      f.sprites.push_back(s);
+    }
+    if (e.mirror) {
+      const Mirror2D& m = *e.mirror;
+      std::vector<vec2> local = m.polygon.empty() ? mirror_polyline(m) : m.polygon;
+      if (!m.polygon.empty()) local.push_back(local.front());
+      const vec4 c{m.albedo.x * 0.85f, m.albedo.y * 0.9f, m.albedo.z, 1.0f};
+      for (std::size_t i = 1; i < local.size(); ++i)
+        line_sprite(f.sprites, to_world(w, local[i - 1]), to_world(w, local[i]), 0.08f, c, w.layer);
+    }
+    if (e.glass) {
+      std::vector<vec2> local = e.glass->polygon;
+      if (local.empty() && e.collider) local = collider_outline(*e.collider);
+      if (!e.sprite && e.glass->polygon.empty() && e.collider && e.collider->shape == ColliderShape::Box) {
+        SpriteDraw s;  // translucent body
+        s.pos = w.pos;
+        s.rot = w.rot;
+        s.size = {2 * e.collider->half.x * w.scale.x, 2 * e.collider->half.y * w.scale.y};
+        s.color = {e.glass->albedo.x * 0.55f, e.glass->albedo.y * 0.75f, e.glass->albedo.z * 0.9f, 0.22f};
+        s.layer = w.layer;
+        f.sprites.push_back(s);
+      }
+      const vec4 c{0.7f, 0.9f, 1.0f, 0.8f};
+      for (std::size_t i = 0; i < local.size(); ++i)
+        line_sprite(f.sprites, to_world(w, local[i]), to_world(w, local[(i + 1) % local.size()]), 0.03f, c, w.layer);
+    }
+  }
+  light.set_scene(light_scene());
+  LightFrame lf;
+  lf.view = f.view;
+  lf.width = width;
+  lf.height = height;
+  lf.overlay = &f.sprites;
+  light.render(lf);
+}
+
+}  // namespace d3

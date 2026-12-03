@@ -1,11 +1,12 @@
-// Kinex command-line app (v0): manifest dump. Runtime modes (run/shot/--mcp)
-// are added in E4/E5.
+// Kinex command-line app: manifest dump, subcommands from the table below
+// (run/shot: apps/kinex/runtime.cpp).
 #include <cstdio>
 #include <string>
 #include <string_view>
 
 #include "commands/builtin.h"
 #include "commands/registry.h"
+#include "subcommands.h"
 
 #ifdef _WIN32
 #include <fcntl.h>
@@ -14,6 +15,20 @@
 
 namespace {
 
+// `kinex <name> ...` -> fn(argc - 1, argv + 1). Add new modes here.
+struct Subcommand {
+  const char* name;
+  int (*fn)(int, char**);
+  const char* help;
+};
+constexpr Subcommand kSubcommands[] = {
+#ifdef KINEX_HAS_RUNTIME
+    {"run", kinex_cli::cmd_run, "run <dir> [--validation]          open the project in a window"},
+    {"shot", kinex_cli::cmd_shot, "shot <dir> --out x.png [--steps N] [--width W --height H]  headless PNG"},
+#endif
+    {nullptr, nullptr, nullptr},
+};
+
 void usage() {
   std::fprintf(stderr,
                "Kinex %s (D3 Engine)\n"
@@ -21,6 +36,8 @@ void usage() {
                "  kinex --version\n"
                "  kinex --dump-manifest      print all commands as JSON (stdout)\n",
                d3::kKinexVersion);
+  for (const Subcommand& c : kSubcommands)
+    if (c.name) std::fprintf(stderr, "  kinex %s\n", c.help);
 }
 
 }  // namespace
@@ -45,6 +62,8 @@ int main(int argc, char** argv) {
     std::fwrite(text.data(), 1, text.size(), stdout);
     return 0;
   }
+  for (const Subcommand& c : kSubcommands)
+    if (c.name && arg == c.name) return c.fn(argc - 1, argv + 1);
   usage();
   return 2;
 }
