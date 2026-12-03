@@ -1,0 +1,122 @@
+{
+  "commands": [
+    {
+      "doc": "Read the command journal (newest last): who (human/agent/script/file) ran what, with params and results.",
+      "effects": [],
+      "group": "journal",
+      "name": "journal.read",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "entity": {
+            "description": "only entries that touched this entity",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "limit": {
+            "description": "max entries, newest kept; default 50",
+            "maximum": 1000,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "entries": {
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Redo the last undone command.",
+      "effects": [
+        "journal.write"
+      ],
+      "group": "journal",
+      "name": "journal.redo",
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "redone": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Undo the last undoable command (any author). Recorded with your author.",
+      "effects": [
+        "journal.write"
+      ],
+      "group": "journal",
+      "name": "journal.undo",
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "undone": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Explain how an entity got its current state: the chain of commands that touched it, with authors.",
+      "effects": [],
+      "group": "journal",
+      "name": "journal.why",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "entity": {
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entity"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "chain": {
+            "type": "array"
+          },
+          "entity": {
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    }
+  ],
+  "engine": "Kinex",
+  "version": "0.0.1"
+}

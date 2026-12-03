@@ -18,3 +18,4 @@ function(kinex_add_test name)
 endfunction()
 
 kinex_add_test(test_core test_core.cpp)
+kinex_add_test(test_commands test_commands.cpp)
