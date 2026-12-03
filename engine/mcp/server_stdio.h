@@ -98,9 +98,11 @@ class McpServer {
 // `kinex --mcp <project_dir>`: serves on the process stdin/stdout. Before serving,
 // the real stdout is moved to a private handle and fd 1 is pointed at stderr, so
 // stray prints can never corrupt the protocol stream. Returns the exit code.
-int run_stdio_server(const std::filesystem::path& project_dir);
+// runtime: screenshot/playtest/predict backend (nullptr = not available in this build);
+// it must outlive the call.
+int run_stdio_server(const std::filesystem::path& project_dir, IMcpRuntime* runtime = nullptr);
 // argv-level entry for `kinex --mcp <project_dir>` (argv[2]; UTF-16 command line on Windows).
-int mcp_main(int argc, char** argv);
+int mcp_main(int argc, char** argv, IMcpRuntime* runtime = nullptr);
 
 // Standard base64 (RFC 4648) for image content.
 std::string base64_encode(const std::uint8_t* data, std::size_t size);

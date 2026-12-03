@@ -48,13 +48,28 @@ carries `_meta: {"kinex/command": "<name>"}`.
 | `project_create`, `project_open`, `project_save` | Project folder |
 | `journal_read` | The command journal |
 
-`screenshot`, `playtest_step` and `predict` need the render/physics runtime; a build without it answers
-`Error NotAvailable: ... not available in this build`.
+`screenshot`, `playtest_step` and `predict` need the render/physics runtime (`engine/runtime/mcp_runtime.h`);
+a build without it answers `Error NotAvailable: ... not available in this build`. With it:
+
+- Once a project is open, the session's scene gets a live simulation (Box2D physics + the project's Luau
+  scripts). It starts before the first tool call and restarts after `project_open`/`project_create`. Scene edits
+  (`scene_set`, create, delete, undo/redo) reach the running physics at once; `physics_*` tools act on it.
+- `playtest_step` runs fixed steps (physics, `Touched`, `Heartbeat`) on the real scene and reports world time,
+  movable bodies (position, velocity, resting), contacts that began and new script errors.
+- `predict` copies the scene, gravity and live velocities into a private physics world and runs it; the real
+  scene, physics, scripts and journal are untouched. It reports start/end positions, a sampled path per body,
+  whether it ends at rest and the first contact of every pair. Scripts do not run in a prediction.
+- `screenshot` renders offscreen through the same path as `kinex shot` (sprites, mirror/glass outlines,
+  d3graphics2d light at screenshot quality). `grid` overlays 1 m lines (5 m and the axes brighter), `labels`
+  marks every entity origin with a yellow dot and adds a text legend (`id 'name' at (x, y) m`), `region`
+  frames a world box, `camera` picks a Camera2D entity. Defaults: 960x540, the first camera.
 
 ## Results and errors
 
-- Success: `content: [{type: "text", text}]` — the command's `text` field when it has one (describe, why),
-  otherwise its JSON result. `screenshot` returns `{type: "image", mimeType: "image/png", data: <base64>}`.
+- Success: `content: [{type: "text", text}]` — the command's `text` field when it has one (describe, why,
+  playtest_step, predict; the other fields then also come as `structuredContent`), otherwise its JSON result.
+  `screenshot` returns `{type: "image", mimeType: "image/png", data: <base64>}` (plus a text legend with
+  `labels`).
 - Command failures are tool results with `isError: true` and text `Error <Code>: <explanation>` (codes:
   `InvalidParams`, `NotFound`, `PathOutsideProject`, `NotAvailable`, ...), so the model sees and can fix them.
 - Protocol problems are JSON-RPC errors: `-32700` parse error, `-32600` invalid request (not an object, a batch,

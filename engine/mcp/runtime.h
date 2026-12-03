@@ -16,8 +16,13 @@ class IMcpRuntime {
  public:
   virtual ~IMcpRuntime() = default;
 
+  // Called before every tools/call: a runtime can (re)attach its simulation to the
+  // session here (e.g. after project_open), so physics.* commands find a world.
+  virtual void before_call(Context& ctx) { (void)ctx; }
+
   // Render the current scene and encode it as PNG into `png`.
   // `args`: the screenshot tool arguments (width, height, region, grid, labels), already validated.
+  // A "text" field in the value is sent as a second (text) content item.
   virtual Result screenshot_png(Context& ctx, const nlohmann::json& args, std::vector<std::uint8_t>& png) = 0;
   // Advance the playtest simulation by n fixed steps (n >= 1). Value: anything; a "text" field is shown as is.
   virtual Result step(Context& ctx, int n) = 0;

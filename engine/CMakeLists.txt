@@ -131,7 +131,7 @@ if(KINEX_WITH_SDL3 AND KINEX_WITH_RENDER)
 endif()
 
 if(KINEX_WITH_BOX2D AND KINEX_WITH_LUAU AND KINEX_WITH_RENDER)
-  add_library(d3runtime STATIC runtime/world.cpp runtime/shot.cpp)
+  add_library(d3runtime STATIC runtime/sim.cpp runtime/world.cpp runtime/shot.cpp runtime/mcp_runtime.cpp)
   target_link_libraries(d3runtime PUBLIC d3engine d3physics2d d3script d3render2d)
   d3_engine_flags(d3runtime)
 endif()

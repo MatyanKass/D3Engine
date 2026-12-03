@@ -64,6 +64,10 @@ class IPhysics2D {
   virtual std::vector<Contact2> take_contacts() = 0;
   // Pose and velocity of a body; false if the entity has no body.
   virtual bool body_state(EntityId id, vec2& pos, float& rot, vec2& vel) const = 0;
+  // Live linear (m/s) and angular (rad/s) velocity; set_motion overrides them
+  // (used to copy a running world). False if the entity has no body.
+  virtual bool motion(EntityId id, vec2& velocity, float& angular) const = 0;
+  virtual bool set_motion(EntityId id, vec2 velocity, float angular) = 0;
   virtual std::size_t body_count() const = 0;
   // Hash of every body's position, rotation and velocities (entity id order).
   virtual std::uint64_t state_hash() const = 0;

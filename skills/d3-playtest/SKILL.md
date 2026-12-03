@@ -10,10 +10,11 @@ Test the game yourself. Do not ask the human to "try it and tell me" when the to
 ## Tools
 
 - `predict {steps}` — simulate N fixed 60 Hz steps on a **copy** of the world; the scene does not change.
-  Use it to answer "will this box fall through the floor?", "does the player reach the ledge?".
+  Use it to answer "will this box fall through the floor?", "does the player reach the ledge?". Physics only:
+  scripts do not run in a prediction, so check scripted behaviour with `playtest_step`.
 - `playtest_step {steps}` — advance the real playtest simulation by N steps (60 steps = 1 second).
 - `screenshot {width, height, region?, grid?, labels?}` — a PNG of the current view. `grid` draws a 1 m grid,
-  `labels` names entities. Use a `region` (meters) to zoom in on a problem.
+  `labels` marks entity origins and lists them as text. Use a `region` (meters) to zoom in on a problem.
 - `describe {id? | region?}` — the world in words: positions in meters, sizes, colliders, who touches whom.
 - `logs_read {level: "warn"}` — script errors and engine warnings.
 - `undo` / `why` — back out a bad change; see who changed what.

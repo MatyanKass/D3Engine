@@ -1,9 +1,7 @@
 // Kinex (D3 Engine) — a running world: project + scene + command session +
-// physics + scripts, stepped at a fixed rate. Shared by `kinex run`, `kinex
-// shot` and (later) MCP playtest/screenshot.
-//
-// One fixed step: physics step -> write poses back to the scene -> Touched
-// events (begin contacts, deterministic order) -> Heartbeat(dt) in every script.
+// simulation (physics + scripts, runtime/sim.h), stepped at a fixed rate. Used by
+// `kinex run` and `kinex shot`; the MCP runtime attaches a Sim to the MCP session
+// instead. Frame building (camera, sprites, outlines, light) is shared by all.
 #pragma once
 
 #include <filesystem>
@@ -15,11 +13,28 @@
 #include "physics2d/physics2d.h"
 #include "render2d/light2d.h"
 #include "render2d/render2d.h"
+#include "runtime/sim.h"
 #include "scene/project.h"
 #include "scene/scene.h"
 #include "script/luau_vm.h"
 
 namespace d3 {
+
+// What a frame shows besides the scene itself (MCP screenshot options).
+struct FrameOptions {
+  EntityId camera = kNoEntity;  // entity with Camera2D; kNoEntity = the first camera
+  bool use_region = false;      // frame this world-space box instead of the camera view
+  vec2 region_min{}, region_max{};
+  bool grid = false;    // 1 m coordinate grid (axes brighter)
+  bool labels = false;  // a marker at every named entity origin
+};
+
+// Light-relevant content of a scene in world space.
+Light2DScene light_scene_of(const Scene& scene);
+// Camera, sprites, mirror/glass outlines and the light of `scene`.
+// renderer: lets a GPU light backend hand over its image; offline = screenshot quality.
+void build_scene_frame(const Scene& scene, Frame2D& frame, ILight2DBackend& light, int width, int height,
+                       Renderer2D* renderer = nullptr, bool offline = false, const FrameOptions* options = nullptr);
 
 class World {
  public:
@@ -32,21 +47,23 @@ class World {
 
   void step();  // one fixed step of 1/physics_hz seconds
   double dt() const { return 1.0 / project_.physics_hz; }
-  std::uint64_t steps() const { return steps_; }
+  std::uint64_t steps() const { return sim_.steps(); }
 
   // Camera (first entity with Camera2D), sprites, mirror/glass outlines and the light.
   // renderer: lets a GPU light backend upload its image; offline = screenshot quality.
   void build_frame(Frame2D& frame, ILight2DBackend& light, int width, int height, Renderer2D* renderer = nullptr,
-                   bool offline = false) const;
+                   bool offline = false) const {
+    build_scene_frame(scene_, frame, light, width, height, renderer, offline);
+  }
   // Light-relevant content of the scene in world space.
-  Light2DScene light_scene() const;
+  Light2DScene light_scene() const { return light_scene_of(scene_); }
 
   Registry& registry() { return registry_; }
   Context& context() { return ctx_; }
   Scene& scene() { return scene_; }
   const Project& project() const { return project_; }
-  IPhysics2D& physics() { return *physics_; }
-  LuauVM& scripts() { return *vm_; }
+  IPhysics2D& physics() { return sim_.physics(); }
+  LuauVM& scripts() { return sim_.scripts(); }
 
  private:
   Registry registry_;
@@ -54,9 +71,7 @@ class World {
   Scene scene_;
   Project project_;
   Context ctx_;
-  std::unique_ptr<IPhysics2D> physics_;
-  std::unique_ptr<LuauVM> vm_;
-  std::uint64_t steps_ = 0;
+  Sim sim_;
 };
 
 }  // namespace d3

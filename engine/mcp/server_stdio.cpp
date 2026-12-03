@@ -261,6 +261,7 @@ json McpServer::tools_call(const json& params, bool& has_error, int& code, std::
   if (!args.is_object()) return fail("tools/call 'arguments' must be an object");
   const ToolDef* tool = tools_.find(name);
   if (!tool) return fail("Unknown tool: " + name + " (tools/list shows the available tools)");
+  runtime_->before_call(ctx_);
 
   switch (tool->kind) {
     case ToolKind::Command: return run_command(tool->command, args);
@@ -308,10 +309,12 @@ json McpServer::run_meta(const ToolDef& tool, const json& args) {
         return text_result("Error TooLarge: screenshot is " + std::to_string(png.size()) +
                                " bytes (limit " + std::to_string(opt_.max_image_bytes) + "); ask for a smaller size",
                            true);
-      return json{{"content", json::array({json{{"type", "image"},
-                                                {"data", base64_encode(png.data(), png.size())},
-                                                {"mimeType", "image/png"}}})},
-                  {"isError", false}};
+      json content = json::array({json{{"type", "image"},
+                                       {"data", base64_encode(png.data(), png.size())},
+                                       {"mimeType", "image/png"}}});
+      if (r.value.is_object() && r.value.contains("text") && r.value["text"].is_string())
+        content.push_back(json{{"type", "text"}, {"text", r.value["text"].get<std::string>()}});
+      return json{{"content", std::move(content)}, {"isError", false}};
     }
     if (tool.name == "playtest_step") {
       const Result r = runtime_->step(ctx_, args.value("steps", 1));
@@ -394,8 +397,13 @@ json McpServer::error_result(const Result& r) const {
 }
 
 json McpServer::value_result(const Result& r) const {
-  if (r.value.is_object() && r.value.contains("text") && r.value["text"].is_string())
-    return text_result(r.value["text"].get<std::string>(), false);
+  if (r.value.is_object() && r.value.contains("text") && r.value["text"].is_string()) {
+    json out = text_result(r.value["text"].get<std::string>(), false);
+    json rest = r.value;  // the same facts as data, for clients that read structuredContent
+    rest.erase("text");
+    if (!rest.empty() && rest.dump().size() <= opt_.max_text_bytes) out["structuredContent"] = std::move(rest);
+    return out;
+  }
   return text_result(r.value.dump(2, ' ', false, json::error_handler_t::replace), false);
 }
 
@@ -497,7 +505,7 @@ class FdOutBuf : public std::streambuf {
 
 }  // namespace
 
-int run_stdio_server(const fs::path& project_dir) {
+int run_stdio_server(const fs::path& project_dir, IMcpRuntime* runtime) {
   std::fflush(stdout);
 #ifdef _WIN32
   _setmode(0, _O_BINARY);
@@ -522,7 +530,7 @@ int run_stdio_server(const fs::path& project_dir) {
 
   McpOptions o;
   o.project_dir = project_dir;
-  McpServer server(o);
+  McpServer server(o, runtime);
   std::string err;
   if (!server.start(err)) {
     Log::error("kinex --mcp: {}", err);
@@ -542,7 +550,7 @@ int run_stdio_server(const fs::path& project_dir) {
   return code;
 }
 
-int mcp_main(int argc, char** argv) {
+int mcp_main(int argc, char** argv, IMcpRuntime* runtime) {
   if (argc != 3) {
     std::fprintf(stderr, "usage: kinex --mcp <project_dir>\n");
     return 2;
@@ -554,11 +562,12 @@ int mcp_main(int argc, char** argv) {
   if (wargv && wargc == argc) {
     const fs::path dir(wargv[2]);
     LocalFree(wargv);
-    return run_stdio_server(dir);
+    return run_stdio_server(dir, runtime);
   }
   if (wargv) LocalFree(wargv);
 #endif
-  return run_stdio_server(fs::path(std::u8string(argv[2], argv[2] + std::char_traits<char>::length(argv[2]))));
+  return run_stdio_server(fs::path(std::u8string(argv[2], argv[2] + std::char_traits<char>::length(argv[2]))),
+                          runtime);
 }
 
 }  // namespace d3::mcp

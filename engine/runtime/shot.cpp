@@ -1,18 +1,62 @@
-// Headless screenshot. See shot.h.
+// Headless screenshots. See shot.h.
 #include "runtime/shot.h"
 
-#include "render2d/light2d.h"
-#include "render2d/render2d.h"
-#include "runtime/world.h"
+#include "scene/scene.h"
 
 namespace d3 {
 
-bool render_shot(const std::filesystem::path& project_dir, const ShotOptions& opt, ShotResult& out,
-                 std::string& error) {
-  if (opt.width <= 0 || opt.height <= 0 || opt.width > 8192 || opt.height > 8192) {
+namespace {
+
+bool check_size(int width, int height, std::string& error) {
+  if (width <= 0 || height <= 0 || width > 8192 || height > 8192) {
     error = "size must be 1..8192 pixels";
     return false;
   }
+  return true;
+}
+
+}  // namespace
+
+SceneShooter::~SceneShooter() {
+  light_.reset();  // GPU light resources live on the renderer's device
+  renderer_.shutdown();
+}
+
+bool SceneShooter::shoot(const Scene& scene, const std::filesystem::path& asset_root, const ShotOptions& opt,
+                         const FrameOptions& frame_options, ShotResult& out, std::string& error) {
+  if (!check_size(opt.width, opt.height, error)) return false;
+  // A new project folder or other device options: start over (textures are cached per asset root).
+  if (ready_ && (asset_root != asset_root_ || opt.light != light_name_ || opt.validation != validation_)) {
+    light_.reset();
+    renderer_.shutdown();
+    ready_ = false;
+  }
+  if (!ready_) {
+    if (!renderer_.init_headless(opt.validation, error)) return false;
+    renderer_.set_asset_root(asset_root);
+    light_ = make_light2d(opt.light, renderer_);
+    light_name_ = opt.light;
+    asset_root_ = asset_root;
+    validation_ = opt.validation;
+    ready_ = true;
+  }
+  const std::uint32_t errors_before = Renderer2D::validation_errors();
+  out.light_backend = light_->name();
+  Frame2D frame;
+  build_scene_frame(scene, frame, *light_, opt.width, opt.height, &renderer_, true, &frame_options);
+  if (!renderer_.render_offscreen(frame, opt.width, opt.height, out.rgba)) {
+    error = "offscreen render failed";
+    return false;
+  }
+  out.width = opt.width;
+  out.height = opt.height;
+  out.validation_errors = Renderer2D::validation_errors() - errors_before;
+  return true;
+}
+
+bool render_shot(const std::filesystem::path& project_dir, const ShotOptions& opt, ShotResult& out,
+                 std::string& error) {
+  if (!check_size(opt.width, opt.height, error)) return false;
   if (opt.steps < 0 || opt.steps > 1000000) {
     error = "steps must be 0..1000000";
     return false;
@@ -23,23 +67,9 @@ bool render_shot(const std::filesystem::path& project_dir, const ShotOptions& op
   for (const ScriptError& e : world.scripts().errors()) out.script_errors.push_back(e.text());
 
   const std::uint32_t errors_before = Renderer2D::validation_errors();
-  Renderer2D renderer;
-  if (!renderer.init_headless(opt.validation, error)) return false;
-  renderer.set_asset_root(world.project().dir);
-  auto light = make_light2d(opt.light, renderer);
-  out.light_backend = light->name();
-  Frame2D frame;
-  world.build_frame(frame, *light, opt.width, opt.height, &renderer, true);
-  const bool ok = renderer.render_offscreen(frame, opt.width, opt.height, out.rgba);
-  light.reset();  // GPU light resources live on the renderer's device
-  renderer.shutdown();
-  if (!ok) {
-    error = "offscreen render failed";
-    return false;
-  }
-  out.width = opt.width;
-  out.height = opt.height;
-  out.validation_errors = Renderer2D::validation_errors() - errors_before;
+  SceneShooter shooter;
+  if (!shooter.shoot(world.scene(), world.project().dir, opt, FrameOptions{}, out, error)) return false;
+  out.validation_errors = Renderer2D::validation_errors() - errors_before;  // include device start-up
   return true;
 }
 

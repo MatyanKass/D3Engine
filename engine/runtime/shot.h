@@ -1,14 +1,22 @@
-// Kinex (D3 Engine) — headless screenshot of a project: open the world, run N
-// fixed steps, render offscreen (no window, no swapchain, no SDL). Used by
-// `kinex shot` and meant for the MCP `screenshot` tool.
+// Kinex (D3 Engine) — headless screenshots: render a scene offscreen (no window,
+// no swapchain, no SDL). `kinex shot` opens a world, runs N fixed steps and
+// shoots once; the MCP `screenshot` tool keeps one SceneShooter (one Vulkan
+// device) alive and shoots the live MCP scene through the same code.
 #pragma once
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <vector>
 
+#include "render2d/light2d.h"
+#include "render2d/render2d.h"
+#include "runtime/world.h"
+
 namespace d3 {
+
+class Scene;
 
 struct ShotOptions {
   int steps = 0;
@@ -24,6 +32,28 @@ struct ShotResult {
   std::uint32_t validation_errors = 0;  // seen during this shot
   std::vector<std::string> script_errors;
   std::string light_backend;  // what actually rendered the light
+};
+
+// Offscreen renderer + light backend, created on the first shot and reused.
+class SceneShooter {
+ public:
+  SceneShooter() = default;
+  ~SceneShooter();
+  SceneShooter(const SceneShooter&) = delete;
+  SceneShooter& operator=(const SceneShooter&) = delete;
+
+  // Renders `scene` at screenshot quality. asset_root: folder sprite images are
+  // resolved in (the project). opt.steps is ignored here.
+  bool shoot(const Scene& scene, const std::filesystem::path& asset_root, const ShotOptions& opt,
+             const FrameOptions& frame_options, ShotResult& out, std::string& error);
+
+ private:
+  Renderer2D renderer_;
+  std::unique_ptr<ILight2DBackend> light_;
+  std::string light_name_;
+  std::filesystem::path asset_root_;
+  bool validation_ = false;
+  bool ready_ = false;
 };
 
 bool render_shot(const std::filesystem::path& project_dir, const ShotOptions& options, ShotResult& out,

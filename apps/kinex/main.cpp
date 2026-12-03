@@ -8,6 +8,9 @@
 #include "commands/registry.h"
 #include "subcommands.h"
 #include "mcp/server_stdio.h"
+#ifdef KINEX_HAS_RUNTIME
+#include "runtime/mcp_runtime.h"
+#endif
 
 #ifdef _WIN32
 #include <fcntl.h>
@@ -65,7 +68,14 @@ int main(int argc, char** argv) {
   }
   for (const Subcommand& c : kSubcommands)
     if (c.name && arg == c.name) return c.fn(argc - 1, argv + 1);
-  if (arg == "--mcp") return d3::mcp::mcp_main(argc, argv);
+  if (arg == "--mcp") {
+#ifdef KINEX_HAS_RUNTIME
+    d3::McpRuntime runtime;  // outlives the server inside mcp_main
+    return d3::mcp::mcp_main(argc, argv, &runtime);
+#else
+    return d3::mcp::mcp_main(argc, argv);
+#endif
+  }
   usage();
   return 2;
 }

@@ -170,6 +170,24 @@ class PhysicsBox2D final : public IPhysics2D {
     return true;
   }
 
+  bool motion(EntityId id, vec2& velocity, float& angular) const override {
+    auto it = bodies_.find(id);
+    if (it == bodies_.end()) return false;
+    const b2Vec2 v = b2Body_GetLinearVelocity(it->second.id);
+    velocity = {v.x, v.y};
+    angular = b2Body_GetAngularVelocity(it->second.id);
+    return true;
+  }
+
+  bool set_motion(EntityId id, vec2 velocity, float angular) override {
+    auto it = bodies_.find(id);
+    if (it == bodies_.end()) return false;
+    if (it->second.type == BodyType::Static) return true;
+    b2Body_SetLinearVelocity(it->second.id, {velocity.x, velocity.y});
+    b2Body_SetAngularVelocity(it->second.id, angular);
+    return true;
+  }
+
   std::size_t body_count() const override { return bodies_.size(); }
 
   std::uint64_t state_hash() const override {

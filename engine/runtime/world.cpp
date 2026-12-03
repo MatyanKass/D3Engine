@@ -6,7 +6,6 @@
 
 #include "commands/builtin.h"
 #include "core/log.h"
-#include "physics2d/physics_box2d.h"
 #include "scene/serialize_json.h"
 
 namespace d3 {
@@ -110,13 +109,29 @@ void line_sprite(std::vector<SpriteDraw>& out, vec2 a, vec2 b, float width, vec4
   out.push_back(s);
 }
 
+// 1 m grid lines over the view (every 5 m a bit brighter, axes brightest), on top of the scene.
+void add_grid(Frame2D& f, int width, int height) {
+  const float vh = f.view.view_height;
+  const float vw = vh * (height > 0 ? float(width) / float(height) : 1.0f);
+  const float half = 0.5f * std::sqrt(vw * vw + vh * vh);  // covers a rotated view too
+  const float x0 = std::floor(f.view.center.x - half), x1 = std::ceil(f.view.center.x + half);
+  const float y0 = std::floor(f.view.center.y - half), y1 = std::ceil(f.view.center.y + half);
+  if ((x1 - x0) > 400.0f || (y1 - y0) > 400.0f) return;  // too dense to be useful
+  const float px = vh / float(std::max(height, 1));    // one pixel in meters
+  auto color = [](float v) {
+    if (v == 0.0f) return vec4{1.0f, 1.0f, 1.0f, 0.55f};
+    if (std::fmod(std::fabs(v), 5.0f) == 0.0f) return vec4{0.8f, 0.85f, 1.0f, 0.3f};
+    return vec4{0.7f, 0.75f, 0.9f, 0.14f};
+  };
+  for (float x = x0; x <= x1; x += 1.0f) line_sprite(f.sprites, {x, y0}, {x, y1}, px, color(x), 1999);
+  for (float y = y0; y <= y1; y += 1.0f) line_sprite(f.sprites, {x0, y}, {x1, y}, px, color(y), 1999);
+}
+
 }  // namespace
 
 World::World() : journal_(registry_) { register_builtin_commands(registry_); }
 
-World::~World() {
-  vm_.reset();  // scripts may reference the context
-}
+World::~World() { sim_.detach(); }
 
 bool World::open(const fs::path& dir_in, std::string& error) {
   std::error_code ec;
@@ -127,42 +142,24 @@ bool World::open(const fs::path& dir_in, std::string& error) {
     error = project_.main_scene + "/" + io.text();
     return false;
   }
-  physics_ = make_physics_box2d();
-  if (!physics_->build(scene_, error)) return false;
-
   ctx_.registry = &registry_;
   ctx_.journal = &journal_;
   ctx_.scene = &scene_;
   ctx_.project = &project_;
-  ctx_.physics = physics_.get();
   ctx_.fs_root = dir;
   ctx_.session = "runtime";
   journal_.bind(ctx_);
-
-  vm_ = std::make_unique<LuauVM>();
-  vm_->bind(&ctx_, dir);
-  std::vector<std::pair<EntityId, std::pair<std::string, std::string>>> scripts;
-  for (const auto& [id, e] : scene_.entities())
-    if (e.script && !e.script->file.empty()) scripts.push_back({id, {e.name, e.script->file}});
-  for (const auto& [id, nf] : scripts) vm_->load_script(id, nf.first, nf.second);
-  Log::info("world: '{}' {} entities, {} bodies, {} scripts", project_.name, scene_.size(), physics_->body_count(),
-            vm_->script_count());
-  return true;
+  return sim_.attach(ctx_, error);
 }
 
 void World::step() {
-  if (!physics_) return;
-  physics_->step(dt());
-  physics_->write_back(scene_);
-  for (const Contact2& c : physics_->take_contacts()) vm_->touched(c.a, c.b, c.sensor);
-  vm_->heartbeat(dt());
-  ++steps_;
+  if (sim_.attached()) sim_.step(dt());
 }
 
-Light2DScene World::light_scene() const {
+Light2DScene light_scene_of(const Scene& scene) {
   Light2DScene ls;
-  for (const auto& [id, e] : scene_.entities()) {
-    const Transform2D w = scene_.world_transform(id);
+  for (const auto& [id, e] : scene.entities()) {
+    const Transform2D w = scene.world_transform(id);
     if (e.light) {
       const Light2D& l = *e.light;
       LightSource2 s;
@@ -227,22 +224,30 @@ Light2DScene World::light_scene() const {
   return ls;
 }
 
-void World::build_frame(Frame2D& f, ILight2DBackend& light, int width, int height, Renderer2D* renderer,
-                        bool offline) const {
+void build_scene_frame(const Scene& scene, Frame2D& f, ILight2DBackend& light, int width, int height,
+                       Renderer2D* renderer, bool offline, const FrameOptions* opt) {
   f.sprites.clear();
-  // Camera.
+  // Camera: the requested one, else the first.
   f.view = View2D{};
-  for (const auto& [id, e] : scene_.entities()) {
-    if (!e.camera) continue;
-    const Transform2D w = scene_.world_transform(id);
+  for (const auto& [id, e] : scene.entities()) {
+    if (!e.camera || (opt && opt->camera != kNoEntity && opt->camera != id)) continue;
+    const Transform2D w = scene.world_transform(id);
     f.view.center = w.pos;
     f.view.rot = w.rot;
     const float zoom = e.camera->zoom > 1e-4f ? e.camera->zoom : 1.0f;
     f.view.view_height = e.camera->view_height / zoom;
     break;
   }
-  for (const auto& [id, e] : scene_.entities()) {
-    const Transform2D w = scene_.world_transform(id);
+  if (opt && opt->use_region) {  // fit the box, keep the aspect of the target
+    const float bw = std::max(std::fabs(opt->region_max.x - opt->region_min.x), 1e-3f);
+    const float bh = std::max(std::fabs(opt->region_max.y - opt->region_min.y), 1e-3f);
+    const float aspect = height > 0 ? float(width) / float(height) : 1.0f;
+    f.view.center = {(opt->region_min.x + opt->region_max.x) * 0.5f, (opt->region_min.y + opt->region_max.y) * 0.5f};
+    f.view.rot = 0.0f;
+    f.view.view_height = std::max(bh, bw / aspect);
+  }
+  for (const auto& [id, e] : scene.entities()) {
+    const Transform2D w = scene.world_transform(id);
     if (e.sprite) {
       SpriteDraw s;
       s.pos = w.pos;
@@ -278,7 +283,21 @@ void World::build_frame(Frame2D& f, ILight2DBackend& light, int width, int heigh
         line_sprite(f.sprites, to_world(w, local[i]), to_world(w, local[(i + 1) % local.size()]), 0.03f, c, w.layer);
     }
   }
-  light.set_scene(light_scene());
+  if (opt && opt->grid) add_grid(f, width, height);
+  if (opt && opt->labels) {
+    for (const auto& [id, e] : scene.entities()) {
+      const Transform2D w = scene.world_transform(id);
+      const float r = f.view.view_height * 0.012f;
+      SpriteDraw s;
+      s.pos = w.pos;
+      s.size = {2 * r, 2 * r};
+      s.color = {1.0f, 0.85f, 0.2f, 0.95f};
+      s.image = "builtin:circle";
+      s.layer = 2000;
+      f.sprites.push_back(s);
+    }
+  }
+  light.set_scene(light_scene_of(scene));
   LightFrame lf;
   lf.view = f.view;
   lf.width = width;
