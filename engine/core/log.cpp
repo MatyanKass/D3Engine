@@ -1,0 +1,66 @@
+#include "core/log.h"
+
+#include <cstdio>
+#include <deque>
+#include <mutex>
+
+namespace d3 {
+namespace {
+
+constexpr std::size_t kRingSize = 2048;
+
+struct LogState {
+  std::mutex mu;
+  Log::Sink sink;
+  std::deque<std::string> ring;
+};
+
+LogState& state() {
+  static LogState s;
+  return s;
+}
+
+}  // namespace
+
+const char* log_level_name(LogLevel level) {
+  switch (level) {
+    case LogLevel::Info: return "info";
+    case LogLevel::Warn: return "warn";
+    case LogLevel::Error: return "error";
+  }
+  return "?";
+}
+
+void Log::write(LogLevel level, std::string message) {
+  LogState& s = state();
+  std::lock_guard lock(s.mu);
+  std::string line = std::string("[") + log_level_name(level) + "] " + message;
+  if (s.sink) {
+    s.sink(level, message);
+  } else {
+    std::fprintf(stderr, "%s\n", line.c_str());
+  }
+  s.ring.push_back(std::move(line));
+  if (s.ring.size() > kRingSize) s.ring.pop_front();
+}
+
+void Log::set_sink(Sink sink) {
+  LogState& s = state();
+  std::lock_guard lock(s.mu);
+  s.sink = std::move(sink);
+}
+
+std::vector<std::string> Log::recent(std::size_t max_lines) {
+  LogState& s = state();
+  std::lock_guard lock(s.mu);
+  const std::size_t n = max_lines < s.ring.size() ? max_lines : s.ring.size();
+  return std::vector<std::string>(s.ring.end() - static_cast<std::ptrdiff_t>(n), s.ring.end());
+}
+
+void Log::clear_recent() {
+  LogState& s = state();
+  std::lock_guard lock(s.mu);
+  s.ring.clear();
+}
+
+}  // namespace d3
