@@ -101,6 +101,7 @@ Result McpRuntime::screenshot_png(Context& ctx, const json& args, std::vector<st
   png = encode_png(shot.rgba, shot.width, shot.height);
 
   json value{{"width", shot.width}, {"height", shot.height}, {"light", shot.light_backend}};
+  if (!shot.light_error.empty()) value["light_error"] = shot.light_error;
   if (fo.labels) {  // the markers in the picture, spelled out
     std::string legend = "Markers (yellow dots) at entity origins:\n";
     std::size_t n = 0;

@@ -88,14 +88,16 @@ if(KINEX_WITH_RENDER)
   if(EXISTS ${KINEX_G2D_SRC})
     file(MAKE_DIRECTORY ${KINEX_SPV_DIR}/spv)
     set(KINEX_G2D_SPV)
-    foreach(SH g2d_trace.comp g2d_fold.comp g2d_mask.comp g2d_resolve.comp)
+    file(GLOB KINEX_G2D_GLSL ${KINEX_D3GRAPHICS_DIR}/shaders/g2d_*.glsl)
+    foreach(SH g2d_trace.comp g2d_fold.comp g2d_mask.comp g2d_resolve.comp g2d_glow.comp g2d_wedge.comp
+               g2d_scan.comp g2d_wfold.comp g2d_wedge.vert g2d_wedge.frag g2d_relief.comp)
       string(REPLACE "." "_" VAR ${SH})
       set(OUT ${KINEX_SPV_DIR}/spv/${VAR}.h)
       add_custom_command(
         OUTPUT ${OUT}
         COMMAND ${GLSLANG_VALIDATOR} -V --target-env vulkan1.1 -I${KINEX_D3GRAPHICS_DIR}/shaders --vn ${VAR}
                 -o ${OUT} ${KINEX_D3GRAPHICS_DIR}/shaders/${SH}
-        DEPENDS ${KINEX_D3GRAPHICS_DIR}/shaders/${SH} ${KINEX_D3GRAPHICS_DIR}/shaders/g2d_common.glsl
+        DEPENDS ${KINEX_D3GRAPHICS_DIR}/shaders/${SH} ${KINEX_G2D_GLSL}
         COMMENT "SPIR-V ${SH}"
         VERBATIM)
       list(APPEND KINEX_G2D_SPV ${OUT})

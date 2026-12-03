@@ -34,6 +34,12 @@ class Sim {
   // One fixed step of dt seconds; returns the begin contacts of this step.
   std::vector<Contact2> step(double dt);
 
+  // Wall time of the last step() (ms): physics = step + write-back, scripts = Touched + Heartbeat.
+  struct StepTiming {
+    double physics_ms = 0, script_ms = 0;
+  };
+  const StepTiming& last_timing() const { return timing_; }
+
   bool attached() const { return ctx_ != nullptr; }
   std::uint64_t steps() const { return steps_; }
   IPhysics2D& physics() { return *physics_; }
@@ -45,6 +51,7 @@ class Sim {
   std::unique_ptr<IPhysics2D> physics_;
   std::unique_ptr<LuauVM> vm_;
   std::uint64_t steps_ = 0;
+  StepTiming timing_;
 };
 
 }  // namespace d3

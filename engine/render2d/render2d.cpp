@@ -2,6 +2,7 @@
 #include "render2d/render2d.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <format>
@@ -52,6 +53,25 @@ struct Renderer2D::Impl {
 
   VkCommandBuffer cmd = VK_NULL_HANDLE;
   VkFence fence = VK_NULL_HANDLE;
+  bool vsync = true;
+  VkPresentModeKHR present_mode = VK_PRESENT_MODE_FIFO_KHR;
+
+  // Frame timing (window path): 3 timestamps per frame (start, after pre-passes, end).
+  VkQueryPool queries = VK_NULL_HANDLE;
+  bool queries_pending = false;
+  Renderer2D::FrameStats stats;
+
+  void fetch_queries() {
+    if (!queries || !queries_pending) return;
+    std::uint64_t ts[3] = {};
+    if (vkGetQueryPoolResults(ctx.device, queries, 0, 3, sizeof ts, ts, sizeof(std::uint64_t),
+                              VK_QUERY_RESULT_64_BIT) != VK_SUCCESS)
+      return;
+    const double k = double(ctx.timestampPeriod) * 1e-6;
+    stats.gpu_ms = double(ts[2] - ts[0]) * k;
+    stats.gpu_pre_ms = double(ts[1] - ts[0]) * k;
+    queries_pending = false;
+  }
 
   // Offscreen target.
   gfx::Image color;
@@ -179,6 +199,12 @@ struct Renderer2D::Impl {
     VkFenceCreateInfo fci{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
     fci.flags = VK_FENCE_CREATE_SIGNALED_BIT;
     vkCreateFence(dev, &fci, nullptr, &fence);
+    if (ctx.timestamps) {
+      VkQueryPoolCreateInfo qi{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+      qi.queryType = VK_QUERY_TYPE_TIMESTAMP;
+      qi.queryCount = 3;
+      if (vkCreateQueryPool(dev, &qi, nullptr, &queries) != VK_SUCCESS) queries = VK_NULL_HANDLE;
+    }
 
     ensure_instances(256);
     make_builtin_textures();
@@ -560,7 +586,19 @@ struct Renderer2D::Impl {
     ci.compositeAlpha = (caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR)
                             ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
                             : VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
-    ci.presentMode = VK_PRESENT_MODE_FIFO_KHR;
+    present_mode = VK_PRESENT_MODE_FIFO_KHR;  // always supported
+    if (!vsync) {
+      uint32_t pm_n = 0;
+      vkGetPhysicalDeviceSurfacePresentModesKHR(ctx.physical, surface, &pm_n, nullptr);
+      std::vector<VkPresentModeKHR> modes(pm_n);
+      vkGetPhysicalDeviceSurfacePresentModesKHR(ctx.physical, surface, &pm_n, modes.data());
+      for (VkPresentModeKHR want : {VK_PRESENT_MODE_IMMEDIATE_KHR, VK_PRESENT_MODE_MAILBOX_KHR})
+        if (std::find(modes.begin(), modes.end(), want) != modes.end()) {
+          present_mode = want;
+          break;
+        }
+    }
+    ci.presentMode = present_mode;
     ci.clipped = VK_TRUE;
     ci.oldSwapchain = swapchain;
     VkSwapchainKHR sc = VK_NULL_HANDLE;
@@ -602,6 +640,9 @@ struct Renderer2D::Impl {
     destroy_swapchain();
     if (acquired) vkDestroySemaphore(dev, acquired, nullptr);
     if (fence) vkDestroyFence(dev, fence, nullptr);
+    if (queries) vkDestroyQueryPool(dev, queries, nullptr);
+    queries = VK_NULL_HANDLE;
+    queries_pending = false;
     if (cmd) vkFreeCommandBuffers(dev, ctx.pool, 1, &cmd);
     if (pipe_alpha) vkDestroyPipeline(dev, pipe_alpha, nullptr);
     if (pipe_add) vkDestroyPipeline(dev, pipe_add, nullptr);
@@ -621,6 +662,22 @@ Renderer2D::Renderer2D() : impl_(std::make_unique<Impl>()) { impl_->asset_root =
 Renderer2D::~Renderer2D() { shutdown(); }
 
 gfx::Context& Renderer2D::context() { return impl_->ctx; }
+
+void Renderer2D::set_vsync(bool on) {
+  if (impl_->vsync == on) return;
+  impl_->vsync = on;
+  impl_->sc_dirty = true;
+}
+
+const char* Renderer2D::present_mode_name() const {
+  switch (impl_->present_mode) {
+    case VK_PRESENT_MODE_IMMEDIATE_KHR: return "IMMEDIATE (no vsync)";
+    case VK_PRESENT_MODE_MAILBOX_KHR: return "MAILBOX (no tearing, no vsync wait)";
+    default: return "FIFO (vsync)";
+  }
+}
+
+const Renderer2D::FrameStats& Renderer2D::frame_stats() const { return impl_->stats; }
 
 void Renderer2D::set_texture_budget(std::uint64_t bytes) { impl_->tex_budget = bytes; }
 std::uint64_t Renderer2D::texture_budget() const { return impl_->tex_budget; }
@@ -776,7 +833,11 @@ Renderer2D::PresentResult Renderer2D::present(const Frame2D& frame, int dw, int 
     const PresentResult r = m.recreate_swapchain(dw, dh);
     if (r != PresentResult::Recreated) return r;
   }
+  using clk = std::chrono::steady_clock;
+  const auto ms = [](clk::time_point a, clk::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+  const auto t0 = clk::now();
   vkWaitForFences(m.ctx.device, 1, &m.fence, VK_TRUE, UINT64_MAX);
+  m.fetch_queries();  // the previous frame has completed
   uint32_t index = 0;
   VkResult ar = vkAcquireNextImageKHR(m.ctx.device, m.swapchain, UINT64_MAX, m.acquired, VK_NULL_HANDLE, &index);
   if (ar == VK_ERROR_OUT_OF_DATE_KHR) {
@@ -790,8 +851,15 @@ Renderer2D::PresentResult Renderer2D::present(const Frame2D& frame, int dw, int 
   }
   const int W = int(m.sc_extent.width), H = int(m.sc_extent.height);
   m.ensure_target(W, H);
+  const auto t1 = clk::now();
   m.begin_cmd();
+  if (m.queries) {
+    vkCmdResetQueryPool(m.cmd, m.queries, 0, 3);
+    vkCmdWriteTimestamp(m.cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, m.queries, 0);
+  }
   m.run_pre_passes();
+  if (m.queries) vkCmdWriteTimestamp(m.cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, m.queries, 1);
+  const auto t2 = clk::now();
   m.record_pass(frame, W, H);
   VkImage dst = m.sc_images[index];
   gfx::imageBarrier(m.cmd, dst, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
@@ -805,6 +873,7 @@ Renderer2D::PresentResult Renderer2D::present(const Frame2D& frame, int dw, int 
                  1, &blit, VK_FILTER_NEAREST);
   gfx::imageBarrier(m.cmd, dst, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                     VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+  if (m.queries) vkCmdWriteTimestamp(m.cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, m.queries, 2);
   vkEndCommandBuffer(m.cmd);
   vkResetFences(m.ctx.device, 1, &m.fence);
   VkPipelineStageFlags wait = VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
@@ -824,6 +893,11 @@ Renderer2D::PresentResult Renderer2D::present(const Frame2D& frame, int dw, int 
   pi.pSwapchains = &m.swapchain;
   pi.pImageIndices = &index;
   const VkResult pr = vkQueuePresentKHR(m.ctx.queue, &pi);
+  m.queries_pending = m.queries != VK_NULL_HANDLE;
+  const auto t3 = clk::now();
+  m.stats.cpu_wait_ms = ms(t0, t1);
+  m.stats.cpu_pre_ms = ms(t1, t2);
+  m.stats.cpu_record_ms = ms(t2, t3);
   if (pr == VK_ERROR_OUT_OF_DATE_KHR || pr == VK_SUBOPTIMAL_KHR) m.sc_dirty = true;
   else if (pr != VK_SUCCESS) return PresentResult::Error;
   return PresentResult::Ok;

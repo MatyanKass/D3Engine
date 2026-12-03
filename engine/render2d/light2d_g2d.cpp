@@ -5,7 +5,8 @@
 // quad samples the light image in place (no readback, no re-upload); the scene
 // is re-uploaded only when lights/surfaces change. Screenshots (offline) render
 // at higher quality and read the image back. Camera rotation is not supported
-// by d3graphics2d yet (the light image is axis-aligned).
+// by d3graphics2d yet (the light image is axis-aligned). Solids absorb light (no
+// diffuse bounce; see g2d_bridge.cpp), mirrors and glass reflect/refract.
 #include "core/log.h"
 #include "render2d/g2d_bridge.h"
 #include "render2d/light2d.h"
@@ -73,15 +74,28 @@ class G2DLight final : public ILight2DBackend {
     last_shapes_ = std::move(shapes);
     last_lights_ = std::move(lights);
     have_scene_ = true;
+    log_error();
+  }
+
+  std::string last_error() const override { return bridge_ ? bridge_->last_error() : std::string(); }
+  double gpu_ms() override { return bridge_ ? bridge_->last_gpu_ms() : 0.0; }
+  std::vector<std::pair<std::string, double>> gpu_passes() override {
+    std::vector<std::pair<std::string, double>> out;
+    if (bridge_)
+      for (const auto& [n, ms] : bridge_->gpu_passes()) out.push_back({n ? n : "?", ms});
+    return out;
   }
 
   void render(LightFrame& f) override {
+    log_error();  // also what the previous frame's recorded pass refused
     if (!bridge_ || !f.renderer || !f.overlay || f.width <= 0 || f.height <= 0 || !bridge_->has_lights()) return;
     if (f.offline) {
       int w = 0, h = 0;
       if (!bridge_->render(f.view.center.x, f.view.center.y, f.view.view_height, f.width, f.height, true, rgba_, w,
-                           h))
+                           h)) {
+        log_error();
         return;
+      }
       if (!f.renderer->set_texture_rgba(kTextureKey, w, h, rgba_)) return;
     } else {
       // Recorded into the renderer's next frame; the quad below samples the light image there.
@@ -107,7 +121,17 @@ class G2DLight final : public ILight2DBackend {
   }
 
  private:
+  // Library refusals become engine errors in the log, once per distinct message.
+  void log_error() {
+    if (!bridge_) return;
+    const std::string& e = bridge_->last_error();
+    if (e == logged_) return;
+    logged_ = e;
+    if (!e.empty()) Log::error("light2d: {}", e);
+  }
+
   std::unique_ptr<kinex_g2d::Bridge> bridge_;
+  std::string logged_;
   Renderer2D* renderer_ = nullptr;
   std::vector<std::uint8_t> rgba_;
   std::vector<kinex_g2d::Shape> last_shapes_;

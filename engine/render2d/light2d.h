@@ -9,6 +9,7 @@
 
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/ids.h"
@@ -81,6 +82,13 @@ class ILight2DBackend {
   }
   virtual void set_scene(const Light2DScene& scene) = 0;
   virtual void render(LightFrame& frame) = 0;
+  // Why the backend refused (part of) the current scene or frame, e.g. values beyond
+  // the light library's limits; "" = everything accepted. Refused input draws no light.
+  virtual std::string last_error() const { return {}; }
+  // GPU time (ms) of the last completed light pass, 0 if unknown.
+  virtual double gpu_ms() { return 0.0; }
+  // GPU ms per pass of the last completed light pass (diagnostics; may be empty).
+  virtual std::vector<std::pair<std::string, double>> gpu_passes() { return {}; }
 };
 
 // CPU ray-path stand-in (see the header comment).

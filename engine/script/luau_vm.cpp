@@ -449,6 +449,7 @@ LuauVM::LuauVM() : impl_(std::make_unique<Impl>()) {
   lua_callbacks(L_)->userdata = impl_.get();
   lua_callbacks(L_)->interrupt = interrupt_cb;
   luaL_openlibs(L_);
+  seed_random(1);  // luaopen_math seeds from time(), clock() and an address: not deterministic
   // Remove everything that reaches outside the sandbox or breaks it.
   for (const char* g : {"os", "io", "debug", "getfenv", "setfenv", "loadstring", "dofile", "load", "loadfile",
                         "require", "collectgarbage", "newproxy"}) {
@@ -478,6 +479,19 @@ LuauVM::LuauVM() : impl_(std::make_unique<Impl>()) {
   impl_->api_ref = lua_ref(L_, -1);
   lua_pop(L_, 1);
   luaL_sandbox(L_);
+}
+
+void LuauVM::seed_random(std::uint64_t seed) {
+  lua_getglobal(L_, "math");
+  if (lua_istable(L_, -1)) {
+    lua_getfield(L_, -1, "randomseed");
+    lua_pushinteger(L_, static_cast<int>(seed % 2147483647u));
+    if (lua_pcall(L_, 1, 0, 0) != 0) {
+      Log::error("luau: math.randomseed failed: {}", lua_tostring(L_, -1) ? lua_tostring(L_, -1) : "?");
+      lua_pop(L_, 1);
+    }
+  }
+  lua_pop(L_, 1);
 }
 
 LuauVM::~LuauVM() {

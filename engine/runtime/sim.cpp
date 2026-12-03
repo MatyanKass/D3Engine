@@ -1,6 +1,7 @@
 // Physics + scripts over a session's scene. See sim.h.
 #include "runtime/sim.h"
 
+#include <chrono>
 #include <utility>
 
 #include "core/log.h"
@@ -30,6 +31,7 @@ bool Sim::attach(Context& ctx, std::string& error) {
 
   vm_ = std::make_unique<LuauVM>();
   vm_->bind(&ctx, ctx.project->dir);
+  vm_->seed_random(ctx.project->seed);  // math.random replays with the world
   std::string policy_warning;
   vm_->set_allowed_effects(load_script_effects(ctx.project->dir, policy_warning));
   if (!policy_warning.empty()) Log::warn("sim: {}", policy_warning);
@@ -49,11 +51,17 @@ void Sim::detach() {
 
 std::vector<Contact2> Sim::step(double dt) {
   if (!physics_ || !ctx_) return {};
+  using clk = std::chrono::steady_clock;
+  const auto t0 = clk::now();
   physics_->step(dt);
   physics_->write_back(*ctx_->scene);
   std::vector<Contact2> contacts = physics_->take_contacts();
+  const auto t1 = clk::now();
   for (const Contact2& c : contacts) vm_->touched(c.a, c.b, c.sensor);
   vm_->heartbeat(dt);
+  const auto t2 = clk::now();
+  timing_.physics_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+  timing_.script_ms = std::chrono::duration<double, std::milli>(t2 - t1).count();
   ++steps_;
   return contacts;
 }

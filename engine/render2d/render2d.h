@@ -95,6 +95,22 @@ class Renderer2D {
   // One slot per key: setting it again replaces a pass not yet run; nullptr clears it.
   void set_pre_pass(const std::string& key, std::function<void(VkCommandBuffer)> record);
 
+  // Window path: false asks for a non-blocking present mode (IMMEDIATE, else MAILBOX,
+  // else FIFO) for benchmarks; takes effect at the next swapchain (re)creation.
+  void set_vsync(bool on);
+  const char* present_mode_name() const;
+
+  // Timing of the last presented frame (window path). GPU times come from timestamps
+  // of the previous completed frame and are 0 until available.
+  struct FrameStats {
+    double cpu_wait_ms = 0;    // waiting for the previous frame's fence + acquire
+    double cpu_pre_ms = 0;     // recording the pre-passes (light)
+    double cpu_record_ms = 0;  // sorting + recording the sprite pass, blit, submit, present
+    double gpu_ms = 0;         // whole frame command buffer
+    double gpu_pre_ms = 0;     // pre-passes (light) part of it
+  };
+  const FrameStats& frame_stats() const;
+
   gfx::Context& context();
   bool ready() const { return ready_; }
   // Validation-layer errors/warnings seen in this process (0 if validation is off).

@@ -5,6 +5,8 @@
 
 #include <cstdint>
 #include <memory>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include <vulkan/vulkan.h>
@@ -36,7 +38,9 @@ class Bridge {
   // nullptr if the GPU renderer cannot start on this context.
   static std::unique_ptr<Bridge> create(d3::gfx::Context& ctx);
   virtual ~Bridge() = default;
-  virtual void set_scene(const std::vector<Shape>& shapes, const std::vector<Light>& lights) = 0;
+  // Builds the light scene. Input the library refuses (not finite, beyond its limits,
+  // bad indices) is left out and reported: false, last_error() says what. Never throws.
+  virtual bool set_scene(const std::vector<Shape>& shapes, const std::vector<Light>& lights) = 0;
   virtual bool has_lights() const = 0;
   // Renders the light image and reads it back (RGBA8, top row first). Screenshots.
   virtual bool render(float cx, float cy, float view_height, int width, int height, bool offline,
@@ -46,6 +50,12 @@ class Bridge {
   // valid until the next record/render. Call only when no earlier frame is in flight.
   virtual bool record(float cx, float cy, float view_height, int width, int height, VkCommandBuffer cmd,
                       VkImageView& view) = 0;
+  // Why the last set_scene/render/record refused its input ("" = all accepted).
+  virtual const std::string& last_error() const = 0;
+  // GPU time (ms) of the last completed light pass (timestamps; 0 if unknown).
+  virtual double last_gpu_ms() = 0;
+  // GPU ms per pass of the last completed light pass (name, ms); empty if unknown.
+  virtual std::vector<std::pair<const char*, double>> gpu_passes() = 0;
 };
 
 }  // namespace kinex_g2d

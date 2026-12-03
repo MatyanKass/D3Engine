@@ -32,6 +32,7 @@ struct ShotResult {
   std::uint32_t validation_errors = 0;  // seen during this shot
   std::vector<std::string> script_errors;
   std::string light_backend;  // what actually rendered the light
+  std::string light_error;    // input the light backend refused ("" = none); that light is not drawn
 };
 
 // Offscreen renderer + light backend, created on the first shot and reused.

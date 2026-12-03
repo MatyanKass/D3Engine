@@ -44,6 +44,7 @@ bool SceneShooter::shoot(const Scene& scene, const std::filesystem::path& asset_
   out.light_backend = light_->name();
   Frame2D frame;
   build_scene_frame(scene, frame, *light_, opt.width, opt.height, &renderer_, true, &frame_options);
+  out.light_error = light_->last_error();
   if (!renderer_.render_offscreen(frame, opt.width, opt.height, out.rgba)) {
     error = "offscreen render failed";
     return false;

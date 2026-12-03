@@ -48,6 +48,7 @@ class World {
   void step();  // one fixed step of 1/physics_hz seconds
   double dt() const { return 1.0 / project_.physics_hz; }
   std::uint64_t steps() const { return sim_.steps(); }
+  const Sim::StepTiming& step_timing() const { return sim_.last_timing(); }
 
   // Camera (first entity with Camera2D), sprites, mirror/glass outlines and the light.
   // renderer: lets a GPU light backend upload its image; offline = screenshot quality.

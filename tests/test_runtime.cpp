@@ -4,8 +4,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <chrono>
+#include <cstdio>
 #include <filesystem>
+#include <fstream>
 
+#include <nlohmann/json.hpp>
+
+#include "core/hash.h"
 #include "d3/graphics/vk_context.h"
 #include "platform/window_sdl.h"
 #include "render2d/image_io.h"
@@ -373,4 +379,136 @@ TEST_CASE("window_minimize_zero_extent") {
   for (int i = 0; i < 10; ++i) CHECK(present() != Renderer2D::PresentResult::Error);
   renderer.shutdown();
   CHECK(Renderer2D::validation_errors() == errors_before);
+}
+
+namespace {
+
+// Scene state of a world, bit for bit: physics state hash, every transform and sprite tint
+// (raw float bits), the script journal length.
+std::uint64_t world_state_hash(World& w) {
+  std::uint64_t h = w.physics().state_hash();
+  for (const auto& [id, e] : w.scene().entities()) {
+    h = hash64_append(h, &id, sizeof id);
+    if (e.transform) {
+      const float t[4] = {e.transform->pos.x, e.transform->pos.y, e.transform->rot, e.transform->scale.x};
+      h = hash64_append(h, t, sizeof t);
+    }
+    if (e.sprite) {
+      const float c[4] = {e.sprite->tint.x, e.sprite->tint.y, e.sprite->tint.z, e.sprite->tint.w};
+      h = hash64_append(h, c, sizeof c);
+    }
+  }
+  const std::size_t journal = w.context().journal->entries().size();
+  return hash64_append(h, &journal, sizeof journal);
+}
+
+}  // namespace
+
+TEST_CASE("scripted_world_determinism_10k_steps") {
+  // Determinism under load: the template (box.luau) plus a script on two more bodies that pushes them
+  // with impulses from math.sin/cos/random and recolours them, 10,000 fixed steps (2.8 min of
+  // game time). Two runs from the same files must end in the same state, bit for bit.
+  const fs::path dir = fs::temp_directory_path() /
+                       ("kinex_determinism_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  fs::copy(kTemplate, dir, fs::copy_options::recursive);
+  {
+    std::ofstream f(dir / "scripts" / "chaos.luau");
+    f << R"(-- Determinism test load: impulses and tints from the step count, time and math.random.
+local t, n = 0, 0
+script.Touched:Connect(function(otherId, isSensor)
+	kinex.scene.set({ id = script.Id, components = { Sprite = { tint = { 0.2, (otherId % 5) / 5, 0.9, 1 } } } })
+end)
+kinex.Heartbeat:Connect(function(dt)
+	t += dt
+	n += 1
+	if n % 37 == 0 then
+		local x = math.sin(t * 1.7) * 1.5 + (math.random() - 0.5)
+		kinex.physics.apply_impulse({ id = script.Id, impulse = { x, 2 + math.cos(t) } })
+	end
+	if n % 101 == 0 then
+		kinex.scene.set({ id = script.Id, components = { Sprite = { tint = { (n % 7) / 7, 0.5, math.random(), 1 } } } })
+	end
+end)
+)";
+  }
+  for (const char* id : {"4", "5"}) {  // box 2 and the ball; the box keeps box.luau
+    const fs::path p = dir / "scenes" / "main" / "entities" / (std::string(id) + ".json");
+    std::ifstream in(p);
+    nlohmann::json j = nlohmann::json::parse(in);
+    in.close();
+    j["components"]["Script"] = {{"file", "scripts/chaos.luau"}};
+    std::ofstream(p) << j.dump(2);
+  }
+
+  const auto run = [&](std::uint64_t& mid) {
+    World w;
+    std::string err;
+    REQUIRE_MESSAGE(w.open(dir, err), err);
+    REQUIRE(w.scripts().script_count() == 3);
+    for (int i = 0; i < 10000; ++i) {
+      w.step();
+      if (i == 4999) mid = world_state_hash(w);
+    }
+    CHECK(w.scripts().errors().empty());
+    CHECK(w.steps() == 10000);
+    return world_state_hash(w);
+  };
+  std::uint64_t mid_a = 0, mid_b = 0;
+  const std::uint64_t a = run(mid_a);
+  const std::uint64_t b = run(mid_b);
+  std::fprintf(stderr, "scripted_world_determinism_10k_steps = 0x%016llx\n", static_cast<unsigned long long>(a));
+  CHECK(mid_a == mid_b);
+  CHECK(a == b);
+  CHECK(a != mid_a);  // the world kept changing (scripts keep pushing)
+  std::error_code ec;
+  fs::remove_all(dir, ec);
+}
+
+TEST_CASE("g2d_refused_input_is_an_engine_error") {
+  // Values beyond the light library's limits (here: NaN position, 65 lights > 64) are refused
+  // with a message through ILight2DBackend::last_error and the log; nothing crashes, the frame
+  // still renders and a valid scene afterwards clears the error.
+  Renderer2D renderer;
+  std::string err;
+  if (!renderer.init_headless(false, err)) {
+    MESSAGE("no Vulkan device on this machine: " << err);
+    return;
+  }
+  {
+    auto light = make_light2d("g2d", renderer);
+    REQUIRE(light->name() == std::string("d3graphics2d"));
+    Light2DScene bad;
+    for (int i = 0; i < 65; ++i) {
+      LightSource2 l;
+      l.pos = {float(i) * 0.1f, 1.0f};
+      bad.lights.push_back(l);
+    }
+    bad.lights[3].pos.x = std::nanf("");
+    LightShape2 sh;
+    sh.pts = {{0, 0}, {1, 0}, {1, 1}, {0, 1e9f}};  // beyond 1e5 m
+    bad.shapes.push_back(sh);
+    light->set_scene(bad);
+    const std::string e = light->last_error();
+    MESSAGE("refused: " << e);
+    CHECK(!e.empty());
+    CHECK(e.find("light") != std::string::npos);
+    Frame2D frame;
+    std::vector<SpriteDraw> overlay;
+    LightFrame lf;
+    lf.width = 320;
+    lf.height = 180;
+    lf.overlay = &overlay;
+    lf.renderer = &renderer;
+    lf.offline = true;
+    light->render(lf);  // what was accepted renders; no crash
+    std::vector<std::uint8_t> rgba;
+    CHECK(renderer.render_offscreen(frame, 320, 180, rgba));
+
+    Light2DScene good;
+    good.lights.push_back(LightSource2{});
+    light->set_scene(good);
+    CHECK(light->last_error().empty());
+    light.reset();
+  }
+  renderer.shutdown();
 }

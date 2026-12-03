@@ -20,6 +20,7 @@
 // Errors carry file:line and the entity: "scripts/box.luau:7: boom (entity 4 'Box')".
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -87,6 +88,9 @@ class LuauVM {
   std::size_t memory_used_bytes() const;
   // Effects a script's kinex.call may use (default_script_effects()).
   void set_allowed_effects(std::set<std::string> effects);
+  // Seeds math.random. Luau seeds it from time and addresses; the VM starts from seed 1
+  // and Sim uses the project seed, so scripted worlds replay bit for bit.
+  void seed_random(std::uint64_t seed);
   std::size_t script_count() const { return scripts_.size(); }
 
   // Internal (used by the C callbacks).
