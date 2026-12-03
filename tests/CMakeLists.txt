@@ -14,7 +14,8 @@ function(kinex_add_test name)
   if(MSVC)
     target_compile_options(${name} PRIVATE /wd5285)  # doctest.h specializes std::tuple
   endif()
-  doctest_discover_tests(${name})
+  # GPU tests that enable the validation layer also get synchronization validation.
+  doctest_discover_tests(${name} PROPERTIES ENVIRONMENT "VK_KHRONOS_VALIDATION_VALIDATE_SYNC=true")
 endfunction()
 
 kinex_add_test(test_core test_core.cpp)
@@ -47,3 +48,5 @@ if(TARGET d3runtime)
   kinex_add_test(test_security test_security.cpp)
   target_link_libraries(test_security PRIVATE d3runtime)
 endif()
+# Q3: seeded fuzz-ish robustness (scene loader, MCP server in-process).
+kinex_add_test(test_fuzz test_fuzz.cpp)

@@ -80,6 +80,127 @@ TEST_CASE("light_path_mirror_and_glass") {
   }
 }
 
+namespace {
+
+Light2DScene square_scene(LightSurface2::Kind kind, vec2 lo, vec2 hi, float ior = 1.5f) {
+  Light2DScene ls;
+  const vec2 sq[4] = {{lo.x, lo.y}, {hi.x, lo.y}, {hi.x, hi.y}, {lo.x, hi.y}};  // CCW
+  for (int i = 0; i < 4; ++i) {
+    LightSurface2 s;
+    s.kind = kind;
+    s.a = sq[i];
+    s.b = sq[(i + 1) % 4];
+    s.normal = {s.b.y - s.a.y, -(s.b.x - s.a.x)};  // outward for CCW
+    s.ior = ior;
+    ls.surfaces.push_back(s);
+  }
+  return ls;
+}
+
+bool finite(vec2 p) { return std::isfinite(p.x) && std::isfinite(p.y); }
+
+}  // namespace
+
+// Review Focus 1 (engine side; d3graphics2d has its own): rays aimed exactly at
+// polygon vertices or running along edges give finite numbers and do not slip
+// through a closed wall between two edges.
+TEST_CASE("light2d_grazing_vertex_no_nan") {
+  const Light2DScene solid = square_scene(LightSurface2::Solid, {1, -1}, {3, 1});
+  const vec2 corners[4] = {{1, -1}, {3, -1}, {3, 1}, {1, 1}};
+  int checked = 0;
+  for (const vec2 c : corners) {
+    for (const vec2 o : {vec2{-2, 0}, vec2{-2, -3}, vec2{-2, 3}, vec2{2, -4}, vec2{2, 4}, vec2{6, 0}, vec2{6, 3}}) {
+      const vec2 d{c.x - o.x, c.y - o.y};
+      const auto path = trace_light_path(solid, o, d, 8, 50.0f);
+      REQUIRE(path.size() >= 2);
+      for (const auto& q : path) CHECK(finite(q.p));
+      // The ray stops at the square: never beyond the vertex it was aimed at.
+      const vec2 end = path.back().p;
+      const float along = (end.x - o.x) * d.x + (end.y - o.y) * d.y;
+      CHECK_MESSAGE(along <= d.x * d.x + d.y * d.y + 1e-3f, "leaked past vertex (", c.x, ",", c.y, ") from (", o.x,
+                    ",", o.y, ")");
+      ++checked;
+    }
+  }
+  CHECK(checked == 28);
+
+  // Glass: along edges, into vertices, nearly parallel; the backend's sprites stay finite too.
+  Light2DScene glass = square_scene(LightSurface2::Glass, {1, -1}, {3, 1});
+  for (const vec2 dir : {vec2{1, 0}, vec2{1, 1}, vec2{1, -1}, vec2{1, -1e-7f}, vec2{0, 1}}) {
+    for (const vec2 o : {vec2{0, 1}, vec2{0, -1}, vec2{0, 0}, vec2{1, -2}, vec2{3, -2}}) {
+      for (const auto& q : trace_light_path(glass, o, dir, 16, 50.0f)) CHECK(finite(q.p));
+      LightSource2 l;
+      l.kind = LightSource2::Beam;
+      l.pos = o;
+      l.dir = dir;
+      glass.lights = {l};
+      auto backend = make_light2d_raypath();
+      backend->set_scene(glass);
+      std::vector<SpriteDraw> overlay;
+      LightFrame f;
+      f.overlay = &overlay;
+      backend->render(f);
+      for (const SpriteDraw& sd : overlay) {
+        CHECK(finite(sd.pos));
+        CHECK(std::isfinite(sd.rot));
+        CHECK((std::isfinite(sd.size.x) && std::isfinite(sd.size.y)));
+      }
+    }
+  }
+}
+
+// Review Focus 2 (engine side): total internal reflection and glass inside glass
+// (a glass letter in a glass block, ray starting inside): the ray stays trapped
+// where TIR says so, numbers stay finite, and the drawn energy never grows.
+TEST_CASE("light2d_tir_energy_conserved") {
+  // 45 degrees inside n=1.5 glass is past the critical angle (41.8): trapped.
+  const Light2DScene block = square_scene(LightSurface2::Glass, {-1, -1}, {1, 1});
+  const auto path = trace_light_path(block, {0, 0.25f}, {1, 1}, 16, 200.0f);
+  CHECK(path.size() == 18);  // origin + 17 hits (16 bounces), none of them escapes
+  for (const auto& q : path) {
+    CHECK(finite(q.p));
+    CHECK(std::fabs(q.p.x) <= 1.0f + 1e-3f);
+    CHECK(std::fabs(q.p.y) <= 1.0f + 1e-3f);
+  }
+  // Below the critical angle the ray leaves.
+  const auto out = trace_light_path(block, {0, 0}, {1, 0.3f}, 16, 50.0f);
+  CHECK(std::fabs(out.back().p.x) > 5.0f);
+
+  // Glass letter inside a glass block (n 1.5 inside n 1.5 / 1.9), beams from inside and outside.
+  for (const float inner_ior : {1.5f, 1.9f}) {
+    Light2DScene g = square_scene(LightSurface2::Glass, {-2, -2}, {2, 2});
+    const Light2DScene letter = square_scene(LightSurface2::Glass, {-0.5f, -0.5f}, {0.5f, 0.5f}, inner_ior);
+    g.surfaces.insert(g.surfaces.end(), letter.surfaces.begin(), letter.surfaces.end());
+    for (const vec2 o : {vec2{0, 0}, vec2{-1.5f, 0.1f}, vec2{-4, 0.3f}}) {
+      for (const vec2 dir : {vec2{1, 0.2f}, vec2{1, 1}, vec2{0.3f, 1}, vec2{1, -0.7f}}) {
+        LightSource2 l;
+        l.kind = LightSource2::Beam;
+        l.pos = o;
+        l.dir = dir;
+        l.power = 4.0f;  // max: any growth would show above the source alpha
+        g.lights = {l};
+        auto backend = make_light2d_raypath();
+        backend->set_scene(g);
+        std::vector<SpriteDraw> overlay;
+        LightFrame f;
+        f.overlay = &overlay;
+        backend->render(f);
+        // Beam segments: halo then core per path segment; the core alpha never increases.
+        float last_core = 2.0f;
+        for (const SpriteDraw& sd : overlay) {
+          CHECK(finite(sd.pos));
+          CHECK(sd.color.w <= 1.0f);
+          CHECK(sd.color.w >= 0.0f);
+          if (sd.image == "builtin:beam" && sd.color.w > 0.5f) {
+            CHECK(sd.color.w <= last_core + 1e-6f);
+            last_core = sd.color.w;
+          }
+        }
+      }
+    }
+  }
+}
+
 TEST_CASE("validation_layer_is_live") {
   // Positive control: the "validation errors == 0" checks below mean something
   // only if the layer really reports errors.
