@@ -1,10 +1,12 @@
 // `kinex run` (window) and `kinex shot` (headless PNG). Logs go to stderr.
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 #include "core/clock.h"
 #include "core/log.h"
@@ -27,6 +29,24 @@ bool parse_int(const char* s, int& out) {
   out = static_cast<int>(v);
   return true;
 }
+
+// Frame timing for `kinex run --report`: mean, p50, p95, max in milliseconds.
+struct Timing {
+  std::vector<double> ms;
+  void add(double v) { ms.push_back(v); }
+  std::string line(const char* name) const {
+    if (ms.empty()) return std::string(name) + ": no samples";
+    std::vector<double> s = ms;
+    std::sort(s.begin(), s.end());
+    double sum = 0.0;
+    for (double v : s) sum += v;
+    const auto pct = [&](double p) { return s[std::min(s.size() - 1, static_cast<std::size_t>(p * double(s.size())))]; };
+    char buf[200];
+    std::snprintf(buf, sizeof buf, "%-8s mean %7.3f ms  p50 %7.3f  p95 %7.3f  max %7.3f  (%zu frames)", name,
+                  sum / double(s.size()), pct(0.50), pct(0.95), s.back(), s.size());
+    return buf;
+  }
+};
 
 }  // namespace
 
@@ -74,9 +94,11 @@ int cmd_run(int argc, char** argv) {
   bool validation = false;
   std::string light_name = "g2d";
   int max_frames = 0;  // 0 = until closed
+  bool report = false;
   for (int i = 1; i < argc; ++i) {
     const std::string_view a = argv[i];
     if (a == "--validation") validation = true;
+    else if (a == "--report") report = true;
     else if (a == "--light" && i + 1 < argc) light_name = argv[++i];
     else if (a == "--frames" && i + 1 < argc) {
       if (!parse_int(argv[++i], max_frames)) return std::fprintf(stderr, "kinex run: bad --frames\n"), 2;
@@ -84,7 +106,8 @@ int cmd_run(int argc, char** argv) {
     else return std::fprintf(stderr, "kinex run: unexpected argument '%s'\n", argv[i]), 2;
   }
   if (dir.empty()) {
-    std::fprintf(stderr, "usage: kinex run <project_dir> [--validation] [--frames N]\n");
+    std::fprintf(stderr,
+                 "usage: kinex run <project_dir> [--light g2d|raypath] [--validation] [--frames N] [--report]\n");
     return 2;
   }
   d3::World world;
@@ -110,7 +133,15 @@ int cmd_run(int argc, char** argv) {
   d3::FixedClock clock(world.project().physics_hz);
   auto last = std::chrono::steady_clock::now();
   d3::Frame2D frame;
+  Timing t_frame, t_build, t_present;
+  constexpr int kWarmup = 10;  // first frames create pipelines/targets; not counted
+  using clk = std::chrono::steady_clock;
+  const auto ms_since = [](clk::time_point a) {
+    return std::chrono::duration<double, std::milli>(clk::now() - a).count();
+  };
+  int last_w = 0, last_h = 0;
   for (int n = 0; max_frames == 0 || n < max_frames; ++n) {
+    const auto t0 = clk::now();
     if (window.poll().quit) break;
     const auto now = std::chrono::steady_clock::now();
     const double dt = std::chrono::duration<double>(now - last).count();
@@ -118,13 +149,30 @@ int cmd_run(int argc, char** argv) {
     for (int s = clock.steps_for(dt); s > 0; --s) world.step();
     int w = 0, h = 0;
     window.drawable_size(w, h);
+    const auto tb = clk::now();
     if (w > 0 && h > 0) world.build_frame(frame, *light, w, h, &renderer, false);
+    const double build_ms = ms_since(tb);
+    const auto tp = clk::now();
     const auto r = renderer.present(frame, w, h);
+    if (report && n >= kWarmup && r == d3::Renderer2D::PresentResult::Ok) {
+      t_present.add(ms_since(tp));
+      t_build.add(build_ms);
+      t_frame.add(ms_since(t0));
+      last_w = w;
+      last_h = h;
+    }
     if (r == d3::Renderer2D::PresentResult::Skipped) std::this_thread::sleep_for(std::chrono::milliseconds(16));  // minimized
     if (r == d3::Renderer2D::PresentResult::Error) {
       std::fprintf(stderr, "kinex run: presentation failed\n");
       return 1;
     }
+  }
+  if (report) {
+    // build = scene -> sprites + light (the light backend's CPU/GPU work happens here or in present).
+    std::fprintf(stderr, "kinex run --report: light %s, %dx%d, present mode FIFO (vsync), first %d frames skipped\n",
+                 light->name(), last_w, last_h, kWarmup);
+    std::fprintf(stderr, "  %s\n  %s\n  %s\n", t_frame.line("frame").c_str(), t_build.line("build").c_str(),
+                 t_present.line("present").c_str());
   }
   light.reset();  // before the device goes away
   renderer.shutdown();

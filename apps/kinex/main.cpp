@@ -24,7 +24,7 @@ struct Subcommand {
 };
 constexpr Subcommand kSubcommands[] = {
 #ifdef KINEX_HAS_RUNTIME
-    {"run", kinex_cli::cmd_run, "run <dir> [--light g2d|raypath] [--validation]   open the project in a window"},
+    {"run", kinex_cli::cmd_run, "run <dir> [--light g2d|raypath] [--validation] [--frames N] [--report]  open in a window"},
     {"shot", kinex_cli::cmd_shot, "shot <dir> --out x.png [--steps N] [--width W --height H]  headless PNG"},
 #endif
     {nullptr, nullptr, nullptr},
