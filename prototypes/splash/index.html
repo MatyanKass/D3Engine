@@ -221,9 +221,9 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
     {id:'racing',    g:'B', name:'Гонки',     desc:'Полосы скорости, надпись влетает справа и тормозит с наклоном.'},
     {id:'pixel',     g:'B', name:'Пиксели',   desc:'KINEX собирается из крупных пикселей слева направо, подписи пиксельным шрифтом. Для пиксельных раннеров.'},
     {id:'sand',      g:'B', name:'Песочница', desc:'Песчинки падают сверху и насыпаются в буквы, снизу вверх. Для пиксельных сэндбоксов и симуляторов.'},
-    {id:'rprism',    g:'B', name:'Призма · рендер', noTrail:true, desc:'Настоящий рендер (Blender Cycles на видеокарте): луч сбоку проходит сквозь дымку и стеклянную призму, распадается в спектр, и радуга проходит по стальным буквам. Палитра на ролик не влияет.'},
-    {id:'rglass',    g:'B', name:'Стекло · рендер',  noTrail:true, desc:'Настоящий рендер: буквы из стекла, луч за ними преломляется в каждой букве, движущийся свет бросает каустику на пол. Палитра на ролик не влияет.'},
-    {id:'rmirror',   g:'B', name:'Зеркала · рендер', noTrail:true, desc:'Настоящий рендер: луч в дымке отражается от плоского и выпуклого зеркала и раскрывается конусом на хромированные буквы. Палитра на ролик не влияет.'},
+    {id:'rprism',    g:'B', name:'Призма · D3 Graphics 2D', noTrail:true, desc:'Рендер собственным 2D-светом D3 Graphics (2560×1440, 120 FPS): белый луч проходит сквозь стеклянную призму, распадается в спектр, и радуга проходит по стальным буквам с бликами на фасках. Палитра на ролик не влияет.'},
+    {id:'rglass',    g:'B', name:'Стекло · D3 Graphics 2D',  noTrail:true, desc:'Рендер 2D-светом D3 Graphics: стеклянные буквы в широком луче, свет преломляется в них и расходится каустиками. Палитра на ролик не влияет.'},
+    {id:'rmirror',   g:'B', name:'Зеркала · D3 Graphics 2D', noTrail:true, desc:'Рендер 2D-светом D3 Graphics: луч отражается от плоского зеркала и хромированного шара и раскрывается конусом на стальные буквы. Палитра на ролик не влияет.'},
     {id:'sound',     g:'B', name:'Звук · D3 Sound',    desc:'Звуковой удар: кольца волн и осциллограф. Для игр, где главное — звук.'},
     {id:'family',    g:'B', name:'Семейство D3',       desc:'D3 Graphics, D3 Sound и D3 Physics съезжаются в одну точку, точка разворачивается в линию, и из линии раскрывается Kinex.'},
   ];
@@ -926,12 +926,12 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
       later(() => sfx('tail'), 3000);
       return outro(L, 5100);
     },
-    // Pre-rendered Blender Cycles clips (real refraction, dispersion, reflections). The 3D word is in the video;
+    // Clips rendered offline in 2D by D3 Graphics 2D (d3graphics2d: spectral light tracing, Fresnel, refraction, bevel shading). The word is in the video;
     // "MADE WITH" and the subtitle are HTML laid over it at the word's known place (centre 47% down, ~61% wide).
     video(name) {
       const v = document.createElement('video');
       v.className = 'vid'; v.muted = true; v.playsInline = true; v.preload = 'auto';
-      v.src = `render/variants/${name}.mp4`; v.playbackRate = speed;
+      v.src = `render2d/${name}.mp4`; v.playbackRate = speed;
       cam.insertBefore(v, splash);
       v.play().catch(() => {});
       const made = el('div', 'made vmade', 'Made with'), sb = el('div', 'sub vsub', SUB());
