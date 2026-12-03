@@ -16,6 +16,10 @@ if exist "%MIRROR%\box2d\CMakeLists.txt" set "DEPS=%DEPS% -DFETCHCONTENT_SOURCE_
 if exist "%MIRROR%\luau\CMakeLists.txt" set "DEPS=%DEPS% -DFETCHCONTENT_SOURCE_DIR_LUAU=%MIRROR%/luau"
 if exist "%MIRROR%\json\CMakeLists.txt" set "DEPS=%DEPS% -DFETCHCONTENT_SOURCE_DIR_NLOHMANN_JSON=%MIRROR%/json"
 if exist "%MIRROR%\doctest\CMakeLists.txt" set "DEPS=%DEPS% -DFETCHCONTENT_SOURCE_DIR_DOCTEST=%MIRROR%/doctest"
-cmake --preset %PRESET% %DEPS% || exit /b 1
+rem English compiler messages: Ninja reads header dependencies from cl /showIncludes, and a
+rem localized prefix (e.g. Russian, OEM code page) recorded none, so header edits did not
+rem rebuild the units that include them (stale objects, ODR breaks in debug).
+set VSLANG=1033
+cmake --preset %PRESET% %DEPS% "-DCMAKE_CL_SHOWINCLUDES_PREFIX=Note: including file:" || exit /b 1
 cmake --build --preset %PRESET% || exit /b 1
 ctest --preset %PRESET% %2 %3 %4
