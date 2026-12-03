@@ -30,6 +30,9 @@ bool Sim::attach(Context& ctx, std::string& error) {
 
   vm_ = std::make_unique<LuauVM>();
   vm_->bind(&ctx, ctx.project->dir);
+  std::string policy_warning;
+  vm_->set_allowed_effects(load_script_effects(ctx.project->dir, policy_warning));
+  if (!policy_warning.empty()) Log::warn("sim: {}", policy_warning);
   std::vector<std::pair<EntityId, std::pair<std::string, std::string>>> scripts;
   for (const auto& [id, e] : ctx.scene->entities())
     if (e.script && !e.script->file.empty()) scripts.push_back({id, {e.name, e.script->file}});

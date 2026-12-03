@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <regex>
+#include <set>
 #include <sstream>
 
 #include <lua.h>
@@ -14,8 +15,10 @@
 #include <nlohmann/json.hpp>
 
 #include "commands/registry.h"
+#include "commands/schema.h"
 #include "core/log.h"
 #include "core/paths.h"
+#include "scene/serialize_json.h"
 
 namespace d3 {
 
@@ -52,6 +55,8 @@ local function fire(sig, ...)
   end
   return errs
 end
+Signal.__metatable = "locked"  -- getmetatable() cannot reach the shared methods
+table.freeze(Signal)            -- and no script can rewire another script's signals
 return new, fire
 )LUA";
 
@@ -68,6 +73,10 @@ struct LuauVM::Impl {
   bool tripped = false;
   std::chrono::steady_clock::time_point deadline{};
   unsigned ticks = 0;
+  // Heap accounting for the allocator (cap on what scripts can take).
+  std::size_t mem_used = 0;
+  std::size_t mem_limit = LuauVM::kDefaultMemoryLimit;
+  std::set<std::string> allowed_effects = default_script_effects();
 
   void arm(double ms) {
     deadline_active = true;
@@ -83,6 +92,23 @@ struct LuauVM::Impl {
 namespace {
 
 LuauVM::Impl* impl_of(lua_State* L) { return static_cast<LuauVM::Impl*>(lua_callbacks(L)->userdata); }
+
+// Capped allocator: growing past mem_limit fails, which Luau raises as a
+// "not enough memory" error in the script instead of exhausting the machine.
+void* capped_alloc(void* ud, void* ptr, size_t osize, size_t nsize) {
+  auto* im = static_cast<LuauVM::Impl*>(ud);
+  const std::size_t old = ptr ? osize : 0;
+  if (nsize == 0) {
+    std::free(ptr);
+    im->mem_used -= old;
+    return nullptr;
+  }
+  if (nsize > old && (nsize - old > im->mem_limit || im->mem_used + (nsize - old) > im->mem_limit)) return nullptr;
+  void* p = std::realloc(ptr, nsize);
+  if (!p) return nullptr;
+  im->mem_used = im->mem_used - old + nsize;
+  return p;
+}
 
 void interrupt_cb(lua_State* L, int gc) {
   if (gc >= 0) return;
@@ -230,6 +256,14 @@ int do_call(lua_State* L, const std::string& name, int params_idx) {
   if (name.rfind("project.", 0) == 0)
     luaL_errorL(L, "NotAllowedFromScript: %s cannot be called from a script", name.c_str());
   if (!im->ctx || !im->ctx->registry) luaL_errorL(L, "NoSession: scripts are not bound to an engine session");
+  if (const CommandDesc* d = im->ctx->registry->find(name)) {
+    for (const std::string& e : d->effects) {
+      if (im->allowed_effects.count(e)) continue;
+      const std::string msg = "EffectDenied: " + name + " needs effect '" + e +
+                              "', which scripts of this project may not use (.d3/policy.json script_effects)";
+      luaL_errorL(L, "%s", msg.c_str());
+    }
+  }
   Result r;
   {
     const Author saved = im->ctx->author;
@@ -411,7 +445,7 @@ std::string ScriptError::text() const {
 
 LuauVM::LuauVM() : impl_(std::make_unique<Impl>()) {
   impl_->vm = this;
-  L_ = luaL_newstate();
+  L_ = lua_newstate(capped_alloc, impl_.get());
   lua_callbacks(L_)->userdata = impl_.get();
   lua_callbacks(L_)->interrupt = interrupt_cb;
   luaL_openlibs(L_);
@@ -488,6 +522,48 @@ void LuauVM::bind(Context* ctx, fs::path project_root) {
   lua_unref(L_, impl_->api_ref);
   impl_->api_ref = lua_ref(L_, -1);
   lua_pop(L_, 1);
+}
+
+void LuauVM::set_memory_limit_bytes(std::size_t bytes) { impl_->mem_limit = bytes; }
+std::size_t LuauVM::memory_used_bytes() const { return impl_->mem_used; }
+void LuauVM::set_allowed_effects(std::set<std::string> effects) { impl_->allowed_effects = std::move(effects); }
+
+const std::set<std::string>& default_script_effects() {
+  static const std::set<std::string> s{"physics.write", "scene.write"};
+  return s;
+}
+
+const std::set<std::string>& script_effects_ceiling() {
+  static const std::set<std::string> s{"journal.write", "physics.write", "scene.write"};
+  return s;
+}
+
+std::set<std::string> load_script_effects(const fs::path& project_root, std::string& warning) {
+  warning.clear();
+  fs::path file;
+  std::string err;
+  std::error_code ec;
+  if (project_root.empty() || !resolve_inside(project_root, ".d3/policy.json", file, err) || !fs::exists(file, ec))
+    return default_script_effects();
+  static const json schema = json::parse(R"({"type":"object","properties":{
+      "script_effects":{"type":"array","items":{"type":"string","maxLength":64},"maxItems":32}},
+      "additionalProperties":false})");
+  json j;
+  if (!read_json_file(file, j, err) || !validate_schema(schema, j, err, "policy")) {
+    warning = ".d3/policy.json: " + err + "; scripts get read-only access";
+    return {};
+  }
+  if (!j.contains("script_effects")) return default_script_effects();
+  std::set<std::string> out;
+  for (const auto& e : j["script_effects"]) {
+    const std::string name = e.get<std::string>();
+    if (script_effects_ceiling().count(name)) {
+      out.insert(name);
+    } else {
+      warning += (warning.empty() ? ".d3/policy.json: ignored effects scripts can never have: " : ", ") + name;
+    }
+  }
+  return out;
 }
 
 void LuauVM::report(const ScriptInst* inst, const std::string& raw) {

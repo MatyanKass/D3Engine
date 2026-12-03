@@ -13,7 +13,9 @@
 //   kinex.Heartbeat:Connect(function(dt) end)   -- every fixed step, dt in seconds
 //   script.Id, script.Name, script.Touched:Connect(function(otherId, isSensor) end)
 // Commands from scripts are journaled with author "script". project.* is not
-// callable from scripts (it would replace the running world).
+// callable from scripts (it would replace the running world), and commands
+// whose effects are not in the script allowlist fail with EffectDenied (see
+// load_script_effects). The Luau heap is capped (set_memory_limit_bytes).
 //
 // Errors carry file:line and the entity: "scripts/box.luau:7: boom (entity 4 'Box')".
 #pragma once
@@ -21,6 +23,7 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -31,6 +34,17 @@ struct lua_State;
 namespace d3 {
 
 struct Context;
+
+// Effects scripts may use when the project has no policy: scene.write and
+// physics.write (plus read-only commands, which have no effects).
+const std::set<std::string>& default_script_effects();
+// Everything a project policy may grant scripts; anything else (fs.*, process.*,
+// net.*) is never available to scripts.
+const std::set<std::string>& script_effects_ceiling();
+// Reads <project_root>/.d3/policy.json {"script_effects": [...]}: no file =
+// defaults; listed effects are clamped to the ceiling; a broken file = read-only.
+// `warning` explains what was ignored or why the file was rejected.
+std::set<std::string> load_script_effects(const std::filesystem::path& project_root, std::string& warning);
 
 struct ScriptError {
   std::string file;  // project-relative script path
@@ -67,6 +81,12 @@ class LuauVM {
   void clear_errors() { errors_.clear(); }
   // Per call into Luau (top level or one event handler). Default 1000 ms.
   void set_time_budget_ms(double ms) { budget_ms_ = ms; }
+  // Cap on the Luau heap (default 256 MB); growing past it raises "not enough memory".
+  static constexpr std::size_t kDefaultMemoryLimit = std::size_t{256} << 20;
+  void set_memory_limit_bytes(std::size_t bytes);
+  std::size_t memory_used_bytes() const;
+  // Effects a script's kinex.call may use (default_script_effects()).
+  void set_allowed_effects(std::set<std::string> effects);
   std::size_t script_count() const { return scripts_.size(); }
 
   // Internal (used by the C callbacks).
