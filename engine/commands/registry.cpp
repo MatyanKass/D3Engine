@@ -93,6 +93,10 @@ std::size_t edit_distance(std::string_view a, std::string_view b) {
 
 bool is_journaled(const CommandDesc& d) { return !d.effects.empty() && d.group != "journal"; }
 
+bool touches_files(const CommandDesc& d) {
+  return std::any_of(d.effects.begin(), d.effects.end(), [](const std::string& e) { return e.starts_with("fs."); });
+}
+
 }  // namespace
 
 std::vector<std::string> Registry::suggest(std::string_view name) const {
@@ -141,7 +145,10 @@ Result Registry::call(Context& ctx, std::string_view name, const json& params_in
 
   Result r;
   std::string err;
-  if (!validate_schema(desc->params_schema, params, err)) {
+  if (touches_files(*desc) && ctx.fs_root.empty()) {
+    r = Result::failure("NoProjectRoot", desc->name + ": this session has no project folder (Context::fs_root is "
+                                         "empty), so file commands are refused");
+  } else if (!validate_schema(desc->params_schema, params, err)) {
     r = Result::failure("InvalidParams", desc->name + ": " + err);
   } else {
     try {

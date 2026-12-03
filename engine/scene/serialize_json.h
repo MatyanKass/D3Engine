@@ -34,7 +34,10 @@ bool save_scene_folder(const Scene& scene, const std::filesystem::path& dir, std
 bool load_scene_folder(const std::filesystem::path& dir, Scene& out, SceneIoError& error);
 
 // Helpers shared with project files.
-bool read_json_file(const std::filesystem::path& file, nlohmann::json& out, std::string& error);
+// Files over max_bytes (and over 16 MB in any case) are refused unread; JSON
+// nesting is capped at 64 levels.
+bool read_json_file(const std::filesystem::path& file, nlohmann::json& out, std::string& error,
+                    std::uintmax_t max_bytes = std::uintmax_t(16) << 20);
 bool write_text_if_changed(const std::filesystem::path& file, const std::string& text, std::string& error);
 
 }  // namespace d3

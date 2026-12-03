@@ -48,7 +48,8 @@ struct Context {
   // Bumped whenever the whole scene object is replaced (project.open/create), so
   // runtimes holding per-scene state (scripts, simulation) know to rebuild.
   std::uint64_t scene_epoch = 0;
-  // Non-empty: file commands may only touch paths inside this folder.
+  // File commands may only touch paths inside this folder. Empty = no file
+  // access at all: commands with fs.* effects fail with NoProjectRoot.
   std::filesystem::path fs_root;
   // Folder with one sub-folder per project template (templates/2d-empty); project.create
   // copies it. Empty = the built-in minimal scene (one camera). See default_templates_root().

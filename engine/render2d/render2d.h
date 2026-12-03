@@ -76,6 +76,15 @@ class Renderer2D {
 
   // Creates or replaces a texture usable as SpriteDraw::image = key (RGBA8, top row first).
   bool set_texture_rgba(const std::string& key, int width, int height, const std::vector<std::uint8_t>& rgba);
+  // GPU memory of the textures this renderer owns (sprite images, set_texture_rgba)
+  // is capped: a texture that would exceed the budget is not created (sprites using
+  // it draw white) and last_texture_error() says why. External views are not counted.
+  static constexpr std::uint64_t kDefaultTextureBudget = std::uint64_t(512) << 20;
+  void set_texture_budget(std::uint64_t bytes);
+  std::uint64_t texture_budget() const;
+  std::uint64_t texture_bytes() const;
+  const std::string& last_texture_error() const;
+
   // A sprite texture that is someone else's image, sampled in place (no copy) in `layout`.
   // The owner keeps the image alive; call again whenever the view changes.
   bool set_texture_view(const std::string& key, VkImageView view, VkImageLayout layout);

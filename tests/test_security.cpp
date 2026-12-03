@@ -17,7 +17,9 @@
 #include "core/paths.h"
 #include "core/rng.h"
 #include "physics2d/physics_box2d.h"
+#include "render2d/image_io.h"
 #include "render2d/light2d.h"
+#include "render2d/render2d.h"
 #include "runtime/world.h"
 #include "scene/project.h"
 #include "scene/scene.h"
@@ -320,3 +322,155 @@ TEST_CASE("sec_scene_save_refuses_redirected_entities_dir") {
   CHECK_FALSE(load_scene_folder(t.path / "proj/scenes/main", loaded, io));
 }
 #endif
+
+// Q3: only PNG and JPEG are decoded; BMP/TGA (rarely needed, historically buggy
+// decoders) are refused with an error.
+TEST_CASE("sec_image_loader_png_jpeg_only") {
+  TempDir t;
+  // 1x1 24-bit BMP (BITMAPINFOHEADER), one red pixel.
+  const unsigned char bmp[] = {'B', 'M', 58, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0, 40, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0,
+                               1,   0,   24, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0x13, 0x0B, 0, 0, 0x13, 0x0B, 0, 0, 0, 0,
+                               0,   0,   0,  0, 0, 0, 0, 0, 255, 0, 0};
+  // 1x1 uncompressed true-colour TGA, one red pixel.
+  const unsigned char tga[] = {0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 24, 0, 0, 0, 255};
+  t.write("a.bmp", std::string(reinterpret_cast<const char*>(bmp), sizeof bmp));
+  t.write("a.tga", std::string(reinterpret_cast<const char*>(tga), sizeof tga));
+  const std::vector<std::uint8_t> red{255, 0, 0, 255};
+  const std::vector<std::uint8_t> png = encode_png(red, 1, 1);
+  t.write("a.png", std::string(png.begin(), png.end()));
+
+  int w = 0, h = 0;
+  std::vector<std::uint8_t> px;
+  std::string err;
+  CHECK_FALSE(load_image_rgba8(t.path / "a.bmp", w, h, px, err));
+  CHECK_FALSE(err.empty());
+  err.clear();
+  CHECK_FALSE(load_image_rgba8(t.path / "a.tga", w, h, px, err));
+  CHECK_FALSE(err.empty());
+  REQUIRE_MESSAGE(load_image_rgba8(t.path / "a.png", w, h, px, err), err);
+  CHECK(w == 1);
+  CHECK(px == red);
+}
+
+// Q3: a Context without a project folder must not reach the file system at all
+// (empty fs_root used to mean "no confinement").
+TEST_CASE("sec_empty_fs_root_is_hard_error") {
+  TempDir t;
+  fs::path out;
+  std::string err;
+  CHECK_FALSE(resolve_inside(fs::path(), "a.txt", out, err));
+  CHECK(err.find("project folder") != std::string::npos);
+  CHECK_FALSE(resolve_inside(fs::path(), (t.path / "a.txt").string(), out, err));
+
+  Registry reg;
+  register_builtin_commands(reg);
+  Journal journal{reg};
+  Scene scene;
+  Project project;
+  Context ctx;  // fs_root left empty
+  ctx.registry = &reg;
+  ctx.journal = &journal;
+  ctx.scene = &scene;
+  ctx.project = &project;
+  journal.bind(ctx);
+  const std::string abs = (t.path / "game").generic_string();
+  for (const char* cmd : {"project.create", "project.open", "project.save"}) {
+    const json params = std::string(cmd) == "project.save" ? json::object() : json{{"path", abs}};
+    const Result r = reg.call(ctx, cmd, params, Author::Agent);
+    CHECK_MESSAGE(!r.ok, cmd);
+    CHECK_MESSAGE(r.error_code == "NoProjectRoot", cmd, ": ", r.error_code, " ", r.error_text);
+  }
+  CHECK_FALSE(fs::exists(t.path / "game"));
+  // Commands without file effects still work.
+  CHECK(reg.call(ctx, "scene.create_entity", json{{"name", "x"}}, Author::Agent).ok);
+
+  World w;
+  CHECK_FALSE(w.open(fs::path(), err));
+  CHECK_FALSE(err.empty());
+}
+
+// Q3: GPU texture memory is capped (default 512 MB) with a clear error.
+TEST_CASE("sec_texture_memory_budget") {
+  Renderer2D r;
+  std::string err;
+  if (!r.init_headless(false, err)) {
+    MESSAGE("no Vulkan device on this machine: " << err);
+    return;
+  }
+  CHECK(r.texture_budget() == (std::uint64_t(512) << 20));
+  const std::uint64_t base = r.texture_bytes();  // built-in textures
+  CHECK(base > 0);
+  const std::uint64_t one = 64 * 64 * 4;
+  r.set_texture_budget(base + 2 * one);
+  const std::vector<std::uint8_t> px(one, 200);
+  CHECK(r.set_texture_rgba("a", 64, 64, px));
+  CHECK(r.set_texture_rgba("b", 64, 64, px));
+  CHECK(r.texture_bytes() == base + 2 * one);
+  CHECK_FALSE(r.set_texture_rgba("c", 64, 64, px));
+  CHECK(r.last_texture_error().find("budget") != std::string::npos);
+  CHECK(r.texture_bytes() == base + 2 * one);
+  CHECK(r.set_texture_rgba("a", 64, 64, px));  // same size: updated in place
+  const std::vector<std::uint8_t> small(32 * 32 * 4, 9);
+  CHECK(r.set_texture_rgba("b", 32, 32, small));  // replaced: the old bytes are released
+  CHECK(r.texture_bytes() == base + one + 32 * 32 * 4);
+  CHECK(r.set_texture_rgba("c", 32, 32, small));
+
+  // Sprite images loaded from the project folder are budgeted too: over budget -> white, error logged.
+  TempDir t;
+  const std::vector<std::uint8_t> big(128 * 128 * 4, 255);
+  const auto png = encode_png(big, 128, 128);
+  t.write("big.png", std::string(png.begin(), png.end()));
+  r.set_asset_root(t.path);
+  Frame2D f;
+  SpriteDraw s;
+  s.image = "big.png";
+  f.sprites.push_back(s);
+  std::vector<std::uint8_t> rgba;
+  const std::uint64_t before = r.texture_bytes();
+  CHECK(r.render_offscreen(f, 64, 64, rgba));
+  CHECK(r.texture_bytes() == before);
+  CHECK(r.last_texture_error().find("budget") != std::string::npos);
+  r.shutdown();
+}
+
+// Q3 (fuzz finding): path -> narrow string conversions throw on Windows for
+// names outside the ANSI code page. A file "entities/<emoji>.json" or a project
+// folder with such a name crashed the loader with an uncaught std::system_error.
+TEST_CASE("sec_scene_loader_non_ansi_names_no_throw") {
+  TempDir t;
+  const fs::path scene = t.path / fs::path(u8"сцена-\U0001F3AE");
+  fs::create_directories(scene / "entities");
+  std::ofstream(scene / "scene.json") << R"({"format":"kinex.scene","version":1,"name":"main","next_id":2})";
+  std::ofstream(scene / "entities" / "1.json") << R"({"id":1,"name":"a","parent":0,"tags":[],"components":{}})";
+  std::ofstream(scene / "entities" / fs::path(u8"\U0001F3AE.json")) << "{}";  // not an entity file: ignored
+  Scene s;
+  SceneIoError io;
+  bool ok = false;
+  CHECK_NOTHROW(ok = load_scene_folder(scene, s, io));
+  CHECK_MESSAGE(ok, io.text());
+  CHECK(s.size() == 1);
+  CHECK_NOTHROW(ok = load_scene_folder(scene / fs::path(u8"нет-\U0001F3AE"), s, io));
+  CHECK_FALSE(ok);
+  CHECK(io.text().find("scene.json") != std::string::npos);
+  std::string err;
+  CHECK_NOTHROW((void)save_scene_folder(s, scene, err));
+  World w;
+  CHECK_NOTHROW(ok = w.open(scene / fs::path(u8"нет-\U0001F3AE"), err));
+  CHECK_FALSE(ok);
+}
+
+// Q3 (fuzz finding): one entity file may be at most 1 MB (an 8 MB entity took
+// seconds to parse); the whole scene folder at most 256 MB of JSON.
+TEST_CASE("sec_scene_entity_file_size_capped") {
+  TempDir t;
+  t.write("s/scene.json", R"({"format":"kinex.scene","version":1,"name":"main","next_id":2})");
+  t.write("s/entities/1.json",
+          R"({"id":1,"name":"a","parent":0,"tags":[")" + std::string(2u << 20, 'x') + R"("],"components":{}})");
+  Scene s;
+  SceneIoError io;
+  const auto t0 = std::chrono::steady_clock::now();
+  CHECK_FALSE(load_scene_folder(t.path / "s", s, io));
+  CHECK(seconds_since(t0) < 0.5);
+  CHECK(io.file.find("1.json") != std::string::npos);
+  CHECK(io.message.find("too large") != std::string::npos);
+}

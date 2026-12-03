@@ -6,10 +6,9 @@
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_NO_STDIO
+// Only PNG and JPEG: BMP/TGA/PSD/GIF/HDR/PIC/PNM decoders are compiled out (smaller attack surface).
 #define STBI_ONLY_PNG
 #define STBI_ONLY_JPEG
-#define STBI_ONLY_TGA
-#define STBI_ONLY_BMP
 #include "stb_image.h"
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #define STBI_WRITE_NO_STDIO
@@ -76,7 +75,8 @@ bool write_png(const std::filesystem::path& file, const std::vector<std::uint8_t
   }
   std::ofstream f(file, std::ios::binary | std::ios::trunc);
   if (!f) {
-    error = "cannot write " + file.string();
+    const std::u8string u = file.generic_u8string();
+    error = "cannot write " + std::string(u.begin(), u.end());
     return false;
   }
   f.write(reinterpret_cast<const char*>(png.data()), std::streamsize(png.size()));

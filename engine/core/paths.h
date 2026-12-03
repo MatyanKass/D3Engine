@@ -11,7 +11,7 @@ namespace d3 {
 // inside `root` after normalization ("..", symlinks of existing parts).
 // With a non-empty root, absolute / drive-qualified / UNC / rooted paths, ':'
 // (alternate data streams) and Windows device names (NUL, CON, COM1...) are
-// rejected outright. Empty root = no confinement (path made absolute).
+// rejected outright. An empty root is an error (there is no unconfined mode).
 // Rejects NUL bytes.
 bool resolve_inside(const std::filesystem::path& root, const std::string& user_path,
                     std::filesystem::path& out, std::string& error);

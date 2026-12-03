@@ -147,7 +147,16 @@ World::~World() { sim_.detach(); }
 
 bool World::open(const fs::path& dir_in, std::string& error) {
   std::error_code ec;
+  if (dir_in.empty()) {
+    error = "no project folder given";
+    return false;
+  }
   const fs::path dir = fs::weakly_canonical(fs::absolute(dir_in, ec), ec);
+  if (ec || dir.empty()) {
+    const std::u8string u = dir_in.generic_u8string();
+    error = "cannot resolve project folder '" + std::string(u.begin(), u.end()) + "'";
+    return false;
+  }
   if (!load_project_file(dir, project_, error)) return false;
   SceneIoError io;
   if (!load_scene_folder(dir / project_.main_scene, scene_, io)) {

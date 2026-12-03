@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <format>
+#include <string>
 
 #include "core/log.h"
 #include "core/paths.h"
@@ -73,8 +75,12 @@ struct Renderer2D::Impl {
     gfx::Image img;  // empty for an external view
     VkDescriptorSet set = VK_NULL_HANDLE;
     VkImageView external = VK_NULL_HANDLE;
+    std::uint64_t bytes = 0;  // counted against tex_budget (owned images only)
   };
   std::map<std::string, Tex> textures;
+  std::uint64_t tex_bytes = 0;
+  std::uint64_t tex_budget = Renderer2D::kDefaultTextureBudget;
+  std::string tex_error;
   std::map<std::string, std::function<void(VkCommandBuffer)>> pre_passes;
 
   std::filesystem::path* asset_root = nullptr;
@@ -266,19 +272,19 @@ struct Renderer2D::Impl {
     vkUpdateDescriptorSets(ctx.device, 1, &w, 0, nullptr);
   }
 
-  VkDescriptorSet alloc_tex_set(VkImageView view, VkImageLayout layout) {
+  VkDescriptorSet alloc_tex_set(VkImageView view, VkImageLayout image_layout) {
     VkDescriptorSetAllocateInfo dai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
     dai.descriptorPool = pool;
     dai.descriptorSetCount = 1;
     dai.pSetLayouts = &dsl_tex;
     VkDescriptorSet set = VK_NULL_HANDLE;
     if (vkAllocateDescriptorSets(ctx.device, &dai, &set) != VK_SUCCESS) return VK_NULL_HANDLE;
-    write_tex_set(set, view, layout);
+    write_tex_set(set, view, image_layout);
     return set;
   }
 
-  void write_tex_set(VkDescriptorSet set, VkImageView view, VkImageLayout layout) {
-    VkDescriptorImageInfo ii{sampler, view, layout};
+  void write_tex_set(VkDescriptorSet set, VkImageView view, VkImageLayout image_layout) {
+    VkDescriptorImageInfo ii{sampler, view, image_layout};
     VkWriteDescriptorSet wr{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
     wr.dstSet = set;
     wr.dstBinding = 0;
@@ -291,6 +297,7 @@ struct Renderer2D::Impl {
   void drop_texture(std::map<std::string, Tex>::iterator it) {
     if (it->second.set) vkFreeDescriptorSets(ctx.device, pool, 1, &it->second.set);
     if (it->second.img.image) ctx.destroyImage(it->second.img);
+    tex_bytes -= std::min(tex_bytes, it->second.bytes);
     textures.erase(it);
   }
 
@@ -309,8 +316,19 @@ struct Renderer2D::Impl {
   }
 
   Tex* add_texture(const std::string& key, int w, int h, const std::vector<std::uint8_t>& rgba) {
-    if (textures.size() >= kMaxTextures) return nullptr;
+    if (textures.size() >= kMaxTextures) {
+      tex_error = "too many textures (max " + std::to_string(kMaxTextures) + ")";
+      return nullptr;
+    }
+    const std::uint64_t need = std::uint64_t(w) * std::uint64_t(h) * 4;
+    if (need > tex_budget || tex_bytes > tex_budget - need) {
+      tex_error = std::format("texture memory budget exceeded: '{}' needs {:.1f} MB, {:.1f} of {:.1f} MB in use", key,
+                              double(need) / 1048576.0, double(tex_bytes) / 1048576.0, double(tex_budget) / 1048576.0);
+      Log::error("render2d: {}", tex_error);
+      return nullptr;
+    }
     Tex t;
+    t.bytes = need;
     t.img = ctx.createImage(uint32_t(w), uint32_t(h), kColorFormat,
                             VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
     ctx.uploadImage(t.img, rgba.data(), rgba.size(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
@@ -320,6 +338,7 @@ struct Renderer2D::Impl {
     dai.pSetLayouts = &dsl_tex;
     if (vkAllocateDescriptorSets(ctx.device, &dai, &t.set) != VK_SUCCESS) {
       ctx.destroyImage(t.img);
+      tex_error = "out of texture descriptor sets";
       return nullptr;
     }
     VkDescriptorImageInfo ii{sampler, t.img.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
@@ -330,6 +349,7 @@ struct Renderer2D::Impl {
     wr.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     wr.pImageInfo = &ii;
     vkUpdateDescriptorSets(ctx.device, 1, &wr, 0, nullptr);
+    tex_bytes += need;
     return &textures.emplace(key, t).first->second;
   }
 
@@ -372,7 +392,7 @@ struct Renderer2D::Impl {
     if (asset_root && !asset_root->empty() && resolve_inside(*asset_root, image, full, err) &&
         load_image_rgba8(full, w, h, px, err)) {
       if (Tex* t = add_texture(image, w, h, px)) return t;
-      err = "too many textures";
+      err = tex_error;
     }
     Log::warn("render2d: sprite image '{}' not loaded ({}); drawing white", image, err);
     textures.emplace(image, Tex{});
@@ -572,6 +592,7 @@ struct Renderer2D::Impl {
     for (auto& [k, t] : textures)
       if (t.img.image) ctx.destroyImage(t.img);
     textures.clear();
+    tex_bytes = 0;
     pre_passes.clear();
     if (inst_buf.buffer) ctx.destroyBuffer(inst_buf);
     if (readback) vmaDestroyBuffer(ctx.allocator, readback, readback_alloc);
@@ -600,6 +621,11 @@ Renderer2D::Renderer2D() : impl_(std::make_unique<Impl>()) { impl_->asset_root =
 Renderer2D::~Renderer2D() { shutdown(); }
 
 gfx::Context& Renderer2D::context() { return impl_->ctx; }
+
+void Renderer2D::set_texture_budget(std::uint64_t bytes) { impl_->tex_budget = bytes; }
+std::uint64_t Renderer2D::texture_budget() const { return impl_->tex_budget; }
+std::uint64_t Renderer2D::texture_bytes() const { return impl_->tex_bytes; }
+const std::string& Renderer2D::last_texture_error() const { return impl_->tex_error; }
 
 bool Renderer2D::set_texture_rgba(const std::string& key, int w, int h, const std::vector<std::uint8_t>& rgba) {
   if (!ready_ || key.empty() || w <= 0 || h <= 0 || w > 16384 || h > 16384 ||

@@ -105,13 +105,9 @@ bool resolve_inside(const fs::path& root, const std::string& user_path, fs::path
   }
   std::error_code ec;
   const fs::path user(std::u8string(user_path.begin(), user_path.end()));  // UTF-8 in
-  if (root.empty()) {
-    out = fs::weakly_canonical(fs::absolute(user, ec), ec);
-    if (ec) {
-      error = "cannot resolve path '" + user_path + "': " + ec.message();
-      return false;
-    }
-    return true;
+  if (root.empty()) {  // never "unconfined": a session without a project folder has no file access
+    error = "no project folder is set for this session; file access is confined to a project folder";
+    return false;
   }
   if (reject_unsafe_form(user_path, user, error)) return false;
   const fs::path canon_root = fs::weakly_canonical(fs::absolute(root, ec), ec);

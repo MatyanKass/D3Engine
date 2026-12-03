@@ -15,6 +15,10 @@ using nlohmann::json;
 namespace {
 
 constexpr std::uintmax_t kMaxFileBytes = 16u * 1024u * 1024u;
+// One entity / scene.json is a few hundred bytes; 1 MB leaves room for big tag
+// lists while keeping a hostile file from costing seconds of parsing.
+constexpr std::uintmax_t kMaxEntityFileBytes = 1u * 1024u * 1024u;
+constexpr std::uintmax_t kMaxSceneBytes = 256u * 1024u * 1024u;  // all entity files together
 constexpr std::size_t kMaxEntities = 1000000;
 constexpr const char* kSceneFormat = "kinex.scene";
 constexpr int kSceneVersion = 1;
@@ -51,10 +55,17 @@ const json& scene_file_schema() {
   return s;
 }
 
+// Paths as UTF-8 for messages. path::string() converts to the ANSI code page and
+// throws on Windows for names outside it (emoji, CJK on a Cyrillic system...).
+std::string u8s(const fs::path& p) {
+  const std::u8string s = p.generic_u8string();
+  return std::string(s.begin(), s.end());
+}
+
 // "<digits>.json" -> id; 0 if the name does not match.
 EntityId id_from_filename(const fs::path& p) {
   if (p.extension() != ".json") return kNoEntity;
-  const std::string stem = p.stem().string();
+  const std::string stem = u8s(p.stem());
   if (stem.empty() || stem.size() > 19 || !std::all_of(stem.begin(), stem.end(), [](char c) { return c >= '0' && c <= '9'; }))
     return kNoEntity;
   return std::stoull(stem);
@@ -69,7 +80,7 @@ bool plain_or_absent(const fs::path& p, fs::file_type want) {
 }
 
 std::string rel_name(const fs::path& p) {
-  return p.parent_path().filename().generic_string() + "/" + p.filename().generic_string();
+  return u8s(p.parent_path().filename()) + "/" + u8s(p.filename());
 }
 
 }  // namespace
@@ -96,15 +107,16 @@ bool entity_from_json(const json& j, Entity& out, std::string& error) {
   return true;
 }
 
-bool read_json_file(const fs::path& file, json& out, std::string& error) {
+bool read_json_file(const fs::path& file, json& out, std::string& error, std::uintmax_t max_bytes) {
   std::error_code ec;
   const auto size = fs::file_size(file, ec);
   if (ec) {
     error = "cannot read: " + ec.message();
     return false;
   }
-  if (size > kMaxFileBytes) {
-    error = "file too large (" + std::to_string(size) + " bytes)";
+  if (size > std::min(max_bytes, kMaxFileBytes)) {
+    error = "file too large (" + std::to_string(size) + " bytes, at most " +
+            std::to_string(std::min(max_bytes, kMaxFileBytes)) + ")";
     return false;
   }
   std::ifstream in(file, std::ios::binary);
@@ -136,7 +148,7 @@ bool read_json_file(const fs::path& file, json& out, std::string& error) {
 bool write_text_if_changed(const fs::path& file, const std::string& text, std::string& error) {
   std::error_code ec;
   if (!plain_or_absent(file, fs::file_type::regular)) {
-    error = "refusing to write " + file.filename().string() + ": it is a link or not a regular file";
+    error = "refusing to write " + u8s(file.filename()) + ": it is a link or not a regular file";
     return false;
   }
   if (fs::exists(file, ec) && fs::file_size(file, ec) == text.size()) {
@@ -148,7 +160,7 @@ bool write_text_if_changed(const fs::path& file, const std::string& text, std::s
   std::ofstream out(file, std::ios::binary | std::ios::trunc);
   out.write(text.data(), static_cast<std::streamsize>(text.size()));
   if (!out) {
-    error = "cannot write " + file.string();
+    error = "cannot write " + u8s(file);
     return false;
   }
   return true;
@@ -158,12 +170,12 @@ bool save_scene_folder(const Scene& scene, const fs::path& dir, std::string& err
   std::error_code ec;
   const fs::path ents = dir / "entities";
   if (!plain_or_absent(dir, fs::file_type::directory) || !plain_or_absent(ents, fs::file_type::directory)) {
-    error = "refusing to save into " + ents.string() + ": the scene folder or entities/ is a link or junction";
+    error = "refusing to save into " + u8s(ents) + ": the scene folder or entities/ is a link or junction";
     return false;
   }
   fs::create_directories(ents, ec);
   if (ec) {
-    error = "cannot create " + ents.string() + ": " + ec.message();
+    error = "cannot create " + u8s(ents) + ": " + ec.message();
     return false;
   }
   const json header{{"format", kSceneFormat}, {"version", kSceneVersion}, {"name", scene.name}, {"next_id", scene.next_id()}};
@@ -185,11 +197,12 @@ bool load_scene_folder(const fs::path& dir, Scene& out, SceneIoError& error) {
   std::string err;
   json header;
   const fs::path header_file = dir / "scene.json";
-  if (!fs::is_regular_file(header_file)) {
-    error = {header_file.generic_string(), "scene.json not found (not a scene folder)"};
+  std::error_code ec;
+  if (!fs::is_regular_file(header_file, ec)) {
+    error = {u8s(header_file), "scene.json not found (not a scene folder)"};
     return false;
   }
-  if (!read_json_file(header_file, header, err) || !validate_schema(scene_file_schema(), header, err, "scene")) {
+  if (!read_json_file(header_file, header, err, kMaxEntityFileBytes) || !validate_schema(scene_file_schema(), header, err, "scene")) {
     error = {"scene.json", err};
     return false;
   }
@@ -200,15 +213,19 @@ bool load_scene_folder(const fs::path& dir, Scene& out, SceneIoError& error) {
     std::string file;
   };
   std::map<EntityId, Loaded> loaded;
-  std::error_code ec;
+  std::uintmax_t total_bytes = 0;
   const fs::path ents = dir / "entities";
   if (!plain_or_absent(ents, fs::file_type::directory)) {
     error = {"entities", "is a link or junction (scene files must live inside the project folder)"};
     return false;
   }
-  if (fs::is_directory(ents)) {
-    for (const auto& f : fs::directory_iterator(ents, ec)) {
-      if (fs::symlink_status(f.path(), ec).type() != fs::file_type::regular) continue;  // no links
+  if (fs::is_directory(ents, ec)) {
+    // Non-throwing iteration: a range-for would use the throwing operator++.
+    fs::directory_iterator it(ents, ec);
+    for (; !ec && it != fs::directory_iterator(); it.increment(ec)) {
+      const fs::directory_entry& f = *it;
+      std::error_code fec;
+      if (fs::symlink_status(f.path(), fec).type() != fs::file_type::regular) continue;  // no links
       const EntityId file_id = id_from_filename(f.path());
       if (file_id == kNoEntity) continue;  // not an entity file
       const std::string name = rel_name(f.path());
@@ -216,9 +233,15 @@ bool load_scene_folder(const fs::path& dir, Scene& out, SceneIoError& error) {
         error = {name, "too many entities"};
         return false;
       }
+      const std::uintmax_t bytes = fs::file_size(f.path(), fec);
+      total_bytes += fec ? 0 : bytes;  // unreadable: read_json_file reports it
+      if (total_bytes > kMaxSceneBytes) {
+        error = {name, "scene too large (entity files over " + std::to_string(kMaxSceneBytes >> 20) + " MB)"};
+        return false;
+      }
       json j;
       Entity e;
-      if (!read_json_file(f.path(), j, err) || !entity_from_json(j, e, err)) {
+      if (!read_json_file(f.path(), j, err, kMaxEntityFileBytes) || !entity_from_json(j, e, err)) {
         error = {name, err};
         return false;
       }

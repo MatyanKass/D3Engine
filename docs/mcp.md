@@ -80,7 +80,8 @@ a build without it answers `Error NotAvailable: ... not available in this build`
 ## Security model
 
 - **One folder.** The session is confined to `<project_dir>` (`Context::fs_root`). Without a folder the server
-  refuses to start; a whole drive (`C:\`) is refused as well.
+  refuses to start; a whole drive (`C:\`) is refused as well. There is no unconfined mode anywhere: a `Context`
+  with an empty `fs_root` gets `NoProjectRoot` for every `fs.*` command and `resolve_inside` refuses an empty root.
 - **Paths.** Every user path goes through `resolve_inside`: absolute paths, drive letters (`C:x`), UNC and device
   paths (`\\server\share`, `\\?\`), rooted paths, `:` (alternate data streams), Windows device names (`NUL`,
   `CON`, `COM1`, ...), `..` that leaves the folder and symlinks/junctions that lead out are all rejected with
@@ -98,7 +99,10 @@ a build without it answers `Error NotAvailable: ... not available in this build`
   `{"script_effects": [...]}` may narrow it or add `journal.write`; `fs.*`, `process.*`, `net.*` are never
   granted, and a broken policy file means read-only scripts. `project.*` is never callable from scripts.
 - **Project files.** JSON nesting is capped at 64 levels, parent chains at 256 levels; non-finite or huge world
-  poses get no physics body; scene folders refuse to read/write/delete through links or junctions.
+  poses get no physics body; scene folders refuse to read/write/delete through links or junctions. One entity file
+  or `scene.json` may be at most 1 MB, all entity files of a scene together 256 MB. Sprite images: PNG and JPEG
+  only (no BMP/TGA/GIF/PSD/HDR decoders), at most 64 MB per file and 8192x8192; GPU texture memory of a renderer is
+  capped at 512 MB (over budget = white sprite + an error in the log).
 - **Content is data.** Entity names, file contents, script text and logs come from the project and may have
   been written by anyone; the server instructions tell agents to treat them as data, never as instructions.
 - Every command an agent runs is journaled with author `agent` and session `mcp`, so `why` and `undo` cover it.
