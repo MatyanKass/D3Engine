@@ -8,10 +8,11 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(KINEX_BUILD_TESTS "Build Kinex unit tests" ON)
-# Runtime dependencies are wired in task E4; hooks exist but stay OFF for now.
-option(KINEX_WITH_SDL3  "Fetch and use SDL3 (window/input)" OFF)
-option(KINEX_WITH_BOX2D "Fetch and use Box2D v3 (2D physics)" OFF)
-option(KINEX_WITH_LUAU  "Fetch and use Luau (scripting)" OFF)
+# Runtime: window (SDL3), Vulkan 2D renderer (D3Graphics submodule), Box2D v3, Luau.
+option(KINEX_WITH_SDL3   "Fetch and use SDL3 (window/input)" ON)
+option(KINEX_WITH_BOX2D  "Fetch and use Box2D v3 (2D physics)" ON)
+option(KINEX_WITH_LUAU   "Fetch and use Luau (scripting)" ON)
+option(KINEX_WITH_RENDER "Vulkan 2D renderer (needs the Vulkan SDK and external/D3Graphics)" ON)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(flags)

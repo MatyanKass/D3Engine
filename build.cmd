@@ -6,6 +6,14 @@ if "%PRESET%"=="" set PRESET=win-debug
 set "PATH=C:\Program Files\CMake\bin;%PATH%"
 call "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
 where ninja >nul 2>nul || for /d %%D in ("%LOCALAPPDATA%\Microsoft\WinGet\Packages\Ninja-build.Ninja*") do set "PATH=%%D;%PATH%"
-cmake --preset %PRESET% || exit /b 1
+rem Offline mirror of the pinned sources (same tags as cmake/deps.cmake), used when present.
+set "MIRROR=D:\Projects\_deps"
+set "DEPS="
+if exist "%MIRROR%\sdl3\CMakeLists.txt" set "DEPS=%DEPS% -DFETCHCONTENT_SOURCE_DIR_SDL3=%MIRROR%/sdl3"
+if exist "%MIRROR%\box2d\CMakeLists.txt" set "DEPS=%DEPS% -DFETCHCONTENT_SOURCE_DIR_BOX2D=%MIRROR%/box2d"
+if exist "%MIRROR%\luau\CMakeLists.txt" set "DEPS=%DEPS% -DFETCHCONTENT_SOURCE_DIR_LUAU=%MIRROR%/luau"
+if exist "%MIRROR%\json\CMakeLists.txt" set "DEPS=%DEPS% -DFETCHCONTENT_SOURCE_DIR_NLOHMANN_JSON=%MIRROR%/json"
+if exist "%MIRROR%\doctest\CMakeLists.txt" set "DEPS=%DEPS% -DFETCHCONTENT_SOURCE_DIR_DOCTEST=%MIRROR%/doctest"
+cmake --preset %PRESET% %DEPS% || exit /b 1
 cmake --build --preset %PRESET% || exit /b 1
 ctest --preset %PRESET% %2 %3 %4
