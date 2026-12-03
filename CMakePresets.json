@@ -1,26 +1,55 @@
 {
   "version": 6,
-  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
   "configurePresets": [
     {
       "name": "win-base",
       "hidden": true,
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/${presetName}",
-      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
-      "cacheVariables": { "CMAKE_CXX_COMPILER": "cl", "CMAKE_C_COMPILER": "cl" }
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "cl",
+        "CMAKE_C_COMPILER": "cl"
+      }
     },
     {
       "name": "win-debug",
       "inherits": "win-base",
       "displayName": "Windows Debug (MSVC + Ninja; run from vcvars64)",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "win-asan",
+      "inherits": "win-base",
+      "displayName": "Windows AddressSanitizer (MSVC /fsanitize=address, RelWithDebInfo + asserts; run from vcvars64)",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_C_FLAGS": "/DWIN32 /D_WINDOWS /fsanitize=address",
+        "CMAKE_CXX_FLAGS": "/DWIN32 /D_WINDOWS /GR /EHsc /fsanitize=address",
+        "CMAKE_C_FLAGS_RELWITHDEBINFO": "/MD /Zi /O1 /Ob1",
+        "CMAKE_CXX_FLAGS_RELWITHDEBINFO": "/MD /Zi /O1 /Ob1",
+        "CMAKE_EXE_LINKER_FLAGS": "/INCREMENTAL:NO",
+        "CMAKE_SHARED_LINKER_FLAGS": "/INCREMENTAL:NO"
+      }
     },
     {
       "name": "win-release",
       "inherits": "win-base",
       "displayName": "Windows Release (MSVC + Ninja; run from vcvars64)",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
     },
     {
       "name": "android-arm64",
@@ -37,11 +66,40 @@
     }
   ],
   "buildPresets": [
-    { "name": "win-debug", "configurePreset": "win-debug" },
-    { "name": "win-release", "configurePreset": "win-release" }
+    {
+      "name": "win-debug",
+      "configurePreset": "win-debug"
+    },
+    {
+      "name": "win-release",
+      "configurePreset": "win-release"
+    },
+    {
+      "name": "win-asan",
+      "configurePreset": "win-asan"
+    }
   ],
   "testPresets": [
-    { "name": "win-debug", "configurePreset": "win-debug", "output": { "outputOnFailure": true } },
-    { "name": "win-release", "configurePreset": "win-release", "output": { "outputOnFailure": true } }
+    {
+      "name": "win-debug",
+      "configurePreset": "win-debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "win-release",
+      "configurePreset": "win-release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "win-asan",
+      "configurePreset": "win-asan",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
   ]
 }

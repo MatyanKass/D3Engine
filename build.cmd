@@ -1,11 +1,13 @@
 @echo off
-rem Configure, build and test Kinex (Windows, MSVC + Ninja). Usage: build.cmd [win-debug|win-release] [ctest args]
+rem Configure, build and test Kinex (Windows, MSVC + Ninja). Usage: build.cmd [win-debug|win-release|win-asan] [ctest args]
 setlocal
 set PRESET=%1
 if "%PRESET%"=="" set PRESET=win-debug
 set "PATH=C:\Program Files\CMake\bin;%PATH%"
 call "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
 where ninja >nul 2>nul || for /d %%D in ("%LOCALAPPDATA%\Microsoft\WinGet\Packages\Ninja-build.Ninja*") do set "PATH=%%D;%PATH%"
+rem Vulkan SDK: use VULKAN_SDK, else the newest C:\VulkanSDK\<version> (shells started before the SDK install lack the variable).
+if not defined VULKAN_SDK for /d %%D in ("C:\VulkanSDK\*") do set "VULKAN_SDK=%%D"
 rem Offline mirror of the pinned sources (same tags as cmake/deps.cmake), used when present.
 set "MIRROR=D:\Projects\_deps"
 set "DEPS="
