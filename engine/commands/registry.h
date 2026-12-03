@@ -20,6 +20,7 @@ class Registry;
 class Journal;
 class Scene;
 struct Project;
+class IPhysics2D;
 
 // Who issued a command. File = an external edit of a project file turned into commands.
 enum class Author { Human, Agent, Script, File };
@@ -42,6 +43,8 @@ struct Context {
   Journal* journal = nullptr;
   Scene* scene = nullptr;
   Project* project = nullptr;
+  // Runtime subsystems; null in sessions without a running world (physics.* fail with NoPhysics).
+  IPhysics2D* physics = nullptr;
   // Non-empty: file commands may only touch paths inside this folder.
   std::filesystem::path fs_root;
   std::string session = "local";

@@ -117,6 +117,173 @@
       "undoable": false
     },
     {
+      "doc": "Apply a linear impulse (N*s) to a dynamic body, at a world point or its center of mass. Not undoable (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics",
+      "name": "physics.apply_impulse",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "entity with a dynamic RigidBody2D",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "impulse": {
+            "description": "impulse",
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array",
+            "x-units": "N*s"
+          },
+          "point": {
+            "description": "world point; absent = center of mass",
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array",
+            "x-units": "m"
+          }
+        },
+        "required": [
+          "id",
+          "impulse"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "velocity": {
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Current world gravity (m/s^2).",
+      "effects": [],
+      "group": "physics",
+      "name": "physics.get_gravity",
+      "params": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "gravity": {
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Closest collider hit along the segment from -> to (sensors ignored).",
+      "effects": [],
+      "group": "physics",
+      "name": "physics.raycast",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "description": "start point",
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array",
+            "x-units": "m"
+          },
+          "to": {
+            "description": "end point",
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array",
+            "x-units": "m"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "fraction": {
+            "type": "number"
+          },
+          "hit": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "normal": {
+            "type": "array"
+          },
+          "point": {
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Set world gravity (m/s^2). Default (0, -9.8).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics",
+      "name": "physics.set_gravity",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "gravity": {
+            "description": "gravity vector",
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array",
+            "x-units": "m/s^2"
+          }
+        },
+        "required": [
+          "gravity"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "gravity": {
+            "type": "array"
+          },
+          "previous": {
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": true
+    },
+    {
       "doc": "Create a new project folder from a template and open it.",
       "effects": [
         "fs.write",

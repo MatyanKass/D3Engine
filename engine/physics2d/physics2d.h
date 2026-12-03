@@ -1,0 +1,64 @@
+// Kinex (D3 Engine) — 2D physics interface. Backends: Box2D v3 (default for
+// now, physics_box2d.h); D3 Physics later. Fixed step (60 Hz by default),
+// deterministic: the same scene and inputs give the same state_hash() on every
+// platform. Units: meters, seconds, kilograms, radians.
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "core/ids.h"
+#include "core/vec.h"
+
+namespace d3 {
+
+class Scene;
+
+struct RayHit2 {
+  bool hit = false;
+  EntityId entity = kNoEntity;
+  vec2 point{};
+  vec2 normal{};
+  float fraction = 0.0f;  // 0..1 along from -> to
+};
+
+// Two entities started touching during the last step(s). Sensor overlaps are
+// reported too (sensor = true).
+struct Contact2 {
+  EntityId a = kNoEntity, b = kNoEntity;
+  bool sensor = false;
+};
+
+class IPhysics2D {
+ public:
+  virtual ~IPhysics2D() = default;
+  virtual const char* backend_name() const = 0;
+
+  // (Re)creates the world from the scene: every entity with a RigidBody2D or a
+  // Collider2D (collider without body = static). Uses world transforms.
+  // Gravity is kept across rebuilds.
+  virtual bool build(const Scene& scene, std::string& error) = 0;
+  // One fixed step of dt seconds.
+  virtual void step(double dt) = 0;
+  // Writes the poses of dynamic/kinematic bodies back to their Transform2D
+  // (converted into the parent's space).
+  virtual void write_back(Scene& scene) const = 0;
+
+  virtual vec2 gravity() const = 0;
+  virtual void set_gravity(vec2 g) = 0;
+  // Impulse in N*s at a world point (nullptr = center of mass). False if the
+  // entity has no dynamic body.
+  virtual bool apply_impulse(EntityId id, vec2 impulse, const vec2* world_point) = 0;
+  // Closest hit along the segment from -> to (sensors are ignored).
+  virtual RayHit2 raycast(vec2 from, vec2 to) const = 0;
+  // Begin-touch events since the last call, in a deterministic order.
+  virtual std::vector<Contact2> take_contacts() = 0;
+  // Pose and velocity of a body; false if the entity has no body.
+  virtual bool body_state(EntityId id, vec2& pos, float& rot, vec2& vel) const = 0;
+  virtual std::size_t body_count() const = 0;
+  // Hash of every body's position, rotation and velocities (entity id order).
+  virtual std::uint64_t state_hash() const = 0;
+};
+
+}  // namespace d3
