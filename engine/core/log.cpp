@@ -31,7 +31,36 @@ const char* log_level_name(LogLevel level) {
   return "?";
 }
 
+namespace {
+
+// One log entry = one line: control characters become visible escapes, so a
+// name or script text with "\n[error] ..." cannot forge extra log lines.
+void escape_controls(std::string& m) {
+  bool clean = true;
+  for (unsigned char c : m)
+    if ((c < 0x20 && c != '\t') || c == 0x7f) clean = false;
+  if (clean) return;
+  static const char* hex = "0123456789abcdef";
+  std::string out;
+  out.reserve(m.size() + 16);
+  for (unsigned char c : m) {
+    if (c == '\n') out += "\\n";
+    else if (c == '\r') out += "\\r";
+    else if ((c < 0x20 && c != '\t') || c == 0x7f) {
+      out += "\\x";
+      out += hex[c >> 4];
+      out += hex[c & 15];
+    } else {
+      out += static_cast<char>(c);
+    }
+  }
+  m = std::move(out);
+}
+
+}  // namespace
+
 void Log::write(LogLevel level, std::string message) {
+  escape_controls(message);
   LogState& s = state();
   std::lock_guard lock(s.mu);
   std::string line = std::string("[") + log_level_name(level) + "] " + message;

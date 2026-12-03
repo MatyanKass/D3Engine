@@ -67,6 +67,10 @@ bool is_device_name(const fs::path& part) {
   if (stem.size() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) &&
       std::isdigit(static_cast<unsigned char>(stem[3])))
     return true;
+  // COM¹ COM² COM³ / LPT¹ LPT² LPT³ (UTF-8 C2 B9 / C2 B2 / C2 B3) are devices too.
+  if (stem.size() == 5 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem[3] == '\xC2' &&
+      (stem[4] == '\xB9' || stem[4] == '\xB2' || stem[4] == '\xB3'))
+    return true;
   return false;
 }
 

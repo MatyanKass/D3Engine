@@ -120,8 +120,10 @@ void sync_runtime(Context& ctx, const std::vector<EntityId>& touched) {
 Result Registry::call(Context& ctx, std::string_view name, const json& params_in, Author author) {
   const CommandDesc* desc = find(name);
   if (!desc) {
-    std::string text = "unknown command '" + std::string(name) + "'";
-    const auto near = suggest(name);
+    constexpr std::size_t kMaxShown = 128;  // names are not bounded by a schema
+    std::string text = "unknown command '" + std::string(name.substr(0, kMaxShown)) +
+                       (name.size() > kMaxShown ? "...'" : "'");
+    const auto near = name.size() <= kMaxShown ? suggest(name) : std::vector<std::string>{};
     if (!near.empty()) {
       text += "; did you mean ";
       for (std::size_t i = 0; i < near.size(); ++i) text += (i ? ", '" : "'") + near[i] + "'";

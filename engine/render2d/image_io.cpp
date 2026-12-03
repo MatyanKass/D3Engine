@@ -19,6 +19,12 @@ namespace d3 {
 
 bool load_image_rgba8(const std::filesystem::path& file, int& width, int& height, std::vector<std::uint8_t>& rgba,
                       std::string& error) {
+  std::error_code ec;
+  const auto bytes = std::filesystem::file_size(file, ec);
+  if (ec || bytes > (64u << 20)) {
+    error = ec ? "cannot open file" : "image file larger than 64 MB";
+    return false;
+  }
   std::ifstream f(file, std::ios::binary);
   if (!f) {
     error = "cannot open file";
