@@ -69,7 +69,7 @@ canvas.fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z
 .vmade,.vsub{position:absolute;left:50%;transform:translateX(-50%)}
 .vmade{top:27%}
 .vsub{top:66%}
-.cam{position:absolute;inset:0;transform-origin:50% 52%}
+.cam{position:absolute;inset:0;transform-origin:50% 52%;will-change:transform;backface-visibility:hidden}
 .cine{position:absolute;pointer-events:none}
 .vignette{inset:0;z-index:4;background:radial-gradient(ellipse at 50% 52%, transparent 45%, var(--s-vig) 100%);opacity:0}
 .grain{inset:-50%;z-index:5;opacity:0;mix-blend-mode:overlay}
@@ -349,14 +349,15 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
   function cinematic(id, hit, end) {
     const add = cls => { const n = el('div', 'cine ' + cls); stage.append(n); return n; };
     // slow push-in of the whole camera for the full length
-    A(cam, [{transform: 'scale(1)'}, {transform: 'scale(1.06)'}], end, 0, 'cubic-bezier(.3,0,.7,1)');
+    A(cam, [{transform: 'translateZ(0) scale(1)'}, {transform: 'translateZ(0) scale(1.03)'}], end, 0, 'linear');
     const vig = add('vignette');
     A(vig, [{opacity: 0}, {opacity: 1}], 600, 0);
     A(vig, [{opacity: 1}, {opacity: 0}], 900, end - 700, 'ease-in-out', 'forwards');
     const grain = add('grain'); grain.style.backgroundImage = `url(${grainURL || grainTexture()})`;
     A(grain, [{opacity: 0}, {opacity: lightBg ? .18 : .12}], 400, 0);
     A(grain, [{opacity: lightBg ? .18 : .12}, {opacity: 0}], 900, end - 700, 'ease-in-out', 'forwards');
-    running.push(grain.animate(Array.from({length: 8}, () => ({transform: `translate(${rand(-20, 20)}%, ${rand(-20, 20)}%)`})), {duration: 400, iterations: Infinity, easing: 'steps(1, end)'}));
+    // grain breathes in brightness only; jumping the texture around read as the whole picture shaking
+    running.push(grain.animate([{filter: 'contrast(1)'}, {filter: 'contrast(1.15)'}, {filter: 'contrast(.9)'}, {filter: 'contrast(1)'}], {duration: 900, iterations: Infinity, easing: 'ease-in-out'}));
     const top = add('bar top'), bot = add('bar bot');
     A(top, [{transform: 'translateY(-100%)'}, {transform: 'none'}], 700, 0, 'cubic-bezier(.6,0,.2,1)');
     A(bot, [{transform: 'translateY(100%)'}, {transform: 'none'}], 700, 0, 'cubic-bezier(.6,0,.2,1)');
