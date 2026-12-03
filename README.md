@@ -7,7 +7,8 @@ generated from it. Stage 1 is 2D. Design: [`docs/specs/2026-12-02-d3engine-desig
 Status: v0.0.1 skeleton — core, command registry with journal/undo/why, 2D scene stored as a folder of JSON files,
 SDL3 window, Vulkan 2D sprite renderer (window or headless), Box2D v3 physics, Luau scripts in a sandbox.
 2D light: the D3Graphics `d3graphics2d` GPU light transport (mirrors, glass, haze) composited over the sprites;
-`--light raypath` selects a simple CPU fallback. MCP comes next.
+`--light raypath` selects a simple CPU fallback. MCP server over stdio (`kinex --mcp`) with live screenshot,
+playtest and predict tools.
 
 ## Build (Windows)
 
@@ -43,7 +44,12 @@ kinex --version
 kinex --dump-manifest > manifest.json
 kinex run templates/2d-empty [--light g2d|raypath] [--validation]  :: window, Esc to quit
 kinex shot templates/2d-empty --out shot.png --steps 120 [--width 1280 --height 720]  :: headless PNG
+kinex --mcp <project_dir>      :: MCP server on stdio for AI agents, confined to project_dir
 ```
+
+Connect it to Claude Code with `claude mcp add kinex -- <path>\kinex.exe --mcp <project_dir>`; tools, naming
+and the security model are described in [`docs/mcp.md`](docs/mcp.md). Agent skills live in `skills/`
+(also served by the MCP `guide` tool).
 
 Logs go to stderr; stdout is reserved for machine output (manifest, MCP).
 
@@ -65,6 +71,8 @@ engine/script     Luau VM: sandbox, registry-generated API, events
 engine/render2d   Vulkan sprite renderer, ILight2DBackend (d3graphics2d via g2d_bridge, CPU ray-path fallback), PNG I/O
 engine/platform   SDL3 window and input
 engine/runtime    World (project + physics + scripts, fixed step), headless shot
+engine/mcp        MCP stdio server, tools generated from the registry, guide (embedded skills)
+skills            agent skills (Claude Code SKILL.md format)
 apps/kinex        command-line app
 templates/2d-empty  demo: floor, boxes, ball, mirror, glass, beam light, one script
 external/D3Graphics git submodule (branch feat/2d-light)
