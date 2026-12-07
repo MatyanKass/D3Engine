@@ -8,6 +8,7 @@
 #include "commands/registry.h"
 #include "subcommands.h"
 #include "mcp/server_stdio.h"
+#include "physics2d/builtin_backends.h"
 #ifdef KINEX_HAS_RUNTIME
 #include "runtime/mcp_runtime.h"
 #endif
@@ -47,6 +48,7 @@ void usage() {
 }  // namespace
 
 int main(int argc, char** argv) {
+  d3::register_builtin_physics_backends();  // physics.info / project.set_physics_backend see them
   if (argc < 2) {
     usage();
     return 2;

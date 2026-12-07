@@ -66,7 +66,7 @@ is out of date. Regenerate it with the command above after changing a command.
 engine/core       log, detmath, rng, fixed clock, hash64, paths
 engine/commands   registry, schema validator, journal (undo/redo/why), built-in commands
 engine/scene      entity tree, components, scene, JSON folder (de)serialization, describe
-engine/physics2d  IPhysics2D + Box2D v3 backend (fixed 60 Hz, state hash)
+engine/physics2d  IPhysics2D, backend list by name, Box2D v3 backend (fixed 60 Hz, state hash)
 engine/script     Luau VM: sandbox, registry-generated API, events
 engine/render2d   Vulkan sprite renderer, ILight2DBackend (d3graphics2d via g2d_bridge, CPU ray-path fallback), PNG I/O
 engine/platform   SDL3 window and input
@@ -81,6 +81,9 @@ cmake             flags and dependencies
 ```
 
 Units: meters, seconds, kilograms, radians. 2D axes: X right, Y up, layer = draw order.
+
+Physics backends are chosen by name (`"physics_backend"` in `kinex.project.json`, default `box2d`); the contract a
+new backend (D3 Physics) must meet and how to plug it in: [`docs/physics-backend.md`](docs/physics-backend.md).
 
 ## License
 

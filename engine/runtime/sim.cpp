@@ -5,7 +5,8 @@
 #include <utility>
 
 #include "core/log.h"
-#include "physics2d/physics_box2d.h"
+#include "physics2d/backends.h"
+#include "physics2d/builtin_backends.h"
 #include "scene/project.h"
 #include "scene/scene.h"
 
@@ -23,7 +24,9 @@ bool Sim::attach(Context& ctx, std::string& error) {
     error = "this session has no scene/project";
     return false;
   }
-  auto physics = make_physics_box2d();
+  register_builtin_physics_backends();
+  auto physics = make_physics(ctx.project->physics_backend, error);
+  if (!physics) return false;
   if (!physics->build(*ctx.scene, error)) return false;
   physics_ = std::move(physics);
   ctx_ = &ctx;
@@ -39,8 +42,8 @@ bool Sim::attach(Context& ctx, std::string& error) {
   for (const auto& [id, e] : ctx.scene->entities())
     if (e.script && !e.script->file.empty()) scripts.push_back({id, {e.name, e.script->file}});
   for (const auto& [id, nf] : scripts) vm_->load_script(id, nf.first, nf.second);
-  Log::info("sim: '{}' {} entities, {} bodies, {} scripts", ctx.project->name, ctx.scene->size(),
-            physics_->body_count(), vm_->script_count());
+  Log::info("sim: '{}' {} entities, {} bodies ({}), {} scripts", ctx.project->name, ctx.scene->size(),
+            physics_->body_count(), physics_->backend_name(), vm_->script_count());
   return true;
 }
 

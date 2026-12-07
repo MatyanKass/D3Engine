@@ -1,5 +1,6 @@
 // Kinex (D3 Engine) — 2D physics interface. Backends: Box2D v3 (default for
-// now, physics_box2d.h); D3 Physics later. Fixed step (60 Hz by default),
+// now, physics_box2d.h); D3 Physics later. Created by name through
+// physics2d/backends.h, never directly. Fixed step (60 Hz by default),
 // deterministic: the same scene and inputs give the same state_hash() on every
 // platform. Units: meters, seconds, kilograms, radians.
 #pragma once
@@ -7,6 +8,8 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+
+#include <nlohmann/json.hpp>
 
 #include "core/ids.h"
 #include "core/vec.h"
@@ -30,10 +33,25 @@ struct Contact2 {
   bool sensor = false;
 };
 
+// A capability a backend has beyond the common interface (D3 Physics: "d3.cloth",
+// "d3.env.heat", "d3.explain", ...; see the D3 Physics plan, section 10.2). The
+// engine lists them through `physics.info`; their properties and commands are
+// added under `physics.ext.<name>.*` when the first extension lands.
+struct PhysicsExtension {
+  std::string name;     // "d3.cloth"
+  std::string version;  // "0.1"
+  std::string doc;      // one line
+  nlohmann::json properties = nlohmann::json::object();  // JSON Schema of its settable properties
+};
+
+// Contract for implementers: docs/physics-backend.md. Every backend must pass
+// tests/test_physics_conformance.cpp, which runs against every registered backend.
 class IPhysics2D {
  public:
   virtual ~IPhysics2D() = default;
   virtual const char* backend_name() const = 0;
+  // Backend-specific capabilities; none by default (Box2D).
+  virtual std::vector<PhysicsExtension> extensions() const { return {}; }
 
   // (Re)creates the world from the scene: every entity with a RigidBody2D or a
   // Collider2D (collider without body = static). Uses world transforms.

@@ -1,7 +1,8 @@
 // Kinex (D3 Engine) — project: a folder with kinex.project.json and scenes.
 //
 //   <dir>/kinex.project.json  {"format":"kinex.project","version":1,"name":..,
-//                              "seed":..,"main_scene":"scenes/main","physics_hz":60}
+//                              "seed":..,"main_scene":"scenes/main","physics_hz":60,
+//                              "physics_backend":"box2d"}   (optional; absent = engine default)
 //   <dir>/scenes/main/        scene folder (see serialize_json.h)
 #pragma once
 
@@ -19,6 +20,9 @@ struct Project {
   std::uint64_t seed = 1;                    // deterministic RNG seed
   std::string main_scene = "scenes/main";    // project-relative scene folder
   double physics_hz = 60.0;                  // fixed simulation step rate
+  // 2D physics backend by name (physics2d/backends.h); empty = the engine default.
+  // Written to the file only when set, so existing projects keep following the default.
+  std::string physics_backend;
 };
 
 inline constexpr const char* kProjectFileName = "kinex.project.json";

@@ -5,7 +5,9 @@
 
 #include "commands/builtin.h"
 #include "commands/registry.h"
+#include "physics2d/backends.h"
 #include "physics2d/physics2d.h"
+#include "scene/project.h"
 #include "scene/components.h"
 
 namespace d3 {
@@ -31,6 +33,37 @@ bool finite2(vec2 v) { return v.x == v.x && v.y == v.y && v.x - v.x == 0.0f && v
 }  // namespace
 
 void register_physics_commands(Registry& reg) {
+  reg.add(CommandDesc{
+      "physics.info", "physics",
+      "Which 2D physics backend runs this world, its extensions (capabilities beyond the common interface) "
+      "and every backend available in this build. Works without a running world.",
+      json{{"type", "object"}, {"additionalProperties", false}},
+      json::parse(R"({"type":"object","properties":{"running":{"type":"boolean"},"backend":{"type":"string"},)"
+                  R"("project_backend":{"type":"string"},"default":{"type":"string"},)"
+                  R"("bodies":{"type":"integer"},"extensions":{"type":"array"},"available":{"type":"array"}}})"),
+      {}, false,
+      [](Context& ctx, const json&) {
+        json available = json::array();
+        for (const PhysicsBackendInfo& b : physics_backends())
+          available.push_back(json{{"name", b.name}, {"description", b.description}});
+        json out{{"running", ctx.physics != nullptr},
+                 {"default", kDefaultPhysicsBackend},
+                 {"project_backend", ctx.project && !ctx.project->physics_backend.empty()
+                                         ? ctx.project->physics_backend
+                                         : std::string(kDefaultPhysicsBackend)},
+                 {"available", std::move(available)}};
+        if (ctx.physics) {
+          json ext = json::array();
+          for (const PhysicsExtension& e : ctx.physics->extensions())
+            ext.push_back(json{{"name", e.name}, {"version", e.version}, {"doc", e.doc}, {"properties", e.properties}});
+          out["backend"] = ctx.physics->backend_name();
+          out["bodies"] = ctx.physics->body_count();
+          out["extensions"] = std::move(ext);
+        }
+        return Result::success(std::move(out));
+      },
+      nullptr});
+
   reg.add(CommandDesc{
       "physics.set_gravity", "physics", "Set world gravity (m/s^2). Default (0, -9.8).",
       json{{"type", "object"},

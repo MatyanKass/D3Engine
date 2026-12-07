@@ -152,14 +152,27 @@ class PhysicsBox2D final : public IPhysics2D {
   RayHit2 raycast(vec2 from, vec2 to) const override {
     RayHit2 out;
     if (!b2World_IsValid(world_)) return out;
-    b2QueryFilter f = b2DefaultQueryFilter();
-    const b2RayResult r = b2World_CastRayClosest(world_, {from.x, from.y}, {to.x - from.x, to.y - from.y}, f);
-    if (!r.hit) return out;
+    // b2World_CastRayClosest also reports sensor shapes; the contract (and agents
+    // asking "what is below me") wants solid colliders only, so filter in the callback.
+    struct Closest {
+      bool hit = false;
+      b2ShapeId shape = b2_nullShapeId;
+      b2Vec2 point{}, normal{};
+      float fraction = 1.0f;
+    } c;
+    const auto fcn = [](b2ShapeId s, b2Vec2 p, b2Vec2 n, float fraction, void* ctx) -> float {
+      if (b2Shape_IsSensor(s)) return -1.0f;  // ignore, keep the current clip
+      auto* best = static_cast<Closest*>(ctx);
+      if (!best->hit || fraction < best->fraction) *best = Closest{true, s, p, n, fraction};
+      return fraction;  // clip the ray here: only closer shapes are reported after this
+    };
+    b2World_CastRay(world_, {from.x, from.y}, {to.x - from.x, to.y - from.y}, b2DefaultQueryFilter(), fcn, &c);
+    if (!c.hit) return out;
     out.hit = true;
-    out.entity = shape_entity(r.shapeId);
-    out.point = {r.point.x, r.point.y};
-    out.normal = {r.normal.x, r.normal.y};
-    out.fraction = r.fraction;
+    out.entity = shape_entity(c.shape);
+    out.point = {c.point.x, c.point.y};
+    out.normal = {c.normal.x, c.normal.y};
+    out.fraction = c.fraction;
     return out;
   }
 

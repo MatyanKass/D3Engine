@@ -13,6 +13,10 @@ option(KINEX_WITH_SDL3   "Fetch and use SDL3 (window/input)" ON)
 option(KINEX_WITH_BOX2D  "Fetch and use Box2D v3 (2D physics)" ON)
 option(KINEX_WITH_LUAU   "Fetch and use Luau (scripting)" ON)
 option(KINEX_WITH_RENDER "Vulkan 2D renderer (needs the Vulkan SDK and external/D3Graphics)" ON)
+# D3 Physics as a second 2D physics backend ("physics_backend": "d3physics" in kinex.project.json).
+option(KINEX_WITH_D3PHYSICS "Build the D3 Physics backend from KINEX_D3PHYSICS_DIR" OFF)
+set(KINEX_D3PHYSICS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/D3Physics" CACHE PATH
+    "Source folder of MatyanKass/D3Physics (submodule or local clone)")
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(flags)

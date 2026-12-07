@@ -47,6 +47,8 @@ carries `_meta: {"kinex/command": "<name>"}`.
 | `scene_create_entity`, `scene_set`, `scene_delete_entity`, `scene_get` | Entity editing |
 | `project_create`, `project_open`, `project_save` | Project folder |
 | `journal_read` | The command journal |
+| `physics_info` | Physics backend of the running world, its extensions, every backend in this build |
+| `project_set_physics_backend` | Switch the project's 2D physics backend (`box2d`, later `d3physics`); restarts the simulation |
 
 `screenshot`, `playtest_step` and `predict` need the render/physics runtime (`engine/runtime/mcp_runtime.h`);
 a build without it answers `Error NotAvailable: ... not available in this build`. With it:

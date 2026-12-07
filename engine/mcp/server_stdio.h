@@ -8,7 +8,8 @@
 //  * every path goes through resolve_inside: "..", absolute, drive letters, UNC,
 //    device names, ':' streams and symlinks leading out are rejected;
 //  * only commands whose effects are in `allowed_effects` are exposed
-//    (default: scene.write, fs.read, fs.write, journal.write, physics.write — no process.run, no net);
+//    (default: scene.write, fs.read, fs.write, journal.write, physics.write, project.write —
+//    no process.run, no net);
 //  * input lines are capped (default 8 MB) and JSON nesting is capped; tool
 //    text output and images are capped;
 //  * the server never spawns processes; stdout carries only protocol messages.
@@ -44,7 +45,8 @@ struct McpOptions {
   std::size_t max_image_bytes = 16u << 20;        // PNG of one screenshot
   std::size_t max_json_depth = 64;                // nesting of one incoming message
   std::size_t group_threshold = kDefaultGroupThreshold;
-  std::set<std::string> allowed_effects{"scene.write", "fs.read", "fs.write", "journal.write", "physics.write"};
+  std::set<std::string> allowed_effects{"scene.write", "fs.read", "fs.write", "journal.write", "physics.write",
+                                        "project.write"};
 };
 
 class McpServer {

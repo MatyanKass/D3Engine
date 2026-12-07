@@ -22,7 +22,8 @@ const json& project_file_schema() {
       "name": {"type": "string", "maxLength": 256},
       "seed": {"type": "integer", "minimum": 0},
       "main_scene": {"type": "string", "minLength": 1, "maxLength": 512},
-      "physics_hz": {"type": "number", "minimum": 1, "maximum": 1000}
+      "physics_hz": {"type": "number", "minimum": 1, "maximum": 1000},
+      "physics_backend": {"type": "string", "minLength": 1, "maxLength": 64}
     },
     "required": ["format", "version"],
     "additionalProperties": false
@@ -33,12 +34,13 @@ const json& project_file_schema() {
 }  // namespace
 
 bool save_project_file(const Project& p, std::string& error) {
-  const json j{{"format", "kinex.project"},
-               {"version", 1},
-               {"name", p.name},
-               {"seed", p.seed},
-               {"main_scene", p.main_scene},
-               {"physics_hz", p.physics_hz}};
+  json j{{"format", "kinex.project"},
+         {"version", 1},
+         {"name", p.name},
+         {"seed", p.seed},
+         {"main_scene", p.main_scene},
+         {"physics_hz", p.physics_hz}};
+  if (!p.physics_backend.empty()) j["physics_backend"] = p.physics_backend;
   return write_text_if_changed(p.dir / kProjectFileName, j.dump(2) + "\n", error);
 }
 
@@ -55,6 +57,7 @@ bool load_project_file(const fs::path& dir, Project& out, std::string& error) {
   p.seed = j.value("seed", p.seed);
   p.main_scene = j.value("main_scene", p.main_scene);
   p.physics_hz = j.value("physics_hz", p.physics_hz);
+  p.physics_backend = j.value("physics_backend", p.physics_backend);
   fs::path resolved;
   if (!resolve_inside(dir, p.main_scene, resolved, err)) {
     error = std::string(kProjectFileName) + ": main_scene: " + err;

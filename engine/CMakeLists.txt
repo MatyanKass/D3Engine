@@ -19,6 +19,7 @@ add_library(d3engine STATIC
   commands/builtin_scene.cpp
   commands/builtin_project.cpp
   commands/builtin_physics.cpp
+  physics2d/backends.cpp
   core/paths.cpp
   scene/components.cpp
   scene/entity.cpp
@@ -42,10 +43,32 @@ set_source_files_properties(core/paths.cpp PROPERTIES
   COMPILE_DEFINITIONS "KINEX_TEMPLATES_DIR=\"${PROJECT_SOURCE_DIR}/templates\"")
 
 # ---- Runtime (task E4) ---------------------------------------------------------
+# 2D physics backends. The engine core only knows IPhysics2D and the backend list
+# (physics2d/backends.h); this library registers the backends built in.
+add_library(d3physics2d STATIC physics2d/builtin_backends.cpp)
+target_link_libraries(d3physics2d PUBLIC d3engine)
+d3_engine_flags(d3physics2d)
 if(KINEX_WITH_BOX2D)
-  add_library(d3physics2d STATIC physics2d/physics_box2d.cpp)
-  target_link_libraries(d3physics2d PUBLIC d3engine PRIVATE box2d)
-  d3_engine_flags(d3physics2d)
+  target_sources(d3physics2d PRIVATE physics2d/physics_box2d.cpp)
+  target_link_libraries(d3physics2d PRIVATE box2d)
+  target_compile_definitions(d3physics2d PRIVATE KINEX_HAS_BOX2D)
+endif()
+if(KINEX_WITH_D3PHYSICS)
+  # D3 Physics (MatyanKass/D3Physics): its CMake must define the target `d3physics`.
+  # The adapter physics2d/physics_d3.{h,cpp} is written at D3 Physics plan step 1.18;
+  # contract and checklist: docs/physics-backend.md.
+  if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/physics2d/physics_d3.cpp)
+    message(FATAL_ERROR "KINEX_WITH_D3PHYSICS=ON but engine/physics2d/physics_d3.cpp (the IPhysics2D adapter) "
+                        "does not exist yet; see docs/physics-backend.md")
+  endif()
+  if(NOT EXISTS ${KINEX_D3PHYSICS_DIR}/CMakeLists.txt)
+    message(FATAL_ERROR "KINEX_D3PHYSICS_DIR='${KINEX_D3PHYSICS_DIR}' has no CMakeLists.txt (clone MatyanKass/D3Physics "
+                        "there or pass -DKINEX_D3PHYSICS_DIR=<path>)")
+  endif()
+  add_subdirectory(${KINEX_D3PHYSICS_DIR} ${CMAKE_BINARY_DIR}/_d3physics EXCLUDE_FROM_ALL)
+  target_sources(d3physics2d PRIVATE physics2d/physics_d3.cpp)
+  target_link_libraries(d3physics2d PRIVATE d3physics)
+  target_compile_definitions(d3physics2d PRIVATE KINEX_HAS_D3PHYSICS)
 endif()
 
 if(KINEX_WITH_LUAU)
@@ -135,7 +158,7 @@ if(KINEX_WITH_SDL3 AND KINEX_WITH_RENDER)
   d3_engine_flags(d3platform)
 endif()
 
-if(KINEX_WITH_BOX2D AND KINEX_WITH_LUAU AND KINEX_WITH_RENDER)
+if(KINEX_WITH_LUAU AND KINEX_WITH_RENDER)
   add_library(d3runtime STATIC runtime/sim.cpp runtime/world.cpp runtime/shot.cpp runtime/mcp_runtime.cpp)
   target_link_libraries(d3runtime PUBLIC d3engine d3physics2d d3script d3render2d)
   d3_engine_flags(d3runtime)

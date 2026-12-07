@@ -9,7 +9,8 @@
 #include <utility>
 
 #include "core/log.h"
-#include "physics2d/physics_box2d.h"
+#include "physics2d/backends.h"
+#include "physics2d/builtin_backends.h"
 #include "render2d/image_io.h"
 #include "scene/project.h"
 #include "scene/scene.h"
@@ -183,9 +184,14 @@ Result McpRuntime::predict(Context& ctx, int n) {
 
   // A private copy: scene, physics world, gravity and the live motion of every body.
   Scene copy = *ctx.scene;
-  auto physics = make_physics_box2d();
-  if (sim_) physics->set_gravity(sim_->physics().gravity());
+  // Same backend as the live world, so the forecast and the playtest agree on the rules.
+  register_builtin_physics_backends();
   std::string err;
+  const std::string backend = sim_ ? std::string(sim_->physics().backend_name())
+                                   : (ctx.project ? ctx.project->physics_backend : std::string());
+  auto physics = make_physics(backend, err);
+  if (!physics) return Result::failure("SimulationError", err);
+  if (sim_) physics->set_gravity(sim_->physics().gravity());
   if (!physics->build(copy, err)) return Result::failure("SimulationError", err);
   if (sim_) {
     for (const auto& [id, e] : copy.entities()) {

@@ -1,0 +1,399 @@
+// The common IPhysics2D contract (docs/physics-backend.md), run against EVERY
+// backend registered in this build. A new backend (D3 Physics) is ready to be
+// selectable when this file passes for it unchanged. Backend-specific facts
+// (a recorded state hash, Box2D's own quirks) belong in that backend's own test.
+#include <doctest/doctest.h>
+
+#include <cmath>
+#include <limits>
+#include <set>
+#include <string>
+#include <utility>
+
+#include "commands/builtin.h"
+#include "commands/journal.h"
+#include "commands/registry.h"
+#include "physics2d/backends.h"
+#include "physics2d/builtin_backends.h"
+#include "scene/project.h"
+#include "scene/scene.h"
+
+using namespace d3;
+using nlohmann::json;
+
+namespace {
+
+constexpr double kDt = 1.0 / 60.0;
+
+std::vector<PhysicsBackendInfo> backends() {
+  register_builtin_physics_backends();
+  return physics_backends();
+}
+
+std::unique_ptr<IPhysics2D> make(const std::string& name) {
+  std::string err;
+  auto p = make_physics(name, err);
+  REQUIRE_MESSAGE(p, err);
+  CHECK(std::string(p->backend_name()) == name);
+  return p;
+}
+
+// Static floor: top surface at y = 0, 40 m wide.
+EntityId add_floor(Scene& s) {
+  const EntityId id = s.create("Floor");
+  Entity& e = *s.find(id);
+  e.transform = Transform2D{{0.0f, -0.5f}, 0.0f, {1, 1}, 0};
+  Collider2D c;
+  c.half = {20.0f, 0.5f};
+  e.collider = c;
+  return id;
+}
+
+EntityId add_body(Scene& s, const char* name, vec2 pos, ColliderShape shape, float size, float mass = 1.0f,
+                  EntityId parent = kNoEntity) {
+  const EntityId id = s.create(name, parent);
+  Entity& e = *s.find(id);
+  e.transform = Transform2D{pos, 0.0f, {1, 1}, 0};
+  RigidBody2D rb;
+  rb.mass = mass;
+  e.body = rb;
+  Collider2D c;
+  c.shape = shape;
+  c.radius = size;
+  c.half = {size, size};
+  e.collider = c;
+  return id;
+}
+
+vec2 pos_of(const IPhysics2D& p, EntityId id) {
+  vec2 pos{}, vel{};
+  float rot = 0.0f;
+  REQUIRE(p.body_state(id, pos, rot, vel));
+  return pos;
+}
+
+vec2 vel_of(const IPhysics2D& p, EntityId id) {
+  vec2 pos{}, vel{};
+  float rot = 0.0f;
+  REQUIRE(p.body_state(id, pos, rot, vel));
+  return vel;
+}
+
+void steps(IPhysics2D& p, int n) {
+  for (int i = 0; i < n; ++i) p.step(kDt);
+}
+
+Scene pile() {
+  Scene s;
+  add_floor(s);
+  for (int i = 0; i < 16; ++i)
+    add_body(s, "B", {-2.0f + 0.3f * float(i % 6), 1.0f + 1.05f * float(i / 6)},
+             i % 2 ? ColliderShape::Box : ColliderShape::Circle, 0.35f, 1.0f + 0.5f * float(i % 3));
+  return s;
+}
+
+}  // namespace
+
+TEST_CASE("conformance_has_a_default_backend") {
+  const auto list = backends();
+  REQUIRE_MESSAGE(!list.empty(), "this build has no physics backend");
+  bool has_default = false;
+  for (const auto& b : list) has_default = has_default || b.name == kDefaultPhysicsBackend;
+  CHECK_MESSAGE(has_default, "kDefaultPhysicsBackend is not built in");
+
+  std::string err;
+  CHECK(make_physics("no-such-backend", err) == nullptr);
+  CHECK(err.find("no-such-backend") != std::string::npos);
+  CHECK(err.find(list.front().name) != std::string::npos);  // lists what is available
+  CHECK(!register_physics_backend(PhysicsBackendInfo{"Bad Name", "", [] { return make(kDefaultPhysicsBackend); }}));
+  CHECK(!register_physics_backend(PhysicsBackendInfo{list.front().name, "duplicate", list.front().create}));
+}
+
+TEST_CASE("conformance_free_fall_and_gravity") {
+  for (const auto& b : backends()) {
+    CAPTURE(b.name);
+    Scene s;
+    const EntityId ball = add_body(s, "Ball", {0.0f, 100.0f}, ColliderShape::Circle, 0.5f);
+    auto p = make(b.name);
+    std::string err;
+    REQUIRE(p->build(s, err));
+    CHECK(p->gravity().y == doctest::Approx(-9.8f));
+    steps(*p, 60);  // 1 s: y = 100 - g/2, v = -g (integrator error allowed: 3 %)
+    CHECK(pos_of(*p, ball).y == doctest::Approx(100.0 - 4.9).epsilon(0.03));
+    CHECK(vel_of(*p, ball).y == doctest::Approx(-9.8).epsilon(0.03));
+    CHECK(std::fabs(pos_of(*p, ball).x) < 1e-6f);
+
+    // Gravity is kept across a rebuild, and zero gravity means no motion.
+    p->set_gravity({0.0f, 0.0f});
+    REQUIRE(p->build(s, err));
+    CHECK(p->gravity().y == 0.0f);
+    steps(*p, 60);
+    CHECK(pos_of(*p, ball).y == doctest::Approx(100.0f));
+  }
+}
+
+TEST_CASE("conformance_bodies_rest_on_a_static_collider") {
+  for (const auto& b : backends()) {
+    CAPTURE(b.name);
+    Scene s;
+    const EntityId floor = add_floor(s);
+    const EntityId box = add_body(s, "Box", {0.0f, 2.0f}, ColliderShape::Box, 0.5f);
+    const EntityId ball = add_body(s, "Ball", {3.0f, 2.0f}, ColliderShape::Circle, 0.25f);
+    auto p = make(b.name);
+    std::string err;
+    REQUIRE(p->build(s, err));
+    CHECK(p->body_count() == 3);  // a collider without RigidBody2D is a static body
+    steps(*p, 300);
+    CHECK(pos_of(*p, box).y == doctest::Approx(0.5).epsilon(0.02));  // half height above y = 0
+    CHECK(pos_of(*p, ball).y == doctest::Approx(0.25).epsilon(0.02));
+    CHECK(std::fabs(vel_of(*p, box).y) < 0.05f);
+    CHECK(pos_of(*p, floor).y == doctest::Approx(-0.5f));  // static does not move
+  }
+}
+
+TEST_CASE("conformance_impulse_uses_the_set_mass") {
+  for (const auto& b : backends()) {
+    CAPTURE(b.name);
+    Scene s;
+    const EntityId floor = add_floor(s);
+    const EntityId body = add_body(s, "Heavy", {0.0f, 10.0f}, ColliderShape::Box, 0.5f, 2.0f);
+    auto p = make(b.name);
+    p->set_gravity({0.0f, 0.0f});
+    std::string err;
+    REQUIRE(p->build(s, err));
+    REQUIRE(p->apply_impulse(body, {4.0f, 0.0f}, nullptr));  // dv = J / m = 2 m/s
+    CHECK(vel_of(*p, body).x == doctest::Approx(2.0).epsilon(0.01));
+    CHECK_FALSE(p->apply_impulse(floor, {4.0f, 0.0f}, nullptr));  // static: refused
+    CHECK_FALSE(p->apply_impulse(9999, {4.0f, 0.0f}, nullptr));   // no such body
+  }
+}
+
+TEST_CASE("conformance_raycast") {
+  for (const auto& b : backends()) {
+    CAPTURE(b.name);
+    Scene s;
+    const EntityId floor = add_floor(s);
+    const EntityId sensor = s.create("Sensor");
+    s.find(sensor)->transform = Transform2D{{0.0f, 2.0f}, 0.0f, {1, 1}, 0};
+    Collider2D sc;
+    sc.sensor = true;
+    s.find(sensor)->collider = sc;
+    auto p = make(b.name);
+    std::string err;
+    REQUIRE(p->build(s, err));
+    const RayHit2 h = p->raycast({0.0f, 5.0f}, {0.0f, -5.0f});
+    REQUIRE(h.hit);
+    CHECK(h.entity == floor);  // the sensor on the way is ignored
+    CHECK(h.point.y == doctest::Approx(0.0).epsilon(0.001));
+    CHECK(h.normal.y == doctest::Approx(1.0).epsilon(0.001));
+    CHECK(h.fraction == doctest::Approx(0.5).epsilon(0.001));
+    CHECK_FALSE(p->raycast({0.0f, 5.0f}, {0.0f, 3.0f}).hit);  // ends above everything solid
+  }
+}
+
+TEST_CASE("conformance_begin_contacts_once_and_sensors") {
+  for (const auto& b : backends()) {
+    CAPTURE(b.name);
+    Scene s;
+    const EntityId floor = add_floor(s);
+    const EntityId ball = add_body(s, "Ball", {0.0f, 1.0f}, ColliderShape::Circle, 0.25f);
+    const EntityId zone = s.create("Zone");
+    s.find(zone)->transform = Transform2D{{5.0f, 0.5f}, 0.0f, {1, 1}, 0};
+    Collider2D zc;
+    zc.sensor = true;
+    zc.half = {1.0f, 1.0f};
+    s.find(zone)->collider = zc;
+    const EntityId visitor = add_body(s, "Visitor", {5.0f, 4.0f}, ColliderShape::Circle, 0.25f);
+
+    auto p = make(b.name);
+    std::string err;
+    REQUIRE(p->build(s, err));
+    int ball_floor = 0, visitor_zone = 0;
+    for (int i = 0; i < 180; ++i) {
+      p->step(kDt);
+      for (const Contact2& c : p->take_contacts()) {
+        const std::set<EntityId> pair{c.a, c.b};
+        if (pair == std::set<EntityId>{ball, floor}) {
+          ++ball_floor;
+          CHECK_FALSE(c.sensor);
+        }
+        if (pair == std::set<EntityId>{visitor, zone}) {
+          ++visitor_zone;
+          CHECK(c.sensor);
+        }
+      }
+    }
+    CHECK(ball_floor == 1);    // begin-touch, not every step of resting contact
+    CHECK(visitor_zone == 1);  // sensor overlap reported once, flagged as sensor
+    CHECK(p->take_contacts().empty());  // taking empties the queue
+  }
+}
+
+TEST_CASE("conformance_same_input_same_hash") {
+  for (const auto& b : backends()) {
+    CAPTURE(b.name);
+    auto run = [&](int n) {
+      Scene s = pile();
+      auto p = make(b.name);
+      std::string err;
+      REQUIRE(p->build(s, err));
+      steps(*p, n);
+      return p->state_hash();
+    };
+    const std::uint64_t a = run(300), c = run(300);
+    CHECK(a == c);         // D0: same build, same input -> same bits
+    CHECK(a != run(299));  // the hash covers the motion
+  }
+}
+
+TEST_CASE("conformance_sync_follows_scene_edits") {
+  for (const auto& b : backends()) {
+    CAPTURE(b.name);
+    Scene s;
+    add_floor(s);
+    const EntityId box = add_body(s, "Box", {0.0f, 5.0f}, ColliderShape::Box, 0.5f);
+    auto p = make(b.name);
+    std::string err;
+    REQUIRE(p->build(s, err));
+    CHECK(p->body_count() == 2);
+    steps(*p, 10);
+    const float falling = vel_of(*p, box).y;
+    REQUIRE(falling < -0.5f);
+
+    // Teleport by transform: the body moves there and keeps its velocity.
+    s.find(box)->transform->pos = {4.0f, 8.0f};
+    p->sync(s, {box});
+    CHECK(pos_of(*p, box).x == doctest::Approx(4.0f));
+    CHECK(pos_of(*p, box).y == doctest::Approx(8.0f));
+    CHECK(vel_of(*p, box).y == doctest::Approx(falling).epsilon(0.001));
+
+    // New entity -> new body; component removed -> body gone; entity deleted -> body gone.
+    const EntityId ball = add_body(s, "Ball", {-4.0f, 5.0f}, ColliderShape::Circle, 0.3f);
+    p->sync(s, {ball});
+    CHECK(p->body_count() == 3);
+    s.find(ball)->body.reset();
+    s.find(ball)->collider.reset();
+    p->sync(s, {ball});
+    CHECK(p->body_count() == 2);
+    s.destroy(box);
+    p->sync(s, {box});
+    CHECK(p->body_count() == 1);
+  }
+}
+
+TEST_CASE("conformance_motion_roundtrip_and_kinematic") {
+  for (const auto& b : backends()) {
+    CAPTURE(b.name);
+    Scene s;
+    const EntityId body = add_body(s, "Body", {0.0f, 0.0f}, ColliderShape::Circle, 0.5f);
+    const EntityId kin = add_body(s, "Lift", {10.0f, 0.0f}, ColliderShape::Box, 0.5f);
+    s.find(kin)->body->type = BodyType::Kinematic;
+    s.find(kin)->body->velocity = {0.0f, 1.0f};
+    auto p = make(b.name);
+    std::string err;
+    REQUIRE(p->build(s, err));
+
+    REQUIRE(p->set_motion(body, {1.5f, -2.0f}, 0.25f));
+    vec2 v{};
+    float w = 0.0f;
+    REQUIRE(p->motion(body, v, w));
+    CHECK(v.x == 1.5f);
+    CHECK(v.y == -2.0f);
+    CHECK(w == 0.25f);
+    CHECK_FALSE(p->motion(9999, v, w));
+
+    steps(*p, 60);  // kinematic: constant velocity, no gravity
+    CHECK(pos_of(*p, kin).y == doctest::Approx(1.0).epsilon(0.001));
+    CHECK(pos_of(*p, kin).x == doctest::Approx(10.0f));
+  }
+}
+
+TEST_CASE("conformance_write_back_into_parent_space") {
+  for (const auto& b : backends()) {
+    CAPTURE(b.name);
+    Scene s;
+    const EntityId holder = s.create("Holder");
+    s.find(holder)->transform = Transform2D{{10.0f, 0.0f}, 0.0f, {1, 1}, 0};
+    const EntityId child = add_body(s, "Child", {0.0f, 5.0f}, ColliderShape::Circle, 0.5f, 1.0f, holder);
+    auto p = make(b.name);
+    std::string err;
+    REQUIRE(p->build(s, err));
+    CHECK(pos_of(*p, child).x == doctest::Approx(10.0f));  // bodies live in world space
+    steps(*p, 30);
+    p->write_back(s);
+    const Transform2D& local = *s.find(child)->transform;
+    CHECK(local.pos.x == doctest::Approx(0.0f).epsilon(1e-4));  // written back relative to the parent
+    CHECK(local.pos.y < 5.0f);
+    CHECK(s.world_transform(child).pos.x == doctest::Approx(10.0f));
+    CHECK(s.find(holder)->transform->pos.x == 10.0f);  // non-bodies untouched
+  }
+}
+
+TEST_CASE("conformance_hostile_input_does_not_crash") {
+  for (const auto& b : backends()) {
+    CAPTURE(b.name);
+    Scene s;
+    add_floor(s);
+    const EntityId nan_body = add_body(s, "NaN", {0.0f, 1.0f}, ColliderShape::Box, 0.5f);
+    s.find(nan_body)->transform->pos.x = std::numeric_limits<float>::quiet_NaN();
+    const EntityId far_body = add_body(s, "Far", {2e9f, 0.0f}, ColliderShape::Box, 0.5f);
+    auto p = make(b.name);
+    std::string err;
+    p->build(s, err);  // may succeed (skipping them) or fail with a message, but must not crash
+    vec2 pos{}, vel{};
+    float rot = 0.0f;
+    CHECK_FALSE(p->body_state(nan_body, pos, rot, vel));  // no body with a non-finite pose
+    CHECK_FALSE(p->body_state(far_body, pos, rot, vel));  // nor beyond +-1e9 m
+    steps(*p, 10);
+    CHECK_FALSE(p->apply_impulse(nan_body, {1.0f, 0.0f}, nullptr));
+  }
+}
+
+TEST_CASE("commands_physics_info_and_set_backend") {
+  register_builtin_physics_backends();
+  Registry reg;
+  register_builtin_commands(reg);
+  Journal journal{reg};
+  Scene scene;
+  Project project;
+  project.dir = "/virtual/project";  // set_physics_backend only needs an open project, no disk
+  Context ctx;
+  ctx.registry = &reg;
+  ctx.journal = &journal;
+  ctx.scene = &scene;
+  ctx.project = &project;
+  journal.bind(ctx);
+
+  // Without a running world: the list and the project's choice, no backend/extensions.
+  Result r = reg.call(ctx, "physics.info", json::object(), Author::Agent);
+  REQUIRE(r.ok);
+  CHECK(r.value["running"] == false);
+  CHECK(r.value["project_backend"] == kDefaultPhysicsBackend);
+  CHECK(r.value["available"].size() == physics_backends().size());
+  CHECK_FALSE(r.value.contains("backend"));
+
+  // With a world: its name, body count and extensions.
+  auto world = make(kDefaultPhysicsBackend);
+  add_floor(scene);
+  std::string err;
+  REQUIRE(world->build(scene, err));
+  ctx.physics = world.get();
+  r = reg.call(ctx, "physics.info", json::object(), Author::Agent);
+  REQUIRE(r.ok);
+  CHECK(r.value["backend"] == kDefaultPhysicsBackend);
+  CHECK(r.value["bodies"] == 1);
+  CHECK(r.value["extensions"].is_array());
+
+  // Switching: unknown names are refused; a known one bumps the epoch (runtimes restart) and undoes.
+  const std::uint64_t epoch = ctx.scene_epoch;
+  r = reg.call(ctx, "project.set_physics_backend", json{{"backend", "no-such"}}, Author::Agent);
+  CHECK(r.error_code == "NotFound");
+  CHECK(ctx.scene_epoch == epoch);
+  r = reg.call(ctx, "project.set_physics_backend", json{{"backend", kDefaultPhysicsBackend}}, Author::Agent);
+  REQUIRE(r.ok);
+  CHECK(project.physics_backend == kDefaultPhysicsBackend);
+  CHECK(ctx.scene_epoch == epoch + 1);
+  REQUIRE(journal.undo().ok);
+  CHECK(project.physics_backend.empty());  // back to "follow the engine default"
+  CHECK(ctx.scene_epoch == epoch + 2);
+}

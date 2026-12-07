@@ -23,10 +23,15 @@ kinex_add_test(test_commands test_commands.cpp)
 kinex_add_test(test_scene test_scene.cpp)
 
 # ---- Runtime (task E4) ---------------------------------------------------------
-if(TARGET d3physics2d)
+if(KINEX_WITH_BOX2D)
+  # Box2D-specific checks (recorded state hash, physics.* commands on Box2D).
   kinex_add_test(test_physics test_physics.cpp)
   target_link_libraries(test_physics PRIVATE d3physics2d)
+  target_compile_definitions(test_physics PRIVATE KINEX_HAS_BOX2D)
 endif()
+# The common contract, run against every backend in this build (docs/physics-backend.md).
+kinex_add_test(test_physics_conformance test_physics_conformance.cpp)
+target_link_libraries(test_physics_conformance PRIVATE d3physics2d)
 if(TARGET d3script)
   kinex_add_test(test_script test_script.cpp)
   target_link_libraries(test_script PRIVATE d3script)

@@ -7,6 +7,7 @@
 #include "commands/registry.h"
 #include "core/log.h"
 #include "core/paths.h"
+#include "physics2d/backends.h"
 #include "physics2d/physics2d.h"
 #include "scene/project.h"
 #include "scene/serialize_json.h"
@@ -110,6 +111,9 @@ Result project_info(const Context& ctx) {
                               {"name", ctx.project->name},
                               {"seed", ctx.project->seed},
                               {"main_scene", ctx.project->main_scene},
+                              {"physics_backend", ctx.project->physics_backend.empty()
+                                                      ? std::string(kDefaultPhysicsBackend)
+                                                      : ctx.project->physics_backend},
                               {"entities", ctx.scene->size()}});
 }
 
@@ -210,6 +214,52 @@ void register_project_commands(Registry& reg) {
         return project_info(ctx);
       },
       nullptr});
+
+  // Switching backends restarts the running simulation (scene_epoch): live velocities
+  // and contacts are lost, the scene itself is kept. Saved to the file by project.save.
+  const auto set_backend = [](Context& ctx, const std::string& name) {
+    ctx.project->physics_backend = name;
+    ++ctx.scene_epoch;
+  };
+  reg.add(CommandDesc{
+      "project.set_physics_backend", "project",
+      "Choose the 2D physics backend of the open project (see physics.info for the list). The running "
+      "simulation restarts with the new backend; the scene is kept, live velocities are not. Saved by "
+      "project.save.",
+      json{{"type", "object"},
+           {"properties",
+            {{"backend", json{{"type", "string"},
+                              {"minLength", 1},
+                              {"maxLength", 64},
+                              {"description", "backend name, e.g. box2d or d3physics"}}}}},
+           {"required", {"backend"}},
+           {"additionalProperties", false}},
+      json::parse(R"({"type":"object","properties":{"backend":{"type":"string"},"previous":{"type":"string"}}})"),
+      {"project.write"}, true,
+      [set_backend](Context& ctx, const json& p) {
+        if (Result r = need_session(ctx); !r.ok) return r;
+        if (ctx.project->dir.empty()) return Result::failure("NoProject", "no project is open");
+        const std::string want = p["backend"].get<std::string>();
+        bool known = false;
+        std::string names;
+        for (const PhysicsBackendInfo& b : physics_backends()) {
+          known = known || b.name == want;
+          names += (names.empty() ? "" : ", ") + b.name;
+        }
+        if (!known)
+          return Result::failure("NotFound", "no physics backend '" + want + "' in this build (available: " +
+                                                 (names.empty() ? "none" : names) + ")");
+        const std::string previous = ctx.project->physics_backend;
+        set_backend(ctx, want);
+        ctx.undo_data = json{{"previous", previous}};
+        return Result::success(json{{"backend", want},
+                                    {"previous", previous.empty() ? std::string(kDefaultPhysicsBackend) : previous}});
+      },
+      [set_backend](Context& ctx, const json& u) {
+        if (Result r = need_session(ctx); !r.ok) return r;
+        set_backend(ctx, u.value("previous", std::string()));
+        return Result::success();
+      }});
 }
 
 }  // namespace d3

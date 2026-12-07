@@ -188,6 +188,43 @@
       "undoable": false
     },
     {
+      "doc": "Which 2D physics backend runs this world, its extensions (capabilities beyond the common interface) and every backend available in this build. Works without a running world.",
+      "effects": [],
+      "group": "physics",
+      "name": "physics.info",
+      "params": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "available": {
+            "type": "array"
+          },
+          "backend": {
+            "type": "string"
+          },
+          "bodies": {
+            "type": "integer"
+          },
+          "default": {
+            "type": "string"
+          },
+          "extensions": {
+            "type": "array"
+          },
+          "project_backend": {
+            "type": "string"
+          },
+          "running": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
       "doc": "Closest collider hit along the segment from -> to (sensors ignored).",
       "effects": [],
       "group": "physics",
@@ -395,6 +432,41 @@
         "type": "object"
       },
       "undoable": false
+    },
+    {
+      "doc": "Choose the 2D physics backend of the open project (see physics.info for the list). The running simulation restarts with the new backend; the scene is kept, live velocities are not. Saved by project.save.",
+      "effects": [
+        "project.write"
+      ],
+      "group": "project",
+      "name": "project.set_physics_backend",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "backend": {
+            "description": "backend name, e.g. box2d or d3physics",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "backend"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "backend": {
+            "type": "string"
+          },
+          "previous": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": true
     },
     {
       "doc": "Create an entity (optionally under a parent, with components). Positions are meters, angles radians.",
