@@ -68,7 +68,9 @@ class IPhysics2D {
   // One fixed step of dt seconds.
   virtual void step(double dt) = 0;
   // Writes the poses of dynamic/kinematic bodies back to their Transform2D
-  // (converted into the parent's space).
+  // (converted into the parent's space), parents before children whatever their
+  // ids. Static bodies below a moving body (a collider-only child) are then moved
+  // to their new world pose, so colliders do not stay behind their sprites.
   virtual void write_back(Scene& scene) const = 0;
 
   virtual vec2 gravity() const = 0;

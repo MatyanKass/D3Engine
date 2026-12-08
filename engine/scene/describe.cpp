@@ -5,6 +5,8 @@
 #include <format>
 #include <vector>
 
+#include "core/detmath.h"
+
 namespace d3 {
 
 namespace {
@@ -107,7 +109,9 @@ Aabb2 entity_bounds(const Scene& scene, EntityId id) {
       ext = {r, r};
     } else {
       const float hx = e->collider->half.x * sx, hy = e->collider->half.y * sy;
-      const float c = std::fabs(std::cos(w.rot)), s = std::fabs(std::sin(w.rot));
+      // detmath, not std::sin/cos: scene.query(region) is callable from scripts.
+      const float c = std::fabs(static_cast<float>(detmath::cos(w.rot)));
+      const float s = std::fabs(static_cast<float>(detmath::sin(w.rot)));
       ext = {c * hx + s * hy, s * hx + c * hy};
     }
   } else if (e && e->sprite) {

@@ -397,3 +397,71 @@ TEST_CASE("commands_physics_info_and_set_backend") {
   CHECK(project.physics_backend.empty());  // back to "follow the engine default"
   CHECK(ctx.scene_epoch == epoch + 2);
 }
+
+TEST_CASE("conformance_children_follow_moving_parents") {
+  for (const auto& info : backends()) {
+    CAPTURE(info.name);
+    Scene s;
+    // Children get the SMALLER ids: created first, parented afterwards.
+    const EntityId shield = s.create("Shield");  // collider only -> static body
+    const EntityId rider = s.create("Rider");    // dynamic child
+    const EntityId ship = s.create("Ship");      // kinematic parent, no collider
+    {
+      Entity& e = *s.find(ship);
+      e.transform = Transform2D{{0.0f, 0.0f}, 0.0f, {1, 1}, 0};
+      RigidBody2D rb;
+      rb.type = BodyType::Kinematic;
+      rb.velocity = {2.0f, 0.0f};
+      e.body = rb;
+    }
+    {
+      Entity& e = *s.find(shield);
+      e.transform = Transform2D{{0.0f, 1.0f}, 0.0f, {1, 1}, 0};
+      Collider2D c;
+      c.half = {0.25f, 0.25f};
+      e.collider = c;
+    }
+    {
+      Entity& e = *s.find(rider);
+      e.transform = Transform2D{{0.0f, 5.0f}, 0.0f, {1, 1}, 0};
+      RigidBody2D rb;
+      rb.velocity = {0.0f, 1.0f};
+      e.body = rb;
+      Collider2D c;
+      c.shape = ColliderShape::Circle;
+      c.radius = 0.2f;
+      e.collider = c;
+    }
+    REQUIRE(s.set_parent(shield, ship));
+    REQUIRE(s.set_parent(rider, ship));
+    REQUIRE(shield < ship);
+
+    auto p = make(info.name);
+    p->set_gravity({0.0f, 0.0f});
+    std::string err;
+    REQUIRE_MESSAGE(p->build(s, err), err);
+    for (int i = 0; i < 60; ++i) {
+      p->step(kDt);
+      p->write_back(s);
+      // The dynamic child's scene pose is its body's pose in the same step,
+      // although its id is smaller than its parent's.
+      const Transform2D w = s.world_transform(rider);
+      const vec2 body = pos_of(*p, rider);
+      REQUIRE(w.pos.x == doctest::Approx(body.x).epsilon(1e-4));
+      REQUIRE(w.pos.y == doctest::Approx(body.y).epsilon(1e-4));
+    }
+    const float ship_x = s.world_transform(ship).pos.x;
+    CHECK(ship_x == doctest::Approx(2.0f).epsilon(0.01));
+    CHECK(pos_of(*p, rider).x == doctest::Approx(0.0f).epsilon(0.01));  // its own body, not carried
+
+    // The collider-only child went with the ship: its collider is where the scene shows it.
+    const Transform2D sw = s.world_transform(shield);
+    CHECK(sw.pos.x == doctest::Approx(ship_x));
+    CHECK(pos_of(*p, shield).x == doctest::Approx(sw.pos.x).epsilon(1e-4));
+    CHECK(pos_of(*p, shield).y == doctest::Approx(1.0f).epsilon(1e-4));
+    const RayHit2 at_new = p->raycast({sw.pos.x, 3.0f}, {sw.pos.x, -3.0f});
+    CHECK(at_new.hit);
+    CHECK(at_new.entity == shield);
+    CHECK_FALSE(p->raycast({0.0f, 3.0f}, {0.0f, -3.0f}).hit);  // nothing left behind at the start
+  }
+}

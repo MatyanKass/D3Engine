@@ -173,18 +173,54 @@ void register_scene_commands(Registry& reg) {
           if (next.parent == id) return Result::failure("ParentCycle", "an entity cannot be its own parent");
           if (!s.check_parent(id, next.parent, &err, &code)) return Result::failure(code, err);
         }
-        ctx.undo_data = json{{"before", entity_to_json(*cur)}};
+        // Undo restores only what this call changed (per named field), not a whole
+        // entity snapshot: other state may have moved on since (physics write_back
+        // moves bodies without the journal) and must stay as it is at undo time.
+        json undo{{"id", id}};
+        if (p.contains("name")) undo["name"] = cur->name;
+        if (p.contains("tags")) undo["tags"] = cur->tags;
+        if (p.contains("parent")) undo["parent"] = cur->parent;
+        if (p.contains("components")) {
+          const json before = components_to_json(*cur);
+          json comps = json::object();
+          for (auto it = p["components"].begin(); it != p["components"].end(); ++it) {
+            const auto old = before.find(it.key());
+            if (old == before.end()) {
+              if (!it->is_null()) comps[it.key()] = nullptr;  // added by this call
+            } else if (it->is_null()) {
+              comps[it.key()] = *old;  // removed by this call: bring all of it back
+            } else {
+              json fields = json::object();
+              for (auto f = it->begin(); f != it->end(); ++f)
+                if (old->contains(f.key())) fields[f.key()] = (*old)[f.key()];
+              comps[it.key()] = std::move(fields);
+            }
+          }
+          undo["components"] = std::move(comps);
+        }
+        ctx.undo_data = std::move(undo);
         if (!s.replace(next, &err)) return Result::failure("SetFailed", err);
         ctx.touch(id);
         return Result::success(json{{"entity", entity_view(s, *s.find(id))}});
       },
       [](Context& ctx, const json& u) {
         if (!ctx.scene) return no_scene();
-        Entity before;
-        std::string err;
-        if (!entity_from_json(u["before"], before, err) || !ctx.scene->replace(before, &err))
+        Scene& s = *ctx.scene;
+        const EntityId id = u["id"].get<EntityId>();
+        const Entity* cur = s.find(id);
+        if (!cur) return Result::failure("UndoFailed", "entity " + std::to_string(id) + " no longer exists");
+        Entity prev = *cur;
+        std::string err, code;
+        if (u.contains("name")) prev.name = u["name"].get<std::string>();
+        if (u.contains("tags")) prev.tags = u["tags"].get<std::vector<std::string>>();
+        if (u.contains("components") && !apply_components_json(prev, u["components"], err))
           return Result::failure("UndoFailed", err);
-        ctx.touch(before.id);
+        if (u.contains("parent")) {
+          prev.parent = u["parent"].get<EntityId>();
+          if (!s.check_parent(id, prev.parent, &err, &code)) return Result::failure("UndoFailed", err);
+        }
+        if (!s.replace(prev, &err)) return Result::failure("UndoFailed", err);
+        ctx.touch(id);
         return Result::success();
       }});
 

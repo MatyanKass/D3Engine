@@ -20,15 +20,45 @@ Journal::Journal(Registry& registry) : registry_(registry) {}
 
 void Journal::bind(Context& ctx) { bound_ = &ctx; }
 
-std::uint64_t Journal::record(JournalEntry e) {
-  e.seq = entries_.size() + 1;
-  const bool undoable = e.action == "call" && e.ok && e.undoable;
-  entries_.push_back(std::move(e));
-  if (undoable) {
-    undo_stack_.push_back(entries_.size() - 1);
-    redo_stack_.clear();
+JournalEntry* Journal::by_seq(std::uint64_t seq) {
+  if (entries_.empty() || seq < entries_.front().seq) return nullptr;
+  const std::uint64_t i = seq - entries_.front().seq;
+  return i < entries_.size() ? &entries_[static_cast<std::size_t>(i)] : nullptr;
+}
+
+void Journal::trim() {
+  while (entries_.size() > capacity_) {
+    const JournalEntry& old = entries_.front();
+    if (old.action == "call" && old.undoable) {  // only these can sit on a stack
+      std::erase(undo_stack_, old.seq);
+      std::erase(redo_stack_, old.seq);
+    }
+    entries_.pop_front();
   }
-  return entries_.back().seq;
+}
+
+void Journal::set_capacity(std::size_t n) {
+  capacity_ = std::max<std::size_t>(n, 1);
+  trim();
+}
+
+std::uint64_t Journal::push(JournalEntry e) {
+  const std::uint64_t seq = next_seq_++;
+  e.seq = seq;
+  entries_.push_back(std::move(e));
+  trim();
+  return seq;
+}
+
+std::uint64_t Journal::record(JournalEntry e) {
+  const bool script = e.author == Author::Script;
+  if (script) e.undoable = false;  // logged only, see journal.h
+  const bool changes_history = e.action == "call" && e.ok && !script;
+  const bool undoable = changes_history && e.undoable;
+  const std::uint64_t seq = push(std::move(e));
+  if (changes_history) redo_stack_.clear();
+  if (undoable) undo_stack_.push_back(seq);
+  return seq;
 }
 
 namespace {
@@ -50,82 +80,96 @@ void merge_touched(std::vector<EntityId>& into, const std::vector<EntityId>& fro
 
 }  // namespace
 
-Result Journal::undo() {
+Result Journal::undo(Author author) {
   if (!bound_) return Result::failure("NotBound", "journal has no bound context");
-  return undo(*bound_);
+  return undo(*bound_, author);
 }
 
-Result Journal::redo() {
+Result Journal::redo(Author author) {
   if (!bound_) return Result::failure("NotBound", "journal has no bound context");
-  return redo(*bound_);
+  return redo(*bound_, author);
 }
 
-Result Journal::undo(Context& ctx) {
+Result Journal::undo(Context& ctx, Author author) {
   if (undo_stack_.empty()) return Result::failure("NothingToUndo", "nothing to undo");
-  const std::size_t idx = undo_stack_.back();
-  const JournalEntry& target = entries_[idx];
-  const CommandDesc* desc = registry_.find(target.command);
+  const std::uint64_t seq = undo_stack_.back();
+  JournalEntry* target = by_seq(seq);
+  if (!target) {  // cannot happen: trim() keeps the stacks inside the log
+    undo_stack_.pop_back();
+    return Result::failure("NothingToUndo", "nothing to undo");
+  }
+  const std::string command = target->command;
+  const CommandDesc* desc = registry_.find(command);
   if (!desc || !desc->undo)
-    return Result::failure("NotUndoable", "command '" + target.command + "' is no longer undoable");
+    return Result::failure("NotUndoable", "command '" + command + "' is no longer undoable");
 
+  ctx.author = author;
   ctx.undo_data = nullptr;
   ctx.redo_data = nullptr;
   ctx.touched.clear();
-  Result r = run_guarded(desc->undo, ctx, target.undo_data, target.command + " (undo)");
+  const json undo_data = target->undo_data;  // the handler must not see journal storage
+  Result r = run_guarded(desc->undo, ctx, undo_data, command + " (undo)");
   if (!r.ok) return r;
 
   undo_stack_.pop_back();
-  redo_stack_.push_back(idx);
-  entries_[idx].undone = true;
+  redo_stack_.push_back(seq);
+  target->undone = true;
 
   JournalEntry e;
   e.action = "undo";
-  e.target = entries_[idx].seq;
-  e.command = entries_[idx].command;
-  e.author = ctx.author;
+  e.target = seq;
+  e.command = command;
+  e.author = author;
   e.session = ctx.session;
   e.ok = true;
-  e.touched = entries_[idx].touched;
+  e.touched = target->touched;
   merge_touched(e.touched, ctx.touched);
   sync_runtime(ctx, e.touched);
-  record(std::move(e));
-  return Result::success(json{{"undone", entries_[idx].seq}, {"command", entries_[idx].command}});
+  push(std::move(e));  // may drop `target`
+  return Result::success(json{{"undone", seq}, {"command", command}});
 }
 
-Result Journal::redo(Context& ctx) {
+Result Journal::redo(Context& ctx, Author author) {
   if (redo_stack_.empty()) return Result::failure("NothingToRedo", "nothing to redo");
-  const std::size_t idx = redo_stack_.back();
-  const CommandDesc* desc = registry_.find(entries_[idx].command);
-  if (!desc) return Result::failure("NotUndoable", "command '" + entries_[idx].command + "' is gone");
+  const std::uint64_t seq = redo_stack_.back();
+  JournalEntry* target = by_seq(seq);
+  if (!target) {
+    redo_stack_.pop_back();
+    return Result::failure("NothingToRedo", "nothing to redo");
+  }
+  const std::string command = target->command;
+  const CommandDesc* desc = registry_.find(command);
+  if (!desc) return Result::failure("NotUndoable", "command '" + command + "' is gone");
 
-  const json old_undo = entries_[idx].undo_data;
+  const json old_undo = target->undo_data;
+  const json params = target->params;
+  ctx.author = author;
   ctx.undo_data = nullptr;
   ctx.redo_data = &old_undo;
   ctx.touched.clear();
-  Result r = run_guarded(desc->run, ctx, entries_[idx].params, entries_[idx].command + " (redo)");
+  Result r = run_guarded(desc->run, ctx, params, command + " (redo)");
   ctx.redo_data = nullptr;
   if (!r.ok) return r;
 
   redo_stack_.pop_back();
-  undo_stack_.push_back(idx);
-  entries_[idx].undone = false;
-  entries_[idx].undo_data = ctx.undo_data;
-  merge_touched(entries_[idx].touched, ctx.touched);
-  sync_runtime(ctx, entries_[idx].touched);
+  undo_stack_.push_back(seq);
+  target->undone = false;
+  target->undo_data = ctx.undo_data;
+  merge_touched(target->touched, ctx.touched);
+  sync_runtime(ctx, target->touched);
 
   JournalEntry e;
   e.action = "redo";
-  e.target = entries_[idx].seq;
-  e.command = entries_[idx].command;
-  e.author = ctx.author;
+  e.target = seq;
+  e.command = command;
+  e.author = author;
   e.session = ctx.session;
-  e.params = entries_[idx].params;
+  e.params = params;
   e.ok = true;
   e.result = r.value;
-  e.touched = entries_[idx].touched;
-  entries_.push_back(std::move(e));  // not via record(): must not clear the redo stack
-  entries_.back().seq = entries_.size();
-  return Result::success(json{{"redone", entries_[idx].seq}, {"command", entries_[idx].command}});
+  e.touched = target->touched;
+  push(std::move(e));  // not record(): a redo must not clear the redo stack
+  return Result::success(json{{"redone", seq}, {"command", command}});
 }
 
 std::vector<JournalEntry> Journal::why(EntityId id) const {

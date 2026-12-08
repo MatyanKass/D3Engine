@@ -8,6 +8,7 @@
 #include <map>
 #include <set>
 #include <utility>
+#include <vector>
 
 #include <box2d/box2d.h>
 
@@ -115,8 +116,24 @@ class PhysicsBox2D final : public IPhysics2D {
   }
 
   void write_back(Scene& scene) const override {
+    // Parents before children (depth, then id): a child's local pose must be
+    // taken against its parent's pose of this same step, whatever the ids are.
+    std::vector<std::pair<std::size_t, EntityId>> order;
+    bool any_static = false;
     for (const auto& [id, b] : bodies_) {
-      if (b.type == BodyType::Static) continue;
+      if (b.type == BodyType::Static) {
+        any_static = true;
+        continue;
+      }
+      std::size_t depth = 0;
+      for (const Entity* e = scene.find(id); e && e->parent != kNoEntity && depth <= kMaxHierarchyDepth;
+           e = scene.find(e->parent))
+        ++depth;
+      order.emplace_back(depth, id);
+    }
+    std::sort(order.begin(), order.end());
+    for (const auto& [depth, id] : order) {
+      const Body& b = bodies_.at(id);
       Entity* e = scene.find(id);
       if (!e) continue;
       const b2Vec2 p = b2Body_GetPosition(b.id);
@@ -132,6 +149,28 @@ class PhysicsBox2D final : public IPhysics2D {
       t.rot = rot - pw.rot;
       e->transform = t;
       b.pose = scene.world_transform(id);  // what the scene now says; sync() compares against it
+    }
+    if (!any_static || order.empty()) return;
+    // Static bodies (e.g. a collider-only child) under a moving body: the scene
+    // carries them along with the parent, so teleport the body after it. Id order.
+    // Approximation: the collider trails the parent by one step and moves as a
+    // teleported static body (no velocity for the solver).
+    for (const auto& [id, b] : bodies_) {
+      if (b.type != BodyType::Static) continue;
+      const Entity* e = scene.find(id);
+      if (!e) continue;
+      bool carried = false;
+      std::size_t guard = 0;
+      for (const Entity* a = scene.find(e->parent); a && !carried && guard <= kMaxHierarchyDepth;
+           a = scene.find(a->parent), ++guard) {
+        const auto ab = bodies_.find(a->id);
+        carried = ab != bodies_.end() && ab->second.type != BodyType::Static;
+      }
+      if (!carried) continue;
+      const Transform2D w = scene.world_transform(id);
+      if (!sane_pose(w) || (w.pos.x == b.pose.pos.x && w.pos.y == b.pose.pos.y && w.rot == b.pose.rot)) continue;
+      b2Body_SetTransform(b.id, {w.pos.x, w.pos.y}, b2MakeRot(w.rot));
+      b.pose = w;
     }
   }
 
