@@ -10,10 +10,12 @@
 #include <regex>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "commands/registry.h"
+#include "core/log.h"
 #include "core/paths.h"
 #include "core/rng.h"
 #include "mcp/runtime.h"
@@ -316,6 +318,33 @@ TEST_CASE("mcp_rejects_path_escape") {
     CHECK(tool_error(r));
     CHECK(tool_text(r).find("PathOutsideProject") != std::string::npos);
     CHECK_FALSE(fs::exists(outside.path / "game"));
+    // Regression: a missing folder + ".." in front of the link must not hide it
+    // (weakly_canonical stops resolving links at the first missing component).
+    for (const char* bad : {"nope/../link/game", "inner/../link/game", "./nope/.././link/game", "link/./game"}) {
+      CAPTURE(bad);
+      const json r2 = send(f.server, call_req(3, "project_create", json{{"path", bad}}));
+      CHECK(tool_error(r2));
+      CHECK(tool_text(r2).find("PathOutsideProject") != std::string::npos);
+      fs::path out;
+      std::string err;
+      CHECK_FALSE(resolve_inside(f.dir.path, bad, out, err));
+    }
+    CHECK_FALSE(fs::exists(outside.path / "game"));
+    // A dangling link is refused as well (writing through it would create its target).
+    fs::create_symlink(outside.path / "not_there", f.dir.path / "dangling", ec);
+    if (!ec) {
+      fs::path out;
+      std::string err;
+      CHECK_FALSE(resolve_inside(f.dir.path, "dangling", out, err));
+      CHECK_FALSE(resolve_inside(f.dir.path, "x/../dangling/file.txt", out, err));
+    }
+    // A link that stays inside the project is fine.
+    fs::create_directory_symlink(f.dir.path / "inner", f.dir.path / "inlink", ec);
+    if (!ec) {
+      fs::path out;
+      std::string err;
+      CHECK(resolve_inside(f.dir.path, "inlink/a.txt", out, err));
+    }
   } else {
     MESSAGE("symlink check skipped: cannot create symlinks here (" << ec.message() << ")");
   }
@@ -480,6 +509,11 @@ TEST_CASE("resolve_inside_rejects_absolute_and_devices") {
     CAPTURE(bad);
     CHECK_FALSE(resolve_inside(t.path, bad, out, err));
   }
+  // Portable rules, the same on every OS: no backslash, no ':', no trailing dot/space.
+  for (const char* bad : {"a\\b", "..\\x", "a\\..\\..\\x", "sub/a:b", "a./b", "a /b", "...", ".. /x", "../x", "a/../../x"}) {
+    CAPTURE(bad);
+    CHECK_FALSE(resolve_inside(t.path, bad, out, err));
+  }
   CHECK(resolve_inside(t.path, "console/null.txt", out, err));
   CHECK(resolve_inside(t.path, "a/../b", out, err));
   CHECK(resolve_inside(t.path, ".", out, err));
@@ -579,4 +613,214 @@ TEST_CASE("mcp_screenshot_region_rejects_huge_numbers") {
   CHECK(tool_error(r));
   r = send(f.server, call_req(2, "screenshot", json{{"region", {{"min", {0, 0}}, {"max", {10, 10}}}}}));
   CHECK_FALSE(tool_error(r));
+}
+
+// ---- review fixes ------------------------------------------------------------------
+
+namespace {
+
+// Counts what the server asks of the runtime; can be told to fail or throw.
+struct CountingRuntime : IMcpRuntime {
+  int before = 0, ensured = 0;
+  bool throw_in_before = false, fail_ensure = false, throw_in_ensure = false;
+  void before_call(Context&) override {
+    ++before;
+    if (throw_in_before) throw std::runtime_error("boom in before_call");
+  }
+  Result ensure_simulation(Context&) override {
+    ++ensured;
+    if (throw_in_ensure) throw std::runtime_error("boom in attach");
+    if (fail_ensure) return Result::failure("SimulationError", "cannot start the simulation: bad scene");
+    return Result::success();
+  }
+  Result screenshot_png(Context&, const json&, std::vector<std::uint8_t>& png) override {
+    png.assign(std::begin(kTinyPng), std::end(kTinyPng));
+    return Result::success();
+  }
+  Result step(Context&, int n) override { return Result::success(json{{"text", "ok"}, {"steps", n}}); }
+  Result predict(Context&, int n) override { return Result::success(json{{"text", "ok"}, {"steps", n}}); }
+};
+
+}  // namespace
+
+// Reading and editing a project must not start the simulation (= must not run
+// project scripts); only tools that act on the live world ask for it.
+TEST_CASE("mcp_simulation_starts_only_for_tools_that_need_it") {
+  CountingRuntime rt;
+  Fixture f({}, &rt);
+  REQUIRE_FALSE(tool_error(send(f.server, call_req(1, "project_create", json{{"path", "."}, {"name", "Lazy"}}))));
+  int id = 10;
+  for (const auto& [tool, args] : std::vector<std::pair<std::string, json>>{
+           {"guide", json::object()},
+           {"describe", json::object()},
+           {"query", json::object()},
+           {"scene_create_entity", json{{"name", "A"}}},
+           {"scene_get", json{{"id", 1}}},
+           {"journal_read", json::object()},
+           {"undo", json::object()},
+           {"redo", json::object()},
+           {"logs_read", json::object()},
+           {"screenshot", json::object()},
+           {"project_save", json::object()},
+           {"project_open", json{{"path", "."}}}}) {
+    CAPTURE(tool);
+    const json r = send(f.server, call_req(++id, tool, args));
+    REQUIRE(r.contains("result"));
+    CHECK(rt.ensured == 0);
+  }
+  CHECK(rt.before >= 12);  // the cheap hook still runs for every call
+  // physics.* commands act on the live world: they ask for the simulation first.
+  send(f.server, call_req(++id, "physics_info"));
+  CHECK(rt.ensured == 1);
+  send(f.server, call_req(++id, "physics_get_gravity"));
+  CHECK(rt.ensured == 2);
+  // The classification the server uses.
+  for (const CommandDesc* d : f.server.registry().list()) {
+    CAPTURE(d->name);
+    CHECK(command_needs_simulation(*d) == (d->group == "physics"));
+  }
+}
+
+TEST_CASE("mcp_simulation_starts_for_grouped_physics_tool") {
+  CountingRuntime rt;
+  McpOptions o;
+  o.group_threshold = 1;
+  Fixture f(o, &rt);
+  send(f.server, call_req(1, "scene", json{{"action", "create_entity"}, {"params", {{"name", "A"}}}}));
+  CHECK(rt.ensured == 0);
+  send(f.server, call_req(2, "physics", json{{"action", "info"}}));
+  CHECK(rt.ensured == 1);
+}
+
+// A failure after the tool is known is a tool result (isError), never JSON-RPC -32603.
+TEST_CASE("mcp_runtime_failures_are_tool_errors") {
+  CountingRuntime rt;
+  Fixture f({}, &rt);
+  rt.throw_in_before = true;
+  json r = send(f.server, call_req(1, "describe"));
+  REQUIRE(r.contains("result"));
+  CHECK_FALSE(r.contains("error"));
+  CHECK(tool_error(r));
+  CHECK(tool_text(r).find("boom in before_call") != std::string::npos);
+  rt.throw_in_before = false;
+
+  rt.fail_ensure = true;
+  r = send(f.server, call_req(2, "physics_info"));
+  REQUIRE(r.contains("result"));
+  CHECK(tool_error(r));
+  CHECK(tool_text(r).find("Error SimulationError: cannot start the simulation") != std::string::npos);
+  rt.fail_ensure = false;
+
+  rt.throw_in_ensure = true;
+  r = send(f.server, call_req(3, "physics_info"));
+  REQUIRE(r.contains("result"));
+  CHECK(tool_error(r));
+  CHECK(tool_text(r).find("boom in attach") != std::string::npos);
+  rt.throw_in_ensure = false;
+
+  // Still serving.
+  CHECK_FALSE(tool_error(send(f.server, call_req(4, "describe"))));
+}
+
+TEST_CASE("mcp_notification_is_never_answered") {
+  Fixture f;
+  // No id + a method = notification: no reply, even with a wrong or missing "jsonrpc".
+  CHECK(f.server.handle_message(R"({"jsonrpc":"1.0","method":"notifications/initialized"})").empty());
+  CHECK(f.server.handle_message(R"({"method":"notifications/cancelled","params":{}})").empty());
+  CHECK(f.server.handle_message(R"({"jsonrpc":2,"method":"tools/list"})").empty());
+  CHECK(f.server.handle_message(R"({"jsonrpc":"2.0","method":"notifications/initialized"})").empty());
+  // A request (with id) with a wrong version is still told so.
+  const json r = send_raw(f.server, R"({"jsonrpc":"1.0","id":5,"method":"ping"})");
+  CHECK(r["error"]["code"] == -32600);
+  CHECK(r["id"] == 5);
+}
+
+TEST_CASE("mcp_old_protocol_gets_no_newer_fields") {
+  FakeRuntime rt;
+  {
+    Fixture f({}, &rt);
+    const json init = send(f.server, req(1, "initialize", json{{"protocolVersion", "2024-11-05"}}));
+    CHECK(init["result"]["protocolVersion"] == "2024-11-05");
+    CHECK_FALSE(init["result"]["serverInfo"].contains("title"));
+    for (const json& t : send(f.server, req(2, "tools/list"))["result"]["tools"]) {
+      CAPTURE(t["name"]);
+      CHECK_FALSE(t.contains("title"));
+      CHECK_FALSE(t.contains("annotations"));
+      CHECK(t.contains("inputSchema"));
+    }
+    const json r = send(f.server, call_req(3, "playtest_step", json{{"steps", 2}}));
+    CHECK_FALSE(r["result"].contains("structuredContent"));
+    CHECK(tool_text(r) == "stepped 2");
+    const json p = send(f.server, call_req(4, "describe"));
+    CHECK_FALSE(p["result"].contains("structuredContent"));
+  }
+  {
+    CountingRuntime rt2;
+    Fixture f({}, &rt2);
+    send(f.server, req(1, "initialize", json{{"protocolVersion", "2025-03-26"}}));
+    for (const json& t : send(f.server, req(2, "tools/list"))["result"]["tools"]) {
+      CHECK_FALSE(t.contains("title"));
+      CHECK(t.contains("annotations"));  // annotations exist since 2025-03-26
+    }
+    CHECK_FALSE(send(f.server, call_req(3, "predict"))["result"].contains("structuredContent"));
+  }
+  {
+    CountingRuntime rt2;  // its predict has a text and data
+    Fixture f({}, &rt2);
+    const json init = send(f.server, req(1, "initialize", json{{"protocolVersion", "2025-06-18"}}));
+    CHECK(init["result"]["serverInfo"].contains("title"));
+    for (const json& t : send(f.server, req(2, "tools/list"))["result"]["tools"]) CHECK(t.contains("title"));
+    CHECK(send(f.server, call_req(3, "predict"))["result"].contains("structuredContent"));
+  }
+}
+
+// The guides name tools as group_action; a grouped session is told how to read that.
+TEST_CASE("mcp_grouped_mode_is_explained") {
+  McpOptions o;
+  o.group_threshold = 1;
+  Fixture grouped(o);
+  const std::string ins = send(grouped.server, req(1, "initialize"))["result"]["instructions"].get<std::string>();
+  CHECK(ins.find("\"action\": \"create_entity\"") != std::string::npos);
+  CHECK(tool_text(send(grouped.server, call_req(2, "guide"))).find("one tool per group") != std::string::npos);
+  REQUIRE(grouped.server.tools().find("scene") != nullptr);
+  CHECK(grouped.server.tools().find("scene_create_entity") == nullptr);
+
+  Fixture flat;
+  REQUIRE(flat.server.tools().find("scene_create_entity") != nullptr);
+  // Every topic that names a per-command tool also says what to do in grouped mode.
+  for (const char* topic : {"basics", "playtest", "world-building", "mcp", "commands"}) {
+    CAPTURE(topic);
+    const std::string text = tool_text(send(flat.server, call_req(3, "guide", json{{"topic", topic}})));
+    CHECK(text.find("action") != std::string::npos);
+    CHECK(text.find("group") != std::string::npos);
+  }
+}
+
+// One log line is capped, so script output cannot grow the process through the log ring.
+TEST_CASE("log_line_is_capped") {
+  Log::set_sink([](LogLevel, std::string_view) {});
+  Log::clear_recent();
+  std::size_t sink_size = 0;
+  Log::set_sink([&](LogLevel, std::string_view m) { sink_size = m.size(); });
+  Log::write(LogLevel::Info, std::string(1 << 20, 'x'));
+  Log::write(LogLevel::Info, std::string(100000, '\n'));  // every byte would escape to two
+  std::string utf;
+  for (int i = 0; i < 4000; ++i) utf += "\xD0\xB6";  // 8000 bytes of 2-byte characters
+  Log::write(LogLevel::Info, utf);
+  Log::write(LogLevel::Info, "short");
+  Log::set_sink(nullptr);
+  const auto lines = Log::recent(10);
+  REQUIRE(lines.size() == 4);
+  for (int i = 0; i < 3; ++i) {
+    CAPTURE(i);
+    CHECK(lines[i].size() <= Log::kMaxLineBytes + 64);
+    CHECK(lines[i].find("...[truncated, ") != std::string::npos);
+  }
+  CHECK(lines[0].find("1048576 bytes]") != std::string::npos);
+  // Cut on a character boundary: the kept part is whole 2-byte characters.
+  const std::string kept = lines[2].substr(std::string("[info] ").size(), lines[2].find(" ...[") - 7);
+  CHECK(kept.size() % 2 == 0);
+  CHECK(lines[3] == "[info] short");
+  CHECK(sink_size == 5);
+  Log::clear_recent();
 }

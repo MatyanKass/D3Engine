@@ -16,9 +16,19 @@ class IMcpRuntime {
  public:
   virtual ~IMcpRuntime() = default;
 
-  // Called before every tools/call: a runtime can (re)attach its simulation to the
-  // session here (e.g. after project_open), so physics.* commands find a world.
+  // Called before every tools/call. Must be cheap and must NOT start anything
+  // that runs project code: a runtime only drops state that went stale here
+  // (e.g. the simulation of a project the session has since replaced).
   virtual void before_call(Context& ctx) { (void)ctx; }
+  // Called before a tool that needs the live simulation (a physics.* command):
+  // start it if a project is open. Starting runs the top level of the project's
+  // scripts, which is why reading and editing tools never get here. A failure is
+  // shown to the agent as the tool's error. No project open = success (the
+  // command then answers by itself that there is no world).
+  virtual Result ensure_simulation(Context& ctx) {
+    (void)ctx;
+    return Result::success();
+  }
 
   // Render the current scene and encode it as PNG into `png`.
   // `args`: the screenshot tool arguments (width, height, region, grid, labels), already validated.

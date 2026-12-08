@@ -64,10 +64,16 @@ ToolDef meta_tool(std::string name, std::string description, json schema, bool r
 
 }  // namespace
 
-json ToolDef::to_mcp() const {
+bool protocol_at_least(std::string_view negotiated, std::string_view since) { return negotiated >= since; }
+
+bool command_needs_simulation(const CommandDesc& d) {
+  return d.group == "physics" || std::find(d.effects.begin(), d.effects.end(), "physics.write") != d.effects.end();
+}
+
+json ToolDef::to_mcp(std::string_view protocol) const {
   json j{{"name", name}, {"description", description}, {"inputSchema", input_schema}};
-  if (!annotations.is_null()) {
-    j["title"] = annotations.value("title", name);
+  if (!annotations.is_null() && protocol_at_least(protocol, "2025-03-26")) {
+    if (protocol_at_least(protocol, "2025-06-18")) j["title"] = annotations.value("title", name);
     j["annotations"] = annotations;
   }
   if (!command.empty()) j["_meta"] = json{{"kinex/command", command}};
@@ -188,10 +194,16 @@ ToolTable tools_from_registry(const Registry& reg, const std::set<std::string>& 
       "Render the scene to a PNG image (returned as image content). Check your work with it after every "
       "world-building step.",
       screenshot_schema(), true));
-  table.tools.push_back(meta_tool("playtest_step", "Advance the playtest simulation by N fixed 60 Hz steps.",
-                                  steps_schema(1), false));
   table.tools.push_back(meta_tool(
-      "predict", "Simulate N steps ahead on a copy of the world (the scene is not changed): what falls, what touches.",
+      "playtest_step",
+      "Advance the playtest simulation by N fixed 60 Hz steps. The first call starts the simulation and runs the "
+      "project's scripts; every call first picks up added, removed and edited scripts. A call that takes more than "
+      "about 10 s of real time stops early and reports how many steps ran.",
+      steps_schema(1), false));
+  table.tools.push_back(meta_tool(
+      "predict",
+      "Simulate N steps ahead on a copy of the world (the scene is not changed): what falls, what touches. "
+      "Physics only, scripts do not run; stops early after about 10 s of real time.",
       steps_schema(60), true));
   table.tools.push_back(meta_tool("logs_read", "Read recent engine log lines (errors, warnings, script output).",
                                   logs_read_schema(), true));

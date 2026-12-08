@@ -2,9 +2,13 @@
 #include "runtime/sim.h"
 
 #include <chrono>
+#include <fstream>
+#include <sstream>
 #include <utility>
 
+#include "core/hash.h"
 #include "core/log.h"
+#include "core/paths.h"
 #include "physics2d/backends.h"
 #include "physics2d/builtin_backends.h"
 #include "scene/project.h"
@@ -33,18 +37,87 @@ bool Sim::attach(Context& ctx, std::string& error) {
   ctx.physics = physics_.get();
 
   vm_ = std::make_unique<LuauVM>();
+  if (script_budget_ms_ >= 0.0) vm_->set_time_budget_ms(script_budget_ms_);
   vm_->bind(&ctx, ctx.project->dir);
   vm_->seed_random(ctx.project->seed);  // math.random replays with the world
   std::string policy_warning;
   vm_->set_allowed_effects(load_script_effects(ctx.project->dir, policy_warning));
   if (!policy_warning.empty()) Log::warn("sim: {}", policy_warning);
-  std::vector<std::pair<EntityId, std::pair<std::string, std::string>>> scripts;
-  for (const auto& [id, e] : ctx.scene->entities())
-    if (e.script && !e.script->file.empty()) scripts.push_back({id, {e.name, e.script->file}});
-  for (const auto& [id, nf] : scripts) vm_->load_script(id, nf.first, nf.second);
+  loaded_.clear();
+  sync_scripts();
   Log::info("sim: '{}' {} entities, {} bodies ({}), {} scripts", ctx.project->name, ctx.scene->size(),
             physics_->body_count(), physics_->backend_name(), vm_->script_count());
   return true;
+}
+
+void Sim::set_script_budget_ms(double ms) {
+  script_budget_ms_ = ms;
+  if (vm_ && ms >= 0.0) vm_->set_time_budget_ms(ms);
+}
+
+namespace {
+
+// Content hash of a project file; false when it cannot be read.
+bool file_hash(const std::filesystem::path& root, const std::string& file, std::uint64_t& hash) {
+  std::filesystem::path full;
+  std::string err;
+  if (root.empty() || !resolve_inside(root, file, full, err)) return false;
+  std::ifstream f(full, std::ios::binary);
+  if (!f) return false;
+  std::ostringstream ss;
+  ss << f.rdbuf();
+  hash = hash64(ss.str());
+  return true;
+}
+
+}  // namespace
+
+Sim::ScriptSync Sim::sync_scripts() {
+  ScriptSync out;
+  if (!ctx_ || !vm_ || !ctx_->scene || !ctx_->project) return out;
+  const std::filesystem::path& root = ctx_->project->dir;
+
+  struct Wanted {
+    std::string name;
+    LoadedScript script;
+  };
+  std::map<EntityId, Wanted> wanted;  // a copy: loading a script may edit the scene
+  for (const auto& [id, e] : ctx_->scene->entities()) {
+    if (!e.script || e.script->file.empty()) continue;
+    Wanted w;
+    w.name = e.name;
+    w.script.file = e.script->file;
+    w.script.readable = file_hash(root, e.script->file, w.script.hash);
+    wanted[id] = std::move(w);
+  }
+
+  // A changed module: every script may hold the old copy, so all of them start over.
+  const bool modules = vm_->modules_changed();
+  if (modules) vm_->clear_modules();
+
+  std::map<EntityId, bool> reload;  // entity -> it had a script before
+  for (auto it = loaded_.begin(); it != loaded_.end();) {
+    const auto w = wanted.find(it->first);
+    const bool gone = w == wanted.end();
+    const bool same = !gone && !modules && w->second.script.file == it->second.file &&
+                      w->second.script.readable == it->second.readable && w->second.script.hash == it->second.hash;
+    if (same) {
+      ++it;
+      continue;
+    }
+    vm_->unload_script(it->first);
+    if (gone) ++out.unloaded;
+    else reload[it->first] = true;
+    it = loaded_.erase(it);
+  }
+  for (const auto& [id, w] : wanted) {
+    if (loaded_.count(id)) continue;
+    vm_->load_script(id, w.name, w.script.file);
+    loaded_[id] = w.script;
+    if (reload.count(id)) ++out.reloaded;
+    else ++out.loaded;
+  }
+  return out;
 }
 
 void Sim::detach() {

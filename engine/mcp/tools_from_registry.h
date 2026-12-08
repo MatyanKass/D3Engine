@@ -42,7 +42,9 @@ struct ToolDef {
   std::string group;            // Group: the registry group; actions in `actions`
   std::vector<std::string> actions;
 
-  nlohmann::json to_mcp() const;  // the object for tools/list
+  // The object for tools/list, with only the fields the negotiated protocol
+  // version defines: `annotations` since 2025-03-26, top-level `title` since 2025-06-18.
+  nlohmann::json to_mcp(std::string_view protocol = "2025-06-18") const;
 };
 
 struct ToolTable {
@@ -59,6 +61,13 @@ bool valid_tool_name(std::string_view name);
 
 // The meta alias of a command ("describe" for "scene.describe"), or empty.
 std::string alias_for_command(std::string_view command);
+
+// MCP protocol versions are dates ("2025-06-18"): true when `negotiated` is `since` or newer.
+bool protocol_at_least(std::string_view negotiated, std::string_view since);
+
+// True for commands that act on the live simulation (group "physics" or the
+// effect physics.write): the server asks the runtime to start it before them.
+bool command_needs_simulation(const CommandDesc& d);
 
 // True when every effect of the command is in `allowed`.
 bool effects_allowed(const CommandDesc& d, const std::set<std::string>& allowed);

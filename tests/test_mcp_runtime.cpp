@@ -292,3 +292,235 @@ TEST_CASE("mcp_end_to_end_template_screenshot") {
   CHECK(h == 270);
 }
 #endif
+
+// ---- review fixes ------------------------------------------------------------------
+
+namespace {
+
+void write_file(const fs::path& p, const std::string& text) {
+  fs::create_directories(p.parent_path());
+  std::ofstream(p, std::ios::binary) << text;
+}
+
+int count_named(const Scene& s, const std::string& name) {
+  int n = 0;
+  for (const auto& [id, e] : s.entities())
+    if (e.name == name) ++n;
+  return n;
+}
+
+}  // namespace
+
+// Opening a project and reading/editing its scene must not execute project
+// scripts: the simulation (which runs every script's top level) starts only for
+// playtest_step and physics_* tools.
+TEST_CASE("mcp_scripts_do_not_run_until_a_tool_needs_the_simulation") {
+  Session s;
+  // A script whose top level leaves a mark in the scene.
+  write_file(s.dir.path / "scripts" / "canary.luau", "kinex.scene.create_entity({name = 'ScriptRan'})\n");
+  REQUIRE_FALSE(s.call("scene_create_entity",
+                       json{{"name", "Canary"}, {"components", {{"Script", {{"file", "scripts/canary.luau"}}}}}})
+                    ["isError"]
+                        .get<bool>());
+  REQUIRE_FALSE(s.call("project_save")["isError"].get<bool>());
+  REQUIRE_FALSE(s.call("project_open", json{{"path", "."}})["isError"].get<bool>());
+
+  s.call("guide");
+  s.call("guide", json{{"topic", "basics"}});
+  s.call("describe");
+  s.call("query");
+  s.call("scene_get", json{{"id", 3}});
+  s.call("scene_set", json{{"id", 3}, {"components", {{"Transform2D", {{"pos", {0, 5}}}}}}});
+  s.call("undo");
+  s.call("redo");
+  s.call("journal_read");
+  s.call("logs_read");
+  s.call("screenshot", json{{"width", 64}, {"height", 64}});
+  const json p = s.call("predict", json{{"steps", 30}});
+  CHECK_FALSE(p["isError"].get<bool>());
+  CHECK(p["structuredContent"]["simulation_running"] == false);
+  s.call("project_save");
+
+  CHECK(s.runtime.sim() == nullptr);
+  CHECK(s.ctx().physics == nullptr);
+  CHECK(count_named(*s.ctx().scene, "ScriptRan") == 0);
+
+  // A physics tool acts on the live world: now the simulation starts and scripts load.
+  const json info = s.call("physics_info");
+  CAPTURE(info.dump(1));
+  CHECK_FALSE(info["isError"].get<bool>());
+  REQUIRE(s.runtime.sim() != nullptr);
+  CHECK(s.ctx().physics != nullptr);
+  CHECK(count_named(*s.ctx().scene, "ScriptRan") == 1);
+
+  // Loading the project again drops that simulation; nothing restarts by itself.
+  REQUIRE_FALSE(s.call("project_open", json{{"path", "."}})["isError"].get<bool>());
+  s.call("describe");
+  CHECK(s.runtime.sim() == nullptr);
+  CHECK(s.ctx().physics == nullptr);
+  CHECK(count_named(*s.ctx().scene, "ScriptRan") == 0);
+  // playtest_step starts it as well.
+  CHECK_FALSE(s.call("playtest_step", json{{"steps", 1}})["isError"].get<bool>());
+  REQUIRE(s.runtime.sim() != nullptr);
+  CHECK(count_named(*s.ctx().scene, "ScriptRan") == 1);
+}
+
+// Script components added, edited or removed after the simulation started take
+// effect at the next playtest_step call.
+TEST_CASE("mcp_playtest_step_syncs_scripts_with_scene_and_files") {
+  Session s;
+  REQUIRE_FALSE(s.call("playtest_step", json{{"steps", 1}})["isError"].get<bool>());  // simulation is running
+
+  const fs::path file = s.dir.path / "scripts" / "late.luau";
+  write_file(file, "kinex.scene.create_entity({name = 'late v1'})\n"
+                   "kinex.Heartbeat:Connect(function() kinex.scene.create_entity({name = 'beat v1'}) end)\n");
+  const json made = s.call("scene_create_entity",
+                           json{{"name", "Late"}, {"components", {{"Script", {{"file", "scripts/late.luau"}}}}}});
+  REQUIRE_FALSE(made["isError"].get<bool>());
+  EntityId late = kNoEntity;
+  for (const auto& [id, e] : s.ctx().scene->entities())
+    if (e.name == "Late") late = id;
+  REQUIRE(late != kNoEntity);
+  CHECK(count_named(*s.ctx().scene, "late v1") == 0);  // not before a playtest call
+
+  // 1. A new Script component is loaded.
+  json r = s.call("playtest_step", json{{"steps", 2}});
+  CAPTURE(r.dump(1));
+  CHECK(r["structuredContent"]["scripts_synced"] == json{{"loaded", 1}, {"reloaded", 0}, {"unloaded", 0}});
+  CHECK(r["content"][0]["text"].get<std::string>().find("Scripts synced") != std::string::npos);
+  CHECK(count_named(*s.ctx().scene, "late v1") == 1);
+  CHECK(count_named(*s.ctx().scene, "beat v1") == 2);
+
+  // 2. Nothing changed: nothing is reloaded (the script keeps its state).
+  r = s.call("playtest_step", json{{"steps", 1}});
+  CHECK(r["structuredContent"]["scripts_synced"] == json{{"loaded", 0}, {"reloaded", 0}, {"unloaded", 0}});
+  CHECK(count_named(*s.ctx().scene, "late v1") == 1);
+  CHECK(count_named(*s.ctx().scene, "beat v1") == 3);
+
+  // 3. The file is edited: the old handlers stop, the new text runs.
+  write_file(file, "kinex.scene.create_entity({name = 'late v2'})\n"
+                   "kinex.Heartbeat:Connect(function() kinex.scene.create_entity({name = 'beat v2'}) end)\n");
+  r = s.call("playtest_step", json{{"steps", 2}});
+  CHECK(r["structuredContent"]["scripts_synced"] == json{{"loaded", 0}, {"reloaded", 1}, {"unloaded", 0}});
+  CHECK(count_named(*s.ctx().scene, "late v2") == 1);
+  CHECK(count_named(*s.ctx().scene, "beat v1") == 3);
+  CHECK(count_named(*s.ctx().scene, "beat v2") == 2);
+
+  // 4. The entity is deleted: its script no longer gets Heartbeat.
+  REQUIRE_FALSE(s.call("scene_delete_entity", json{{"id", late}})["isError"].get<bool>());
+  r = s.call("playtest_step", json{{"steps", 3}});
+  CHECK(r["structuredContent"]["scripts_synced"] == json{{"loaded", 0}, {"reloaded", 0}, {"unloaded", 1}});
+  CHECK(count_named(*s.ctx().scene, "beat v2") == 2);
+  CHECK(r["structuredContent"]["script_errors"].empty());
+
+  // 5. The Script component of an existing entity is pointed at another file.
+  write_file(s.dir.path / "scripts" / "other.luau", "kinex.scene.create_entity({name = 'other loaded'})\n");
+  REQUIRE_FALSE(
+      s.call("scene_set", json{{"id", 3}, {"components", {{"Script", {{"file", "scripts/other.luau"}}}}}})["isError"]
+          .get<bool>());
+  r = s.call("playtest_step", json{{"steps", 1}});
+  CHECK(r["structuredContent"]["scripts_synced"]["reloaded"] == 1);
+  CHECK(count_named(*s.ctx().scene, "other loaded") == 1);
+}
+
+// A required module that changes reloads the scripts that may hold the old copy.
+TEST_CASE("mcp_playtest_step_reloads_scripts_when_a_module_changes") {
+  Session s;
+  write_file(s.dir.path / "scripts" / "lib.luau", "return { tag = 'lib v1' }\n");
+  write_file(s.dir.path / "scripts" / "user.luau",
+             "local lib = require('scripts/lib')\nkinex.scene.create_entity({name = lib.tag})\n");
+  REQUIRE_FALSE(s.call("scene_create_entity",
+                       json{{"name", "User"}, {"components", {{"Script", {{"file", "scripts/user.luau"}}}}}})
+                    ["isError"]
+                        .get<bool>());
+  s.call("playtest_step", json{{"steps", 1}});
+  CHECK(count_named(*s.ctx().scene, "lib v1") == 1);
+  write_file(s.dir.path / "scripts" / "lib.luau", "return { tag = 'lib v2' }\n");
+  const json r = s.call("playtest_step", json{{"steps", 1}});
+  CHECK(r["structuredContent"]["scripts_synced"]["reloaded"].get<int>() >= 1);
+  CHECK(count_named(*s.ctx().scene, "lib v2") == 1);
+}
+
+// One call may not hold the single-threaded server for long: it stops early and
+// says so; a script cut off by its budget marks the run as not deterministic.
+TEST_CASE("mcp_playtest_and_predict_have_a_wall_clock_budget") {
+  Session s;
+  // About 10-30 ms of script work per step.
+  write_file(s.dir.path / "scripts" / "busy.luau",
+             "kinex.Heartbeat:Connect(function() local x = 0 for i = 1, 2000000 do x += i end end)\n");
+  REQUIRE_FALSE(s.call("scene_create_entity",
+                       json{{"name", "Busy"}, {"components", {{"Script", {{"file", "scripts/busy.luau"}}}}}})
+                    ["isError"]
+                        .get<bool>());
+  s.runtime.set_call_budget_ms(150);
+  s.runtime.set_script_budget_ms(5000);  // the script itself is never cut here
+  json r = s.call("playtest_step", json{{"steps", 20000}});
+  CAPTURE(r.dump(1).substr(0, 1500));
+  REQUIRE_FALSE(r["isError"].get<bool>());
+  const json& sc = r["structuredContent"];
+  CHECK(sc["stopped_early"] == true);
+  CHECK(sc["requested_steps"] == 20000);
+  const int done = sc["steps"].get<int>();
+  CHECK(done >= 1);
+  CHECK(done < 20000);
+  CHECK(sc["total_steps"] == done);  // the world is exactly that many steps further
+  CHECK(s.runtime.sim()->steps() == static_cast<std::uint64_t>(done));
+  CHECK(sc["deterministic"] == true);  // whole steps ran; only their number depends on the clock
+  CHECK(sc["stop_reason"].get<std::string>().find("time budget") != std::string::npos);
+  CHECK(r["content"][0]["text"].get<std::string>().find("STOPPED EARLY after " + std::to_string(done) + " of 20000") !=
+        std::string::npos);
+
+  // A script cut off inside a step: flagged, never silently continued.
+  write_file(s.dir.path / "scripts" / "busy.luau", "kinex.Heartbeat:Connect(function() while true do end end)\n");
+  s.runtime.set_call_budget_ms(10000);
+  s.runtime.set_script_budget_ms(20);
+  r = s.call("playtest_step", json{{"steps", 3}});
+  CAPTURE(r.dump(1).substr(0, 1500));
+  REQUIRE_FALSE(r["isError"].get<bool>());
+  CHECK(r["structuredContent"]["deterministic"] == false);
+  CHECK(r["structuredContent"]["script_budget_exceeded"].get<int>() == 3);
+  CHECK(r["structuredContent"]["steps"] == 3);
+  CHECK(r["structuredContent"]["stopped_early"] == false);
+  CHECK(r["content"][0]["text"].get<std::string>().find("BUDGET EXCEEDED") != std::string::npos);
+  CHECK(r["content"][0]["text"].get<std::string>().find("NOT deterministic") != std::string::npos);
+  CHECK_FALSE(r["structuredContent"]["script_errors"].empty());
+
+  // Both at once: the script is cut (its own budget) and the call then stops early.
+  s.runtime.set_script_budget_ms(300);
+  s.runtime.set_call_budget_ms(100);
+  r = s.call("playtest_step", json{{"steps", 50}});
+  CHECK(r["structuredContent"]["stopped_early"] == true);
+  CHECK(r["structuredContent"]["deterministic"] == false);
+  CHECK(r["structuredContent"]["steps"].get<int>() < 50);
+
+  // predict: same wall-clock rule (budget 0 = stop at the first check).
+  s.runtime.set_call_budget_ms(0);
+  r = s.call("predict", json{{"steps", 36000}});
+  REQUIRE_FALSE(r["isError"].get<bool>());
+  CHECK(r["structuredContent"]["stopped_early"] == true);
+  CHECK(r["structuredContent"]["requested_steps"] == 36000);
+  CHECK(r["structuredContent"]["steps"].get<int>() < 36000);
+  CHECK(r["content"][0]["text"].get<std::string>().find("STOPPED EARLY") != std::string::npos);
+}
+
+// A noisy script cannot flood the reply or the process: errors are counted, the newest shown.
+TEST_CASE("mcp_playtest_step_caps_script_errors") {
+  Session s;
+  write_file(s.dir.path / "scripts" / "noisy.luau",
+             "local n = 0\nkinex.Heartbeat:Connect(function() n += 1 error('fail ' .. n) end)\n");
+  REQUIRE_FALSE(s.call("scene_create_entity",
+                       json{{"name", "Noisy"}, {"components", {{"Script", {{"file", "scripts/noisy.luau"}}}}}})
+                    ["isError"]
+                        .get<bool>());
+  const json r = s.call("playtest_step", json{{"steps", 600}});
+  REQUIRE_FALSE(r["isError"].get<bool>());
+  const json& sc = r["structuredContent"];
+  CHECK(sc["script_error_count"] == 600);
+  CHECK(sc["script_errors"].size() == 32);
+  CHECK(sc["script_errors"].back().get<std::string>().find("fail 600") != std::string::npos);
+  CHECK(s.runtime.sim()->scripts().errors().size() == LuauVM::kMaxErrors);
+  // A second call reports only its own errors.
+  const json r2 = s.call("playtest_step", json{{"steps", 5}});
+  CHECK(r2["structuredContent"]["script_error_count"] == 5);
+  CHECK(r2["structuredContent"]["script_errors"].size() == 5);
+}
