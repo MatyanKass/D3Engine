@@ -14,6 +14,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "core/paths.h"
 #include "core/rng.h"
 #include "mcp/server_stdio.h"
 #include "scene/scene.h"
@@ -332,4 +333,61 @@ TEST_CASE("fuzz_mcp_no_crash") {
                                          {"method", "tools/call"},
                                          {"params", {{"name", "describe"}, {"arguments", json::object()}}}}));
   CHECK(desc.contains("result"));
+}
+
+// Q3 (review): random paths built from the pieces that break path sandboxes. Whatever
+// resolve_inside accepts must really be inside the root once every link is followed.
+TEST_CASE("fuzz_resolve_inside_never_leaves_root") {
+  TempDir t("paths");
+  const fs::path root = t.path / "root";
+  const fs::path outside = t.path / "outside";
+  fs::create_directories(root / "inner" / "deep");
+  fs::create_directories(outside / "target");
+  std::ofstream(outside / "secret.txt") << "SECRET";
+  std::error_code ec;
+  fs::create_directory_symlink(outside, root / "link", ec);  // leads out
+  const bool links = !ec;
+  fs::create_directory_symlink(root / "inner", root / "inlink", ec);  // stays inside
+  fs::create_symlink(outside / "secret.txt", root / "inner" / "filelink", ec);
+  fs::create_directory_symlink(fs::path("..") / ".." / "outside", root / "inner" / "rel", ec);
+  if (!links) MESSAGE("symlinks cannot be created here; only the lexical rules are fuzzed");
+  const fs::path canon_root = fs::canonical(root);
+
+  const char* const parts[] = {"..",   ".",       "inner", "deep",  "link",   "inlink", "filelink", "rel",  "nope",
+                               "missing", "target", "secret.txt", "a b", "x.",  ".. ",    "...",   "C:",   "NUL",
+                               "",     "con.txt", "\xD0\xB6", "outside"};
+  const char* const seps[] = {"/", "/", "/", "\\", "//", "/./"};
+  Rng rng(0xD3F0221u);
+  int accepted = 0, rejected = 0;
+  for (int i = 0; i < 20000; ++i) {
+    std::string p;
+    const int n = 1 + static_cast<int>(rng.next_u32() % 6);
+    for (int k = 0; k < n; ++k) {
+      if (k) p += seps[rng.next_u32() % std::size(seps)];
+      p += parts[rng.next_u32() % std::size(parts)];
+    }
+    fs::path out;
+    std::string err;
+    if (!resolve_inside(root, p, out, err)) {
+      ++rejected;
+      CHECK_MESSAGE(!err.empty(), p);
+      continue;
+    }
+    ++accepted;
+    // Follow everything that exists; the rest of the path is appended as is.
+    const fs::path real = fs::weakly_canonical(out, ec);
+    REQUIRE_MESSAGE(!ec, p);
+    const fs::path rel = real.lexically_relative(canon_root);
+    const bool inside = !rel.empty() && *rel.begin() != "..";
+    CHECK_MESSAGE(inside, p << " -> " << real.string());
+    CHECK_MESSAGE(p.find('\\') == std::string::npos, p);
+    CHECK_MESSAGE(p.find(':') == std::string::npos, p);
+    std::ifstream f(out, std::ios::binary);  // and it must not open the file outside
+    std::string text;
+    if (f) std::getline(f, text);
+    CHECK_MESSAGE(text != "SECRET", p);
+  }
+  MESSAGE("path fuzz: " << accepted << " accepted, " << rejected << " rejected");
+  CHECK(accepted > 500);
+  CHECK(rejected > 500);
 }
