@@ -62,13 +62,21 @@ std::string u8s(const fs::path& p) {
   return std::string(s.begin(), s.end());
 }
 
-// "<digits>.json" -> id; 0 if the name does not match.
-EntityId id_from_filename(const fs::path& p) {
-  if (p.extension() != ".json") return kNoEntity;
+// "<digits>.json" -> id; 0 if the name is not digits. `canonical` (optional) =
+// the name is exactly what save_scene_folder writes for that id ("7.json", not
+// "007.json" or "7.JSON").
+EntityId id_from_filename(const fs::path& p, bool* canonical = nullptr) {
+  if (canonical) *canonical = false;
+  const std::string ext = u8s(p.extension());
+  if (ext.size() != 5 || ext[0] != '.' || (ext[1] | 0x20) != 'j' || (ext[2] | 0x20) != 's' || (ext[3] | 0x20) != 'o' ||
+      (ext[4] | 0x20) != 'n')
+    return kNoEntity;
   const std::string stem = u8s(p.stem());
   if (stem.empty() || stem.size() > 19 || !std::all_of(stem.begin(), stem.end(), [](char c) { return c >= '0' && c <= '9'; }))
     return kNoEntity;
-  return std::stoull(stem);
+  const EntityId id = std::stoull(stem);
+  if (canonical) *canonical = ext == ".json" && stem == std::to_string(id);
+  return id;
 }
 
 // Not a symlink/junction/other reparse point: a plain file, a plain folder, or absent.
@@ -187,7 +195,9 @@ bool save_scene_folder(const Scene& scene, const fs::path& dir, std::string& err
   // Remove files of entities that no longer exist (only "<id>.json" files).
   for (const auto& f : fs::directory_iterator(ents, ec)) {
     const EntityId id = id_from_filename(f.path());
-    if (id != kNoEntity && !scene.find(id) && plain_or_absent(f.path(), fs::file_type::regular)) fs::remove(f.path(), ec);
+    // Also "007.json" next to a live entity 7: the loader refuses such a folder.
+    const bool stale = id != kNoEntity && (!scene.find(id) || u8s(f.path().stem()) != std::to_string(id));
+    if (stale && plain_or_absent(f.path(), fs::file_type::regular)) fs::remove(f.path(), ec);
   }
   return true;
 }
@@ -226,9 +236,33 @@ bool load_scene_folder(const fs::path& dir, Scene& out, SceneIoError& error) {
       const fs::directory_entry& f = *it;
       std::error_code fec;
       if (fs::symlink_status(f.path(), fec).type() != fs::file_type::regular) continue;  // no links
-      const EntityId file_id = id_from_filename(f.path());
-      if (file_id == kNoEntity) continue;  // not an entity file
+      bool canonical = false;
+      const EntityId file_id = id_from_filename(f.path(), &canonical);
       const std::string name = rel_name(f.path());
+      if (file_id == kNoEntity) {
+        // Digits-only name that is not an id ("0.json", "000.json", too long): refuse
+        // rather than drop an entity silently. Other files are not entity files.
+        const std::string stem = u8s(f.path().stem());
+        if (!stem.empty() && std::all_of(stem.begin(), stem.end(), [](char c) { return c >= '0' && c <= '9'; }) &&
+            id_from_filename(fs::path("1" + u8s(f.path().extension()))) != kNoEntity) {
+          error = {name, "not a valid entity file name (expected <id>.json with id >= 1)"};
+          return false;
+        }
+        continue;
+      }
+      const std::string want = std::to_string(file_id) + ".json";
+      if (const auto dup = loaded.find(file_id); dup != loaded.end()) {
+        error = {name, "duplicate entity id " + std::to_string(file_id) + ": also in " + dup->second.file};
+        return false;
+      }
+      if (!canonical) {
+        // Same answer whichever of the two the directory lists first.
+        if (u8s(f.path().stem()) != std::to_string(file_id) && fs::exists(ents / want, fec))
+          error = {name, "duplicate entity id " + std::to_string(file_id) + ": also in " + rel_name(ents / want)};
+        else
+          error = {name, "entity file name must be exactly " + want + " (no leading zeros, lower-case extension)"};
+        return false;
+      }
       if (loaded.size() >= kMaxEntities) {
         error = {name, "too many entities"};
         return false;

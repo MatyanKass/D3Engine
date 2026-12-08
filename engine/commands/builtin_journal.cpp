@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <format>
 #include <string>
 
@@ -31,8 +32,12 @@ void register_journal_commands(Registry& reg) {
         if (Result r = need_journal(ctx); !r.ok) return r;
         const std::size_t limit = p.value("limit", 50u);
         std::vector<JournalEntry> src;
-        if (p.contains("entity")) src = ctx.journal->why(p["entity"].get<EntityId>());
-        else src = ctx.journal->entries();
+        if (p.contains("entity")) {
+          src = ctx.journal->why(p["entity"].get<EntityId>());
+        } else {
+          const auto& all = ctx.journal->entries();
+          src.assign(all.end() - static_cast<std::ptrdiff_t>(std::min(limit, all.size())), all.end());
+        }
         const std::size_t from = src.size() > limit ? src.size() - limit : 0;
         json out = json::array();
         for (std::size_t i = from; i < src.size(); ++i) out.push_back(to_json_entry(src[i]));
@@ -41,13 +46,14 @@ void register_journal_commands(Registry& reg) {
       nullptr});
 
   reg.add(CommandDesc{
-      "journal.undo", "journal", "Undo the last undoable command (any author). Recorded with your author.",
+      "journal.undo", "journal", "Undo the last undoable command of a human or agent (script calls are never on the undo stack). "
+      "Recorded with your author.",
       json::parse(R"({"type":"object","properties":{},"additionalProperties":false})"),
       json::parse(R"({"type":"object","properties":{"undone":{"type":"integer"},"command":{"type":"string"}}})"),
       {"journal.write"}, false,
       [](Context& ctx, const json&) {
         if (Result r = need_journal(ctx); !r.ok) return r;
-        return ctx.journal->undo(ctx);
+        return ctx.journal->undo(ctx, ctx.author);
       },
       nullptr});
 
@@ -58,7 +64,7 @@ void register_journal_commands(Registry& reg) {
       {"journal.write"}, false,
       [](Context& ctx, const json&) {
         if (Result r = need_journal(ctx); !r.ok) return r;
-        return ctx.journal->redo(ctx);
+        return ctx.journal->redo(ctx, ctx.author);
       },
       nullptr});
 

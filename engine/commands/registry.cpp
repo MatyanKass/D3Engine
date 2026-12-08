@@ -56,6 +56,11 @@ bool Registry::add(CommandDesc desc) {
     Log::error("registry: command '{}' rejected (empty name or no run handler)", desc.name);
     return false;
   }
+  if (std::string err; !schema_supported(desc.params_schema, err, "params") ||
+                       !schema_supported(desc.result_schema, err, "result")) {
+    Log::error("registry: command '{}' rejected: {}", desc.name, err);
+    return false;
+  }
   if (desc.undoable && !desc.undo) {
     Log::error("registry: command '{}' is undoable but has no undo handler", desc.name);
     return false;

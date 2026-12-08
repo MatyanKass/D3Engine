@@ -25,8 +25,10 @@ const char* type_name(const json& v) {
 bool is_integral(const json& v) {
   if (v.is_number_integer()) return true;
   if (!v.is_number_float()) return false;
+  // A float counts only if it is a whole number that fits int64/uint64, so a
+  // later get<int64/uint64>() is defined (1e30 is "integral" but not an integer here).
   const double d = v.get<double>();
-  return std::isfinite(d) && std::floor(d) == d;
+  return std::isfinite(d) && std::floor(d) == d && d >= -9223372036854775808.0 && d < 18446744073709551616.0;
 }
 
 bool matches_type(std::string_view t, const json& v) {
@@ -50,10 +52,50 @@ std::string num(double d) {
   return j.dump();
 }
 
+// Keywords the validator enforces, and annotations it may safely skip. Anything
+// else (oneOf, pattern, const, ...) is an error: ignoring it would accept
+// values the schema author meant to reject.
+bool known_keyword(std::string_view k) {
+  static constexpr std::string_view kKnown[] = {
+      // enforced
+      "type", "enum", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minLength", "maxLength",
+      "minItems", "maxItems", "items", "properties", "required", "additionalProperties",
+      // annotations
+      "description", "title", "default", "examples", "deprecated", "readOnly", "writeOnly", "$schema", "$id",
+      "$comment"};
+  if (k.starts_with("x-")) return true;  // extensions: x-units, ...
+  for (std::string_view n : kKnown)
+    if (k == n) return true;
+  return false;
+}
+
+bool check_keywords(const json& schema, std::string& error, const std::string& path) {
+  for (auto it = schema.begin(); it != schema.end(); ++it)
+    if (!known_keyword(it.key())) return fail(error, path, "unsupported schema keyword '" + it.key() + "'");
+  if (auto it = schema.find("items"); it != schema.end() && !it->is_object())
+    return fail(error, path, "unsupported schema keyword 'items' as " + std::string(type_name(*it)) +
+                                 " (only one schema for all items)");
+  return true;
+}
+
 }  // namespace
+
+bool schema_supported(const json& schema, std::string& error, const std::string& path) {
+  if (!schema.is_object()) return true;
+  if (!check_keywords(schema, error, path)) return false;
+  if (auto it = schema.find("items"); it != schema.end() && !schema_supported(*it, error, path + "[]")) return false;
+  if (auto it = schema.find("additionalProperties");
+      it != schema.end() && !schema_supported(*it, error, path + ".*"))
+    return false;
+  if (auto it = schema.find("properties"); it != schema.end() && it->is_object())
+    for (auto p = it->begin(); p != it->end(); ++p)
+      if (!schema_supported(p.value(), error, path + "." + p.key())) return false;
+  return true;
+}
 
 bool validate_schema(const json& schema, const json& value, std::string& error, const std::string& path) {
   if (!schema.is_object()) return true;  // empty/absent schema accepts anything
+  if (!check_keywords(schema, error, path)) return false;
 
   if (auto it = schema.find("type"); it != schema.end()) {
     bool ok = false;

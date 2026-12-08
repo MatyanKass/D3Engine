@@ -58,7 +58,7 @@
       "undoable": false
     },
     {
-      "doc": "Undo the last undoable command (any author). Recorded with your author.",
+      "doc": "Undo the last undoable command of a human or agent (script calls are never on the undo stack). Recorded with your author.",
       "effects": [
         "journal.write"
       ],

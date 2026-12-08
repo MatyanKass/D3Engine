@@ -199,15 +199,17 @@ TEST_CASE("why_lists_authors") {
   REQUIRE(f.reg.call(f.ctx, "test.set_value", json{{"value", 2}, {"entity", 8}}, Author::Human).ok);
   REQUIRE(f.reg.call(f.ctx, "test.set_value", json{{"value", 3}, {"entity", 7}}, Author::Agent).ok);
   REQUIRE(f.reg.call(f.ctx, "test.set_value", json{{"value", 4}, {"entity", 7}}, Author::Script).ok);
-  f.ctx.author = Author::File;
-  REQUIRE(f.journal.undo().ok);  // undo attributed to the bound context author
+  f.ctx.author = Author::Human;  // stale; the explicit author below is what gets recorded
+  REQUIRE(f.journal.undo(Author::File).ok);  // skips the script call: undoes the agent's
 
   const auto chain = f.journal.why(7);
   REQUIRE(chain.size() == 4);
   CHECK(chain[0].author == Author::Human);
   CHECK(chain[1].author == Author::Agent);
+  CHECK(chain[1].undone);
   CHECK(chain[2].author == Author::Script);
-  CHECK(chain[2].undone);
+  CHECK_FALSE(chain[2].undone);
+  CHECK_FALSE(chain[2].undoable);
   CHECK(chain[3].action == "undo");
   CHECK(chain[3].author == Author::File);
   CHECK(chain[0].session == "s1");
@@ -269,5 +271,139 @@ TEST_CASE("every_builtin_command_has_doc_and_object_schema") {
     CHECK_FALSE(c.at("doc").get<std::string>().empty());
     CHECK(c.at("params").at("type") == "object");
     if (c.at("undoable").get<bool>()) CHECK_FALSE(c.at("effects").empty());
+  }
+}
+
+TEST_CASE("journal_is_capped_and_keeps_undo_consistent") {
+  Fixture f;
+  int reg = 0;
+  REQUIRE(f.reg.add(set_value_command(reg)));
+  CHECK(f.journal.capacity() == Journal::kDefaultCapacity);
+  f.journal.set_capacity(4);
+  for (int i = 1; i <= 10; ++i) REQUIRE(f.reg.call(f.ctx, "test.set_value", json{{"value", i}, {"entity", 7}}, Author::Human).ok);
+  REQUIRE(f.journal.entries().size() == 4);
+  CHECK(f.journal.entries().front().seq == 7);  // seq is never reused
+  CHECK(f.journal.entries().back().seq == 10);
+  CHECK(f.journal.why(7).size() == 4);
+
+  // Undo/redo entries count against the cap too; dropped calls leave the stacks.
+  REQUIRE(f.journal.undo().ok);  // undoes #10 -> log 8,9,10,11
+  CHECK(reg == 9);
+  REQUIRE(f.journal.redo().ok);  // log 9,10,11,12
+  CHECK(reg == 10);
+  CHECK(f.journal.entries().back().action == "redo");
+  CHECK(f.journal.entries().back().target == 10);
+  int undone = 0;
+  while (f.journal.undo().ok) ++undone;  // each undo pushes an entry and drops the oldest call
+  CHECK(undone >= 1);
+  CHECK(undone <= 2);
+  CHECK(f.journal.entries().size() == 4);
+  CHECK(f.journal.undo().error_code == "NothingToUndo");
+  while (f.journal.redo().ok) {}
+  CHECK(f.journal.redo().error_code == "NothingToRedo");
+  CHECK(f.journal.entries().size() == 4);
+}
+
+TEST_CASE("script_calls_are_logged_but_not_undoable") {
+  Fixture f;
+  int reg = 0;
+  REQUIRE(f.reg.add(set_value_command(reg)));
+  REQUIRE(f.reg.call(f.ctx, "test.set_value", json{{"value", 1}}, Author::Human).ok);
+  REQUIRE(f.reg.call(f.ctx, "test.set_value", json{{"value", 2}}, Author::Agent).ok);
+  REQUIRE(f.journal.undo().ok);
+  CHECK(f.journal.can_redo());
+  for (int i = 0; i < 5; ++i)
+    REQUIRE(f.reg.call(f.ctx, "test.set_value", json{{"value", 100 + i}, {"entity", 3}}, Author::Script).ok);
+  CHECK(f.journal.why(3).size() == 5);  // still explained by why()
+  CHECK(f.journal.can_redo());          // a script frame does not wipe redo
+  REQUIRE(f.journal.undo().ok);         // reverts the human call, not a script frame
+  CHECK(reg == 0);
+  CHECK_FALSE(f.journal.can_undo());
+}
+
+TEST_CASE("any_successful_effect_command_clears_redo") {
+  Fixture f;
+  int reg = 0;
+  REQUIRE(f.reg.add(set_value_command(reg)));
+  CommandDesc poke = ping_command("test.poke");
+  poke.effects = {"physics.write"};  // has effects, not undoable (like physics.apply_impulse)
+  REQUIRE(f.reg.add(poke));
+  REQUIRE(f.reg.add(ping_command("test.look")));  // read-only
+
+  REQUIRE(f.reg.call(f.ctx, "test.set_value", json{{"value", 1}}, Author::Human).ok);
+  REQUIRE(f.journal.undo().ok);
+  REQUIRE(f.reg.call(f.ctx, "test.look", json::object(), Author::Human).ok);
+  CHECK(f.journal.can_redo());  // read-only: not journaled
+  CHECK_FALSE(f.reg.call(f.ctx, "test.set_value", json{{"value", "x"}}, Author::Human).ok);
+  CHECK(f.journal.can_redo());  // failed: nothing changed
+  REQUIRE(f.reg.call(f.ctx, "test.poke", json::object(), Author::Human).ok);
+  CHECK_FALSE(f.journal.can_redo());
+  CHECK(f.journal.redo().error_code == "NothingToRedo");
+}
+
+TEST_CASE("undo_redo_record_the_calling_author") {
+  Fixture f;
+  int reg = 0;
+  REQUIRE(f.reg.add(set_value_command(reg)));
+  d3::register_journal_commands(f.reg);
+  REQUIRE(f.reg.call(f.ctx, "test.set_value", json{{"value", 1}}, Author::Agent).ok);
+  REQUIRE(f.journal.undo().ok);  // editor button: human by default, whatever ctx.author was
+  CHECK(f.journal.entries().back().author == Author::Human);
+  REQUIRE(f.journal.redo(Author::File).ok);
+  CHECK(f.journal.entries().back().author == Author::File);
+  REQUIRE(f.reg.call(f.ctx, "test.set_value", json{{"value", 2}}, Author::Human).ok);
+  REQUIRE(f.reg.call(f.ctx, "journal.undo", json::object(), Author::Agent).ok);
+  CHECK(f.journal.entries().back().action == "undo");
+  CHECK(f.journal.entries().back().author == Author::Agent);
+  REQUIRE(f.reg.call(f.ctx, "journal.redo", json::object(), Author::Agent).ok);
+  CHECK(f.journal.entries().back().author == Author::Agent);
+}
+
+TEST_CASE("schema_integer_must_fit_64_bits") {
+  const json s = json::parse(R"({"type":"object","properties":{"id":{"type":"integer","minimum":1}}})");
+  std::string err;
+  CHECK(d3::validate_schema(s, json{{"id", 7}}, err));
+  CHECK(d3::validate_schema(s, json{{"id", 7.0}}, err));
+  CHECK(d3::validate_schema(s, json{{"id", 18446744073709551615ull}}, err));
+  CHECK_FALSE(d3::validate_schema(s, json{{"id", 1e30}}, err));
+  CHECK(err.find("expected integer") != std::string::npos);
+  CHECK_FALSE(d3::validate_schema(s, json{{"id", 18446744073709551616.0}}, err));
+  CHECK_FALSE(d3::validate_schema(s, json{{"id", 7.5}}, err));
+  const json any = json::parse(R"({"type":"integer"})");
+  CHECK(d3::validate_schema(any, json(-9223372036854775808.0), err));
+  CHECK_FALSE(d3::validate_schema(any, json(-1e19), err));
+}
+
+TEST_CASE("schema_unknown_keywords_fail_loudly") {
+  std::string err;
+  for (const char* text : {R"({"oneOf":[{"type":"string"}]})", R"({"anyOf":[]})", R"({"allOf":[]})", R"({"not":{}})",
+                           R"({"type":"string","pattern":"^a"})", R"({"const":1})",
+                           R"({"type":"array","uniqueItems":true})", R"({"type":"array","items":[{"type":"number"}]})",
+                           R"({"type":"object","properties":{"a":{"type":"array","items":{"const":2}}}})"}) {
+    CAPTURE(text);
+    const json s = json::parse(text);
+    err.clear();
+    CHECK_FALSE(d3::schema_supported(s, err));
+    CHECK(err.find("unsupported schema keyword") != std::string::npos);
+  }
+  // Also at validation time, so a schema that never went through Registry::add cannot accept anything.
+  CHECK_FALSE(d3::validate_schema(json::parse(R"({"type":"string","pattern":"^a"})"), json("zzz"), err));
+  CHECK(err.find("unsupported schema keyword 'pattern'") != std::string::npos);
+  // Annotations stay fine.
+  const json ok = json::parse(R"({"type":"number","description":"d","title":"t","default":1,"x-units":"m",
+                                  "examples":[1],"$comment":"c"})");
+  CHECK(d3::schema_supported(ok, err));
+  CHECK(d3::validate_schema(ok, json(2.5), err));
+
+  // The registry refuses such a command; every built-in schema is supported.
+  Registry reg;
+  CommandDesc bad = ping_command("test.bad");
+  bad.params_schema = json::parse(R"({"type":"object","properties":{"a":{"oneOf":[{"type":"string"}]}}})");
+  CHECK_FALSE(reg.add(bad));
+  d3::register_builtin_commands(reg);
+  for (const auto& c : reg.manifest().at("commands")) {
+    CAPTURE(c.at("name").get<std::string>());
+    CHECK_MESSAGE(d3::schema_supported(c.at("params"), err), err);
+    CHECK_MESSAGE(d3::schema_supported(c.at("result"), err), err);
   }
 }

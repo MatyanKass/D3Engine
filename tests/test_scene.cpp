@@ -475,3 +475,106 @@ TEST_CASE("components_schema_lists_units") {
   const json& rot = schema.at("properties").at("Transform2D").at("properties").at("rot");
   CHECK(rot.at("x-units") == "rad");
 }
+
+TEST_CASE("scene_load_rejects_ambiguous_entity_file_names") {
+  TempDir t;
+  Scene s;
+  SceneIoError io;
+  write_scene_json(t.path);
+  write_entity(t.path, 1, 0);
+  const std::string seven = json{{"id", 7}, {"name", "Seven"}, {"parent", 0}}.dump();
+
+  SUBCASE("duplicate id names both files") {
+    write_entity(t.path, 7, 0);
+    write_file(t.path / "entities" / "007.json", seven);
+    CHECK_FALSE(load_scene_folder(t.path, s, io));
+    CHECK(io.message.find("duplicate entity id 7") != std::string::npos);
+    CHECK(io.text().find("007.json") != std::string::npos);
+    CHECK(io.text().find("entities/7.json") != std::string::npos);
+  }
+  SUBCASE("leading zeros alone") {
+    write_file(t.path / "entities" / "007.json", seven);
+    CHECK_FALSE(load_scene_folder(t.path, s, io));
+    CHECK(io.file.find("007.json") != std::string::npos);
+    CHECK(io.message.find("7.json") != std::string::npos);
+  }
+  SUBCASE("zero id") {
+    write_file(t.path / "entities" / "0.json", seven);
+    CHECK_FALSE(load_scene_folder(t.path, s, io));
+    CHECK(io.file.find("0.json") != std::string::npos);
+  }
+  SUBCASE("non-numeric names are still not entity files") {
+    write_file(t.path / "entities" / "+7.json", seven);
+    write_file(t.path / "entities" / "notes.json", "{}");
+    write_file(t.path / "entities" / "7.json.bak", seven);
+    REQUIRE_MESSAGE(load_scene_folder(t.path, s, io), io.text());
+    CHECK(s.size() == 1);
+  }
+  CHECK(s.size() <= 1);
+
+  // Saving cleans a stale zero-padded twin so the folder loads again.
+  Scene two;
+  two.create("A");
+  std::string err;
+  TempDir t2;
+  REQUIRE(save_scene_folder(two, t2.path, err));
+  write_file(t2.path / "entities" / "01.json", R"({"id":1,"name":"Old"})");
+  CHECK_FALSE(load_scene_folder(t2.path, s, io));
+  REQUIRE(save_scene_folder(two, t2.path, err));
+  REQUIRE_MESSAGE(load_scene_folder(t2.path, s, io), io.text());
+  CHECK(s.find(1)->name == "A");
+}
+
+TEST_CASE("scene_set_undo_restores_only_what_the_call_changed") {
+  Session ss;
+  Result r = ss.call("scene.create_entity",
+                     json{{"name", "Ball"},
+                          {"components", {{"Transform2D", {{"pos", {1, 2}}}}, {"Sprite", {{"image", "a.png"}}}}}});
+  REQUIRE(r.ok);
+  const EntityId id = r.value.at("id").get<EntityId>();
+
+  // Rename, then the simulation moves the body (write_back bypasses the journal).
+  REQUIRE(ss.call("scene.set", json{{"id", id}, {"name", "Renamed"}}).ok);
+  ss.scene.find(id)->transform->pos = {5.0f, -3.0f};
+  REQUIRE(ss.journal.undo().ok);
+  CHECK(ss.scene.find(id)->name == "Ball");
+  CHECK(ss.scene.find(id)->transform->pos.x == 5.0f);  // not teleported back
+  CHECK(ss.scene.find(id)->transform->pos.y == -3.0f);
+  REQUIRE(ss.journal.redo().ok);
+  CHECK(ss.scene.find(id)->name == "Renamed");
+  CHECK(ss.scene.find(id)->transform->pos.x == 5.0f);
+
+  // Per field: undoing a rotation edit keeps the position the simulation reached.
+  REQUIRE(ss.call("scene.set", json{{"id", id}, {"components", {{"Transform2D", {{"rot", 1.5}}}}}}).ok);
+  ss.scene.find(id)->transform->pos = {9.0f, 9.0f};
+  REQUIRE(ss.journal.undo().ok);
+  CHECK(ss.scene.find(id)->transform->rot == 0.0f);
+  CHECK(ss.scene.find(id)->transform->pos.x == 9.0f);
+  REQUIRE(ss.journal.redo().ok);
+  CHECK(ss.scene.find(id)->transform->rot == 1.5f);
+  CHECK(ss.scene.find(id)->transform->pos.x == 9.0f);
+  REQUIRE(ss.journal.undo().ok);
+
+  // Added component: undo removes it, other components untouched; redo adds it again.
+  REQUIRE(ss.call("scene.set", json{{"id", id}, {"tags", {"hot"}}, {"components", {{"Collider2D", {{"radius", 2.0}}}}}}).ok);
+  ss.scene.find(id)->sprite->image = "b.png";
+  REQUIRE(ss.journal.undo().ok);
+  CHECK_FALSE(ss.scene.find(id)->collider.has_value());
+  CHECK(ss.scene.find(id)->tags.empty());
+  CHECK(ss.scene.find(id)->sprite->image == "b.png");
+  REQUIRE(ss.journal.redo().ok);
+  CHECK(ss.scene.find(id)->collider->radius == 2.0f);
+  CHECK(ss.scene.find(id)->has_tag("hot"));
+
+  // Removed component comes back whole.
+  REQUIRE(ss.call("scene.set", json{{"id", id}, {"components", {{"Sprite", nullptr}}}}).ok);
+  REQUIRE(ss.journal.undo().ok);
+  CHECK(ss.scene.find(id)->sprite->image == "b.png");
+
+  // Parent change.
+  const EntityId p = ss.call("scene.create_entity", json{{"name", "P"}}).value.at("id").get<EntityId>();
+  REQUIRE(ss.call("scene.set", json{{"id", id}, {"parent", p}}).ok);
+  REQUIRE(ss.journal.undo().ok);
+  CHECK(ss.scene.find(id)->parent == kNoEntity);
+  CHECK(ss.scene.find(p)->children.empty());
+}
