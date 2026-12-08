@@ -1,0 +1,33 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "builtin:circle",
+      "size": [
+        2.0,
+        2.0
+      ],
+      "tint": [
+        0.16,
+        0.36,
+        0.14,
+        1.0
+      ]
+    },
+    "Transform2D": {
+      "layer": 2,
+      "pos": [
+        5.7,
+        3.1
+      ],
+      "rot": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ]
+    }
+  },
+  "id": 12,
+  "name": "TreeCrown",
+  "parent": 0,
+  "tags": []
+}

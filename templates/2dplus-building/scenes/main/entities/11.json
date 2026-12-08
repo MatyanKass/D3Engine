@@ -1,0 +1,33 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "",
+      "size": [
+        0.25,
+        2.4
+      ],
+      "tint": [
+        0.25,
+        0.17,
+        0.1,
+        1.0
+      ]
+    },
+    "Transform2D": {
+      "layer": 2,
+      "pos": [
+        5.72,
+        1.2
+      ],
+      "rot": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ]
+    }
+  },
+  "id": 11,
+  "name": "TreeTrunk",
+  "parent": 0,
+  "tags": []
+}

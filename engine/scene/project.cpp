@@ -69,7 +69,7 @@ bool load_project_file(const fs::path& dir, Project& out, std::string& error) {
 
 bool apply_project_template(const std::string& name, Scene& scene, std::string& error) {
   if (name != "2d-empty") {
-    error = "unknown template '" + name + "' (known: 2d-empty)";
+    error = "template '" + name + "' needs the engine's templates folder (built in: 2d-empty)";
     return false;
   }
   scene.clear();

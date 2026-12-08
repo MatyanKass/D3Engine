@@ -701,9 +701,10 @@
             "type": "integer"
           },
           "template": {
-            "description": "default 2d-empty",
+            "description": "default 2d-empty; 2dplus-building = the 2D+ light reference scene",
             "enum": [
-              "2d-empty"
+              "2d-empty",
+              "2dplus-building"
             ]
           }
         },
