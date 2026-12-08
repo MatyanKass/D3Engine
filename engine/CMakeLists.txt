@@ -163,3 +163,11 @@ if(KINEX_WITH_LUAU AND KINEX_WITH_RENDER)
   target_link_libraries(d3runtime PUBLIC d3engine d3physics2d d3script d3render2d)
   d3_engine_flags(d3runtime)
 endif()
+
+# ---- 2D+ light, CPU reference (spec 4.15) -------------------------------------
+# Pure library: no scene, no renderer, no GPU. Builds everywhere.
+add_library(d3light2p STATIC light2p/light2p.cpp)
+target_include_directories(d3light2p PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+d3_engine_flags(d3light2p)
+find_package(Threads REQUIRED)
+target_link_libraries(d3light2p PUBLIC Threads::Threads)

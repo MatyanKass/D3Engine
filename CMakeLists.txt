@@ -24,6 +24,7 @@ include(deps)
 
 add_subdirectory(engine)
 add_subdirectory(apps/kinex)
+add_subdirectory(apps/light2p)
 
 if(KINEX_BUILD_TESTS)
   enable_testing()
