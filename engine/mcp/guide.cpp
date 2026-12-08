@@ -45,7 +45,8 @@ std::string commands_markdown(const Registry& reg) {
   std::string out =
       "# Kinex commands\n\nEvery engine action is one of these commands. Over MCP a command `group.action` is the "
       "tool `group_action` (scene.describe/query, journal.why/undo/redo are the short tools describe, query, why, "
-      "undo, redo). Units: meters, seconds, kilograms, radians; X right, Y up.\n\n";
+      "undo, redo). If tools/list shows one tool per group instead (builds with many commands), call the tool "
+      "`group` with {\"action\": \"<action>\", \"params\": {...}}. Units: meters, seconds, kilograms, radians; X right, Y up.\n\n";
   for (const CommandDesc* d : reg.list()) {
     out += "## " + d->name + "\n" + d->doc + "\n";
     if (d->effects.empty()) {

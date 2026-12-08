@@ -4,9 +4,17 @@
 //
 // One fixed step: physics step -> write poses back to the scene -> Touched
 // events (begin contacts, deterministic order) -> Heartbeat(dt) in every script.
+//
+// Scripts follow the scene: sync_scripts() (attach calls it; the MCP runtime
+// calls it at the start of every playtest_step call) loads the script of an
+// entity that got a Script component, unloads the script of an entity that lost
+// it or was deleted, and reloads a script whose file (or a module it requires)
+// changed on disk. A reload runs the top level again: the script's own state
+// starts over.
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -31,6 +39,17 @@ class Sim {
   // Clears ctx.physics if it still points at this simulation.
   void detach();
 
+  // Brings the loaded scripts in line with the scene's Script components and the
+  // files on disk (see the top of this file). Entity id order.
+  struct ScriptSync {
+    int loaded = 0, reloaded = 0, unloaded = 0;
+    bool changed() const { return loaded || reloaded || unloaded; }
+  };
+  ScriptSync sync_scripts();
+  // Time budget of one call into a script (top level or one handler); applies to
+  // the current VM and to the one attach() creates. Default: LuauVM's (1000 ms).
+  void set_script_budget_ms(double ms);
+
   // One fixed step of dt seconds; returns the begin contacts of this step.
   std::vector<Contact2> step(double dt);
 
@@ -51,6 +70,13 @@ class Sim {
   std::unique_ptr<IPhysics2D> physics_;
   std::unique_ptr<LuauVM> vm_;
   std::uint64_t steps_ = 0;
+  double script_budget_ms_ = -1.0;  // < 0: keep the VM default
+  struct LoadedScript {
+    std::string file;
+    bool readable = false;
+    std::uint64_t hash = 0;  // of the file content when it was loaded
+  };
+  std::map<EntityId, LoadedScript> loaded_;
   StepTiming timing_;
 };
 

@@ -2,6 +2,7 @@
 #include "runtime/mcp_runtime.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -57,6 +58,7 @@ Result McpRuntime::ensure_sim(Context& ctx) {
   if (sim_) sim_->detach();
   sim_.reset();
   auto sim = std::make_unique<Sim>();
+  sim->set_script_budget_ms(script_budget_ms_);
   std::string err;
   if (!sim->attach(ctx, err)) return Result::failure("SimulationError", "cannot start the simulation: " + err);
   sim_ = std::move(sim);
@@ -65,10 +67,17 @@ Result McpRuntime::ensure_sim(Context& ctx) {
 }
 
 void McpRuntime::before_call(Context& ctx) {
-  if (ctx.project && !ctx.project->dir.empty()) {
-    const Result r = ensure_sim(ctx);
-    if (!r.ok) Log::warn("mcp runtime: {}", r.error_text);
+  // Nothing starts here (starting runs project scripts). Only a simulation of a
+  // scene the session has replaced is dropped, so ctx.physics never points at it.
+  if (sim_ && epoch_ != ctx.scene_epoch) {
+    sim_->detach();
+    sim_.reset();
   }
+}
+
+Result McpRuntime::ensure_simulation(Context& ctx) {
+  if (!ctx.scene || !ctx.project || ctx.project->dir.empty()) return Result::success();  // the command says so
+  return ensure_sim(ctx);
 }
 
 Result McpRuntime::screenshot_png(Context& ctx, const json& args, std::vector<std::uint8_t>& png) {
@@ -121,20 +130,62 @@ Result McpRuntime::screenshot_png(Context& ctx, const json& args, std::vector<st
 
 Result McpRuntime::step(Context& ctx, int n) {
   if (n < 1 || n > 36000) return Result::failure("InvalidParams", "steps must be 1..36000");
+  using clk = std::chrono::steady_clock;
+  const auto t0 = clk::now();
+  const auto elapsed_ms = [&] { return std::chrono::duration<double, std::milli>(clk::now() - t0).count(); };
+  // Counted from before the simulation starts and scripts (re)load, so their top
+  // level is covered by the report too.
+  const Sim* sim_before = sim_.get();
   if (Result r = ensure_sim(ctx); !r.ok) return r;
+  const bool fresh = sim_.get() != sim_before;
+  const std::uint64_t errors_before = fresh ? 0 : sim_->scripts().errors_total();
+  const std::uint64_t trips_before = fresh ? 0 : sim_->scripts().budget_trips();
+  // The loop below stops between steps once the call budget is spent. Scripts get
+  // one script budget on top, so a step that began in time ends normally (cutting a
+  // script is what breaks determinism) while many slow scripts still cannot stretch
+  // the last step without bound.
+  sim_->scripts().set_deadline_in_ms(call_budget_ms_ + script_budget_ms_);
+  // Scripts follow the scene and the files: new Script components, deleted
+  // entities and edited .luau files take effect here, once per call.
+  const Sim::ScriptSync sync = fresh ? Sim::ScriptSync{} : sim_->sync_scripts();
+
   const double dt = 1.0 / hz_of(ctx);
-  const std::size_t errors_before = sim_->scripts().errors().size();
   std::vector<std::pair<std::uint64_t, Contact2>> contacts;
+  int done = 0;
+  bool out_of_time = false;
   for (int i = 0; i < n; ++i) {
+    if (i > 0 && elapsed_ms() > call_budget_ms_) {
+      out_of_time = true;
+      break;
+    }
     for (const Contact2& c : sim_->step(dt))
       if (contacts.size() < kMaxListed) contacts.push_back({sim_->steps(), c});
+    ++done;
   }
+  sim_->scripts().set_deadline_in_ms(-1.0);
+  const std::uint64_t script_cuts = sim_->scripts().budget_trips() - trips_before;
   const Scene& scene = *ctx.scene;
   const double world_time = double(sim_->steps()) * dt;
 
-  std::string text = "Advanced " + std::to_string(n) + " steps (" + fmt("%.3f s", n * dt, 0) +
+  std::string text = "Advanced " + std::to_string(done) + " steps (" + fmt("%.3f s", done * dt, 0) +
                      "); world time " + fmt("%.3f s", world_time, 0) + " (" + std::to_string(sim_->steps()) +
                      " steps).\n";
+  std::string stop_reason;
+  if (out_of_time) {
+    stop_reason = "time budget exceeded: the call may take " + fmt("%.1f s", call_budget_ms_ / 1000.0, 0) +
+                  " of real time";
+    text += "STOPPED EARLY after " + std::to_string(done) + " of " + std::to_string(n) + " steps (" + stop_reason +
+            "). The world is exactly " + std::to_string(done) +
+            " steps further; call playtest_step again for the rest, with fewer steps per call.\n";
+  }
+  if (script_cuts > 0)
+    text += "BUDGET EXCEEDED: a script was cut off by its time limit " + std::to_string(script_cuts) +
+            " time(s) (see Script errors). Where it was cut depends on this machine's speed, so this run is NOT "
+            "deterministic and may not repeat; fix the script (no long loops in one call) before trusting results.\n";
+  if (sync.changed())
+    text += "Scripts synced with the scene and files: " + std::to_string(sync.loaded) + " loaded, " +
+            std::to_string(sync.reloaded) + " reloaded (state reset), " + std::to_string(sync.unloaded) +
+            " unloaded.\n";
   json bodies = json::array();
   std::size_t moving = 0;
   for (EntityId id : moving_bodies(scene)) {
@@ -162,25 +213,38 @@ Result McpRuntime::step(Context& ctx, int n) {
   }
   if (contacts.empty()) text += "No new contacts.\n";
   json errs = json::array();
-  const auto& all = sim_->scripts().errors();
-  for (std::size_t i = errors_before; i < all.size(); ++i) errs.push_back(all[i].text());
-  text += errs.empty() ? "Script errors: none.\n" : "Script errors:\n";
+  const auto& all = sim_->scripts().errors();  // the newest ones; older errors of a noisy run are dropped
+  const std::uint64_t new_errors = sim_->scripts().errors_total() - errors_before;
+  const std::size_t shown = static_cast<std::size_t>(std::min<std::uint64_t>({new_errors, all.size(), kMaxListed}));
+  for (std::size_t i = all.size() - shown; i < all.size(); ++i) errs.push_back(all[i].text());
+  text += errs.empty() ? "Script errors: none.\n"
+                       : "Script errors (" + std::to_string(new_errors) + " in this call" +
+                             (new_errors > shown ? ", the last " + std::to_string(shown) + " shown" : "") + "):\n";
   for (const json& e : errs) text += "  " + e.get<std::string>() + "\n";
 
-  return Result::success(json{{"text", text},
-                              {"steps", n},
-                              {"total_steps", sim_->steps()},
+  json value{{"text", text},
+             {"steps", done},
+             {"requested_steps", n},
+             {"stopped_early", out_of_time},
+             {"deterministic", script_cuts == 0},
+             {"script_budget_exceeded", script_cuts},
+             {"script_error_count", new_errors},
+             {"scripts_synced", {{"loaded", sync.loaded}, {"reloaded", sync.reloaded}, {"unloaded", sync.unloaded}}}};
+  if (out_of_time) value["stop_reason"] = stop_reason;
+  value.update(json{{"total_steps", sim_->steps()},
                               {"time_s", world_time},
                               {"bodies", bodies},
                               {"contacts", cj},
                               {"script_errors", errs}});
+  return Result::success(std::move(value));
 }
 
 Result McpRuntime::predict(Context& ctx, int n) {
   if (n < 1 || n > 36000) return Result::failure("InvalidParams", "steps must be 1..36000");
   if (!ctx.scene) return Result::failure("NoProject", "this session has no scene");
-  if (ctx.project && !ctx.project->dir.empty())
-    if (Result r = ensure_sim(ctx); !r.ok) return r;
+  // predict never starts the simulation (that would run the project's scripts):
+  // a running one lends its gravity and live velocities, otherwise the scene as it is.
+  before_call(ctx);
 
   // A private copy: scene, physics world, gravity and the live motion of every body.
   Scene copy = *ctx.scene;
@@ -216,7 +280,21 @@ Result McpRuntime::predict(Context& ctx, int n) {
   const int every = std::max(1, n / 8);
   std::set<std::pair<EntityId, EntityId>> seen;
   json contacts = json::array();
+  using clk = std::chrono::steady_clock;
+  const auto t0 = clk::now();
+  int done = 0;
+  bool out_of_time = false;
   for (int i = 1; i <= n; ++i) {
+    if ((i & 15) == 0 && std::chrono::duration<double, std::milli>(clk::now() - t0).count() > call_budget_ms_) {
+      out_of_time = true;
+      for (auto& [id, pts] : path) {  // where everything was when the time ran out
+        vec2 p{}, v{};
+        float r = 0.0f;
+        if (physics->body_state(id, p, r, v)) pts.push_back(v2(p));
+      }
+      break;
+    }
+    done = i;
     physics->step(dt);
     for (const Contact2& c : physics->take_contacts()) {
       const auto key = std::minmax(c.a, c.b);
@@ -238,8 +316,14 @@ Result McpRuntime::predict(Context& ctx, int n) {
     }
   }
 
-  std::string text = "Prediction for " + std::to_string(n) + " steps (" + fmt("%.3f s", n * dt, 0) +
+  std::string text = "Prediction for " + std::to_string(done) + " steps (" + fmt("%.3f s", done * dt, 0) +
                      ") on a copy of the world; the scene is unchanged. Physics only (scripts do not run).\n";
+  if (!sim_)
+    text += "The playtest simulation is not running: predicted from the scene at rest (default gravity).\n";
+  if (out_of_time)
+    text += "STOPPED EARLY after " + std::to_string(done) + " of " + std::to_string(n) +
+            " steps (time budget exceeded: the call may take " + fmt("%.1f s", call_budget_ms_ / 1000.0, 0) +
+            " of real time). Ask for fewer steps.\n";
   json out = json::array();
   for (EntityId id : bodies) {
     vec2 p{}, v{};
@@ -269,7 +353,13 @@ Result McpRuntime::predict(Context& ctx, int n) {
             (c["sensor"].get<bool>() ? "enters sensor of " : "touches ") + "'" + c["b_name"].get<std::string>() +
             "'\n";
   if (contacts.empty()) text += "No contacts begin.\n";
-  return Result::success(json{{"text", text}, {"steps", n}, {"bodies", out}, {"contacts", contacts}});
+  return Result::success(json{{"text", text},
+                              {"steps", done},
+                              {"requested_steps", n},
+                              {"stopped_early", out_of_time},
+                              {"simulation_running", sim_ != nullptr},
+                              {"bodies", out},
+                              {"contacts", contacts}});
 }
 
 }  // namespace d3

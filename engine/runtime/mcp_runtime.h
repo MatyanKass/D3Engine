@@ -6,12 +6,23 @@
 //   playtest_step   n fixed steps (physics, Touched, Heartbeat) of the live world
 //   predict         n steps of physics on a copy of the scene; the live world is untouched
 //
-// The simulation attaches lazily (before any tool call once a project is open)
-// and restarts when the session loads another project (Context::scene_epoch).
+// The simulation starts lazily, and only for tools that need it: playtest_step
+// and the physics_* commands. Starting it runs the top level of every project
+// script, so opening a project, guide, describe, query, scene edits, screenshot
+// and predict never start it (predict uses the live motion when the simulation
+// already runs, the saved scene otherwise). It is dropped when the session loads
+// another project (Context::scene_epoch) and starts again on the next need.
 // Scripts do not run in predict (their state cannot be copied); it is physics only.
+//
+// Time limits (one server thread serves the whole session): a script gets
+// script_budget_ms per call (default 250 ms; `kinex run` keeps 1000 ms) and one
+// playtest_step / predict call gets call_budget_ms of wall time (default 10 s),
+// after which it stops early and says how many steps ran. A script cut off by a
+// limit makes the run machine-dependent: the result then says deterministic=false.
 #pragma once
 
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <string>
 #include <utility>
@@ -30,12 +41,21 @@ class McpRuntime final : public mcp::IMcpRuntime {
   // Context points at the simulation's physics while the session runs).
 
   void before_call(Context& ctx) override;
+  Result ensure_simulation(Context& ctx) override;
   Result screenshot_png(Context& ctx, const nlohmann::json& args, std::vector<std::uint8_t>& png) override;
   Result step(Context& ctx, int n) override;
   Result predict(Context& ctx, int n) override;
 
-  // The live simulation (nullptr until a project is open). For tests.
+  // The live simulation (nullptr until a tool needed it). For tests.
   Sim* sim() { return sim_.get(); }
+
+  static constexpr double kDefaultCallBudgetMs = 10000.0;
+  static constexpr double kDefaultScriptBudgetMs = 250.0;
+  void set_call_budget_ms(double ms) { call_budget_ms_ = ms; }
+  void set_script_budget_ms(double ms) {
+    script_budget_ms_ = ms;
+    if (sim_) sim_->set_script_budget_ms(ms);
+  }
 
  private:
   // Attaches (or re-attaches after a project switch) the simulation. Failure = no project / bad scene.
@@ -43,6 +63,8 @@ class McpRuntime final : public mcp::IMcpRuntime {
 
   std::string light_;
   std::unique_ptr<Sim> sim_;
+  double call_budget_ms_ = kDefaultCallBudgetMs;
+  double script_budget_ms_ = kDefaultScriptBudgetMs;
   std::uint64_t epoch_ = 0;
   SceneShooter shooter_;
 };

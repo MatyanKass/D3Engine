@@ -1,6 +1,7 @@
 // Luau VM: sandbox, registry-generated API, events. See luau_vm.h.
 #include "script/luau_vm.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -16,6 +17,8 @@
 
 #include "commands/registry.h"
 #include "commands/schema.h"
+#include "core/detmath.h"
+#include "core/hash.h"
 #include "core/log.h"
 #include "core/paths.h"
 #include "scene/serialize_json.h"
@@ -61,6 +64,17 @@ return new, fire
 )LUA";
 
 constexpr int kMaxDepth = 64;
+// What one table passed to a command may weigh once copied out of the Luau heap
+// (the copy lives in the process heap, outside the VM's memory cap).
+constexpr std::size_t kMaxJsonNodes = 65536;
+constexpr std::size_t kMaxJsonBytes = std::size_t{4} << 20;
+constexpr std::size_t kMaxErrorBytes = 2048;   // one script error message
+constexpr std::size_t kMaxPrintBytes = 4096;   // one print() line (Log caps it as well)
+
+struct JsonBudget {
+  std::size_t nodes = kMaxJsonNodes;
+  std::size_t bytes = kMaxJsonBytes;
+};
 
 }  // namespace
 
@@ -77,11 +91,18 @@ struct LuauVM::Impl {
   std::size_t mem_used = 0;
   std::size_t mem_limit = LuauVM::kDefaultMemoryLimit;
   std::set<std::string> allowed_effects = default_script_effects();
+  // Required module files (project-relative name -> content hash when loaded).
+  std::map<std::string, std::uint64_t> module_hashes;
+  // Outer limit for a whole batch of steps (LuauVM::set_deadline).
+  bool hard_deadline_active = false;
+  std::chrono::steady_clock::time_point hard_deadline{};
+  std::uint64_t budget_trips = 0;
 
   void arm(double ms) {
     deadline_active = true;
     tripped = false;
     deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(static_cast<long long>(ms * 1000.0));
+    if (hard_deadline_active && hard_deadline < deadline) deadline = hard_deadline;
   }
   void disarm() {
     deadline_active = false;
@@ -119,17 +140,25 @@ void interrupt_cb(lua_State* L, int gc) {
     if ((++im->ticks & 255u) != 0) return;
     if (std::chrono::steady_clock::now() <= im->deadline) return;
     im->tripped = true;
+    ++im->budget_trips;
   }
   luaL_errorL(L, "script exceeded the time budget");
 }
 
 // ---- Lua <-> JSON ----------------------------------------------------------
 
-bool to_json(lua_State* L, int idx, json& out, std::string& err, int depth) {
+bool to_json(lua_State* L, int idx, json& out, std::string& err, int depth, JsonBudget& budget) {
   if (depth > kMaxDepth) {
     err = "table nesting too deep (or cyclic)";
     return false;
   }
+  auto too_big = [&err] {
+    err = "table is too large for a command (limit " + std::to_string(kMaxJsonNodes) + " values, " +
+          std::to_string(kMaxJsonBytes >> 20) + " MB of text)";
+    return false;
+  };
+  if (budget.nodes == 0) return too_big();
+  --budget.nodes;
   idx = lua_absindex(L, idx);
   switch (lua_type(L, idx)) {
     case LUA_TNIL: out = nullptr; return true;
@@ -145,6 +174,8 @@ bool to_json(lua_State* L, int idx, json& out, std::string& err, int depth) {
     case LUA_TSTRING: {
       size_t n = 0;
       const char* s = lua_tolstring(L, idx, &n);
+      if (n > budget.bytes) return too_big();
+      budget.bytes -= n;
       out = std::string(s, n);
       return true;
     }
@@ -159,6 +190,10 @@ bool to_json(lua_State* L, int idx, json& out, std::string& err, int depth) {
           ++count;
           if (lua_type(L, -2) != LUA_TNUMBER) is_array = false;
           lua_pop(L, 1);
+          if (static_cast<std::size_t>(count) > budget.nodes) {  // checked before anything is copied
+            lua_pop(L, 1);
+            return too_big();
+          }
         }
         if (count != n) is_array = false;
       }
@@ -167,7 +202,7 @@ bool to_json(lua_State* L, int idx, json& out, std::string& err, int depth) {
         for (int i = 1; i <= n; ++i) {
           lua_rawgeti(L, idx, i);
           json v;
-          const bool ok = to_json(L, -1, v, err, depth + 1);
+          const bool ok = to_json(L, -1, v, err, depth + 1, budget);
           lua_pop(L, 1);
           if (!ok) return false;
           out.push_back(std::move(v));
@@ -179,10 +214,18 @@ bool to_json(lua_State* L, int idx, json& out, std::string& err, int depth) {
       while (lua_next(L, idx) != 0) {
         std::string key;
         if (lua_type(L, -2) == LUA_TSTRING) {
-          key = lua_tostring(L, -2);
+          size_t kn = 0;
+          const char* ks = lua_tolstring(L, -2, &kn);
+          if (kn > budget.bytes) {
+            lua_pop(L, 2);
+            return too_big();
+          }
+          budget.bytes -= kn;
+          key.assign(ks, kn);
         } else if (lua_type(L, -2) == LUA_TNUMBER) {
           json k;
-          to_json(L, -2, k, err, depth + 1);
+          JsonBudget kb;
+          to_json(L, -2, k, err, depth + 1, kb);
           key = k.dump();
         } else {
           lua_pop(L, 2);
@@ -190,7 +233,7 @@ bool to_json(lua_State* L, int idx, json& out, std::string& err, int depth) {
           return false;
         }
         json v;
-        if (!to_json(L, -1, v, err, depth + 1)) {
+        if (!to_json(L, -1, v, err, depth + 1, budget)) {
           lua_pop(L, 2);
           return false;
         }
@@ -251,7 +294,8 @@ int do_call(lua_State* L, const std::string& name, int params_idx) {
   json params = json::object();
   if (!lua_isnoneornil(L, params_idx)) {
     if (!lua_istable(L, params_idx)) luaL_errorL(L, "kinex.call(%s): params must be a table", name.c_str());
-    if (!to_json(L, params_idx, params, err, 0)) luaL_errorL(L, "kinex.call(%s): %s", name.c_str(), err.c_str());
+    JsonBudget budget;
+    if (!to_json(L, params_idx, params, err, 0, budget)) luaL_errorL(L, "kinex.call(%s): %s", name.c_str(), err.c_str());
   }
   if (name.rfind("project.", 0) == 0)
     luaL_errorL(L, "NotAllowedFromScript: %s cannot be called from a script", name.c_str());
@@ -307,7 +351,7 @@ int l_print(lua_State* L) {
     size_t len = 0;
     const char* s = luaL_tolstring(L, i, &len);
     if (i > 1) line += '\t';
-    line.append(s, len);
+    if (line.size() <= kMaxPrintBytes) line.append(s, std::min<size_t>(len, kMaxPrintBytes + 1 - line.size()));
     lua_pop(L, 1);
   }
   Log::info("[script] {}", line);
@@ -335,6 +379,11 @@ bool load_chunk(lua_State* T, const std::string& chunk, const std::string& sourc
   lua_CompileOptions opts{};
   opts.optimizationLevel = 1;
   opts.debugLevel = 1;
+  // `math` is not treated as the built-in library: no fastcalls and no compile-time
+  // folding of math.sin & co, so the deterministic functions installed below are
+  // the ones that run (install_deterministic_math).
+  static const char* const kMutableGlobals[] = {"math", nullptr};
+  opts.mutableGlobals = kMutableGlobals;
   size_t size = 0;
   char* bc = luau_compile(source.data(), source.size(), &opts, &size);
   if (!bc) {
@@ -401,6 +450,7 @@ int l_require(lua_State* L) {
   };
   std::string src;
   if (!read_file(full, src)) fail("require: cannot read " + key);
+  im->module_hashes[key] = hash64(src);
   lua_State* T = lua_newthread(L);
   luaL_sandboxthread(T);
   set_kinex_env(L, im, T, false);
@@ -415,6 +465,70 @@ int l_require(lua_State* L) {
   lua_pushvalue(L, -1);
   lua_setfield(L, modules_top, key.c_str());
   return 1;
+}
+
+// ---- deterministic math ------------------------------------------------------
+// The system libm differs between platforms (Windows, Android); these replace
+// the transcendental functions of `math` with d3::detmath (same bits everywhere).
+
+double det_sinh(double x) {
+  if (std::fabs(x) < 0.125) {  // series: exp(x) - exp(-x) would cancel
+    const double z = x * x;
+    return x * (1.0 + z / 6.0 * (1.0 + z / 20.0 * (1.0 + z / 42.0 * (1.0 + z / 72.0))));
+  }
+  return 0.5 * detmath::exp(x) - 0.5 * detmath::exp(-x);
+}
+double det_cosh(double x) { return 0.5 * detmath::exp(x) + 0.5 * detmath::exp(-x); }
+double det_tanh(double x) {
+  if (std::isnan(x)) return x;
+  if (std::fabs(x) > 20.0) return x > 0 ? 1.0 : -1.0;
+  return det_sinh(x) / det_cosh(x);
+}
+
+template <double (*F)(double)>
+int l_math1(lua_State* L) {
+  lua_pushnumber(L, F(luaL_checknumber(L, 1)));
+  return 1;
+}
+template <double (*F)(double, double)>
+int l_math2(lua_State* L) {
+  lua_pushnumber(L, F(luaL_checknumber(L, 1), luaL_checknumber(L, 2)));
+  return 1;
+}
+int l_math_log(lua_State* L) {  // math.log(x [, base])
+  const double x = luaL_checknumber(L, 1);
+  double r = 0.0;
+  if (lua_isnoneornil(L, 2)) {
+    r = detmath::log(x);
+  } else {
+    const double base = luaL_checknumber(L, 2);
+    if (base == 2.0) r = detmath::log2(x);
+    else if (base == 10.0) r = detmath::log10(x);
+    else r = detmath::log(x) / detmath::log(base);
+  }
+  lua_pushnumber(L, r);
+  return 1;
+}
+
+void install_deterministic_math(lua_State* L) {
+  lua_getglobal(L, "math");
+  if (!lua_istable(L, -1)) {
+    lua_pop(L, 1);
+    return;
+  }
+  const struct {
+    const char* name;
+    lua_CFunction fn;
+  } fns[] = {{"sin", l_math1<detmath::sin>},     {"cos", l_math1<detmath::cos>},   {"tan", l_math1<detmath::tan>},
+             {"asin", l_math1<detmath::asin>},   {"acos", l_math1<detmath::acos>}, {"atan", l_math1<detmath::atan>},
+             {"atan2", l_math2<detmath::atan2>}, {"exp", l_math1<detmath::exp>},   {"log10", l_math1<detmath::log10>},
+             {"pow", l_math2<detmath::pow>},     {"sqrt", l_math1<detmath::sqrt>}, {"sinh", l_math1<det_sinh>},
+             {"cosh", l_math1<det_cosh>},        {"tanh", l_math1<det_tanh>},      {"log", l_math_log}};
+  for (const auto& f : fns) {
+    lua_pushcfunction(L, f.fn, f.name);
+    lua_setfield(L, -2, f.name);
+  }
+  lua_pop(L, 1);
 }
 
 int push_dt(lua_State* L, const void* p) {
@@ -449,6 +563,7 @@ LuauVM::LuauVM() : impl_(std::make_unique<Impl>()) {
   lua_callbacks(L_)->userdata = impl_.get();
   lua_callbacks(L_)->interrupt = interrupt_cb;
   luaL_openlibs(L_);
+  install_deterministic_math(L_);
   seed_random(1);  // luaopen_math seeds from time(), clock() and an address: not deterministic
   // Remove everything that reaches outside the sandbox or breaks it.
   for (const char* g : {"os", "io", "debug", "getfenv", "setfenv", "loadstring", "dofile", "load", "loadfile",
@@ -580,7 +695,10 @@ std::set<std::string> load_script_effects(const fs::path& project_root, std::str
   return out;
 }
 
-void LuauVM::report(const ScriptInst* inst, const std::string& raw) {
+void LuauVM::report(const ScriptInst* inst, const std::string& raw_in) {
+  // Cut first: std::regex recurses per character and overflows the stack on a
+  // megabyte-long error message.
+  std::string raw = raw_in.substr(0, kMaxErrorBytes + 600);
   ScriptError e;
   if (inst) {
     e.entity = inst->entity;
@@ -596,7 +714,15 @@ void LuauVM::report(const ScriptInst* inst, const std::string& raw) {
   } else {
     e.message = raw;
   }
+  if (e.message.size() > kMaxErrorBytes || raw_in.size() > raw.size()) {
+    e.message.resize(std::min(e.message.size(), kMaxErrorBytes));
+    e.message += " ...[truncated]";
+  }
+  if (e.file.size() > 512) e.file.resize(512);
   Log::error("script error: {}", e.text());
+  ++errors_total_;
+  // A script that fails every step must not grow the process: keep the newest.
+  if (errors_.size() >= kMaxErrors) errors_.erase(errors_.begin(), errors_.begin() + (errors_.size() - kMaxErrors + 1));
   errors_.push_back(std::move(e));
 }
 
@@ -664,7 +790,7 @@ bool LuauVM::load_script(EntityId entity, const std::string& entity_name, const 
   const std::string chunk = rel_name(impl_->root, full);
   inst.file = chunk;
   const bool ok = run_chunk(inst, chunk, src);
-  scripts_.push_back(std::move(inst));  // handlers connected before an error still count
+  add_instance(std::move(inst));  // handlers connected before an error still count
   return ok;
 }
 
@@ -675,8 +801,65 @@ bool LuauVM::run_string(EntityId entity, const std::string& entity_name, const s
   inst.name = entity_name;
   inst.file = chunk_name;
   const bool ok = run_chunk(inst, chunk_name, source);
-  scripts_.push_back(std::move(inst));
+  add_instance(std::move(inst));
   return ok;
+}
+
+void LuauVM::add_instance(ScriptInst inst) {
+  // Entity id order (stable for several scripts of one entity), whatever the load order.
+  auto at = std::upper_bound(scripts_.begin(), scripts_.end(), inst.entity,
+                             [](EntityId id, const ScriptInst& s) { return id < s.entity; });
+  scripts_.insert(at, std::move(inst));
+}
+
+std::size_t LuauVM::unload_script(EntityId entity) {
+  std::size_t removed = 0;
+  for (auto it = scripts_.begin(); it != scripts_.end();) {
+    if (it->entity != entity) {
+      ++it;
+      continue;
+    }
+    // Dropping the references lets the GC collect the script's environment and handlers.
+    if (it->env_ref) lua_unref(L_, it->env_ref);
+    if (it->touched_ref) lua_unref(L_, it->touched_ref);
+    if (it->heartbeat_ref) lua_unref(L_, it->heartbeat_ref);
+    it = scripts_.erase(it);
+    ++removed;
+  }
+  return removed;
+}
+
+bool LuauVM::has_script(EntityId entity) const {
+  return std::any_of(scripts_.begin(), scripts_.end(), [&](const ScriptInst& s) { return s.entity == entity; });
+}
+
+bool LuauVM::modules_changed() const {
+  for (const auto& [key, hash] : impl_->module_hashes) {
+    fs::path full;
+    std::string err, src;
+    if (!resolve_inside(impl_->root, key, full, err) || !read_file(full, src) || hash64(src) != hash) return true;
+  }
+  return false;
+}
+
+void LuauVM::clear_modules() {
+  lua_unref(L_, impl_->modules_ref);
+  lua_newtable(L_);
+  impl_->modules_ref = lua_ref(L_, -1);
+  lua_pop(L_, 1);
+  impl_->module_hashes.clear();
+}
+
+std::uint64_t LuauVM::budget_trips() const { return impl_->budget_trips; }
+
+void LuauVM::set_deadline_in_ms(double ms) {
+  if (ms < 0.0) {
+    impl_->hard_deadline_active = false;
+    return;
+  }
+  impl_->hard_deadline_active = true;
+  impl_->hard_deadline =
+      std::chrono::steady_clock::now() + std::chrono::microseconds(static_cast<long long>(ms * 1000.0));
 }
 
 void LuauVM::fire(const ScriptInst& inst, int signal_ref, int (*push_args)(lua_State*, const void*), const void* arg) {

@@ -6,7 +6,10 @@
 //  * the session is confined to one project folder (Context::fs_root); no folder
 //    = refuse to start; a drive root is refused too;
 //  * every path goes through resolve_inside: "..", absolute, drive letters, UNC,
-//    device names, ':' streams and symlinks leading out are rejected;
+//    backslashes, device names, ':' streams and symlinks leading out are rejected
+//    (the same rules on every OS);
+//  * project scripts run only once a tool needs the live simulation
+//    (playtest_step, physics.*), never for opening, reading or editing a project;
 //  * only commands whose effects are in `allowed_effects` are exposed
 //    (default: scene.write, fs.read, fs.write, journal.write, physics.write, project.write —
 //    no process.run, no net);
@@ -77,6 +80,7 @@ class McpServer {
   nlohmann::json initialize(const nlohmann::json& params);
   nlohmann::json tools_list() const;
   nlohmann::json tools_call(const nlohmann::json& params, bool& has_error, int& err_code, std::string& err_msg);
+  nlohmann::json run_tool(const ToolDef& tool, const nlohmann::json& args);
   nlohmann::json run_command(const std::string& command, const nlohmann::json& args);
   nlohmann::json run_meta(const ToolDef& tool, const nlohmann::json& args);
   nlohmann::json text_result(std::string text, bool is_error) const;
@@ -95,6 +99,7 @@ class McpServer {
   ToolTable tools_;
   std::vector<GuideTopic> guides_;
   bool started_ = false;
+  std::string protocol_ = kLatestProtocol;  // what initialize agreed on
 };
 
 // `kinex --mcp <project_dir>`: serves on the process stdin/stdout. Before serving,

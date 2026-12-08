@@ -9,6 +9,15 @@ namespace {
 
 constexpr std::size_t kRingSize = 2048;
 
+// Cuts at a UTF-8 character boundary and says how much was dropped.
+void cap_line(std::string& m, std::size_t total) {
+  if (m.size() <= Log::kMaxLineBytes) return;
+  std::size_t n = Log::kMaxLineBytes;
+  while (n > 0 && (static_cast<unsigned char>(m[n]) & 0xC0) == 0x80) --n;
+  m.resize(n);
+  m += " ...[truncated, " + std::to_string(total) + " bytes]";
+}
+
 struct LogState {
   std::mutex mu;
   Log::Sink sink;
@@ -60,7 +69,12 @@ void escape_controls(std::string& m) {
 }  // namespace
 
 void Log::write(LogLevel level, std::string message) {
+  // One line is capped (the ring keeps 2048 of them): a script printing huge
+  // strings cannot grow the process. Cut before escaping (bounded work), again after.
+  const std::size_t total = message.size();
+  cap_line(message, total);
   escape_controls(message);
+  cap_line(message, total);
   LogState& s = state();
   std::lock_guard lock(s.mu);
   std::string line = std::string("[") + log_level_name(level) + "] " + message;

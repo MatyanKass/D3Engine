@@ -34,6 +34,10 @@ class Log {
     write(LogLevel::Error, std::format(fmt, std::forward<A>(args)...));
   }
 
+  // Longest message kept for one line; the rest is cut and replaced by
+  // " ...[truncated, N bytes]" (N = original size).
+  static constexpr std::size_t kMaxLineBytes = 4096;
+
   static void write(LogLevel level, std::string message);
   // nullptr restores the default stderr sink.
   static void set_sink(Sink sink);

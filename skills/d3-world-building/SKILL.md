@@ -15,7 +15,8 @@ or any other generator to lay out terrain, levels or props.
 
 Instead:
 
-1. Use the **world editor commands**: `scene_create_entity`, `scene_set`, `scene_delete_entity` (later also
+1. Use the **world editor commands**: `scene_create_entity`, `scene_set`, `scene_delete_entity` (in builds that
+   list one tool per group: tool `scene` with `action` `create_entity` / `set` / `delete_entity`; later also
    `tilemap.*`, `scene.place`, `scene.scatter` with preview), placing each important thing deliberately.
 2. Use the **model editor**, or make the asset in **Blender** (sprites / atlases rendered there) and import it.
 3. **Check with `screenshot` after each step.** Look at the picture, not only at the numbers. If it looks wrong,

@@ -83,11 +83,24 @@ bool reject_unsafe_form(const std::string& user_path, const fs::path& user, std:
     error = "path '" + user_path + "' is absolute; use a path relative to the project folder";
     return true;
   }
+  // Projects move between Windows and Android, so a path must mean the same on
+  // both: '\\' (a separator on one, a plain character on the other) and ':' are
+  // refused on every OS.
+  if (user_path.find('\\') != std::string::npos) {
+    error = "path '" + user_path + "' contains a backslash; use '/' between folders";
+    return true;
+  }
   if (user_path.find(':') != std::string::npos) {
     error = "path '" + user_path + "' contains ':' (drive letters and alternate streams are not allowed)";
     return true;
   }
   for (const auto& part : user) {
+    // Windows drops trailing dots and spaces ("x. " is "x", ".. " is ".."): never portable.
+    const std::string name = utf8(part);
+    if (name != "." && name != ".." && !name.empty() && (name.back() == '.' || name.back() == ' ')) {
+      error = "path '" + user_path + "' has a folder or file name ending in '.' or a space";
+      return true;
+    }
     if (is_device_name(part)) {
       error = "path '" + user_path + "' names a reserved device ('" + utf8(part) + "')";
       return true;
@@ -110,18 +123,47 @@ bool resolve_inside(const fs::path& root, const std::string& user_path, fs::path
     return false;
   }
   if (reject_unsafe_form(user_path, user, error)) return false;
+  // ".." is folded lexically BEFORE the file system is consulted, so the path
+  // that is checked below is the path that is used: "missing/../link/x" becomes
+  // "link/x" and the link is then examined (weakly_canonical alone would skip it).
+  const fs::path norm = user.lexically_normal();
+  for (const auto& part : norm) {
+    if (part == "..") {
+      error = "path '" + user_path + "' is outside the project folder";
+      return false;
+    }
+  }
   const fs::path canon_root = fs::weakly_canonical(fs::absolute(root, ec), ec);
   if (ec) {
     error = "cannot resolve project root: " + ec.message();
     return false;
   }
-  const fs::path candidate = fs::weakly_canonical(canon_root / user, ec);
+  auto inside = [&](const fs::path& p) {
+    const fs::path rel = p.lexically_relative(canon_root);
+    return !rel.empty() && *rel.begin() != "..";
+  };
+  // Every existing prefix must resolve (links, junctions) to a place inside the
+  // root. The first missing component ends the walk: what follows does not exist
+  // and has no "..", so it cannot leave the root.
+  fs::path walk = canon_root;
+  for (const auto& part : norm) {
+    if (part.empty() || part == ".") continue;
+    walk /= part;
+    const fs::file_status st = fs::symlink_status(walk, ec);
+    if (ec || st.type() == fs::file_type::not_found) break;
+    const fs::path real = fs::canonical(walk, ec);  // fails for a dangling link: refuse it too
+    if (ec || !inside(real)) {
+      error = "path '" + user_path + "' is outside the project folder (a link leads out of it)";
+      return false;
+    }
+  }
+  ec.clear();
+  const fs::path candidate = fs::weakly_canonical(canon_root / norm, ec);
   if (ec) {
     error = "cannot resolve path '" + user_path + "': " + ec.message();
     return false;
   }
-  const fs::path rel = candidate.lexically_relative(canon_root);
-  if (rel.empty() || *rel.begin() == "..") {
+  if (!inside(candidate)) {
     error = "path '" + user_path + "' is outside the project folder";
     return false;
   }
