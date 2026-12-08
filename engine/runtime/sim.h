@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -52,6 +53,11 @@ class Sim {
 
   // One fixed step of dt seconds; returns the begin contacts of this step.
   std::vector<Contact2> step(double dt);
+  // Rebuilds the physics world from the scene as it is now, keeping every body's
+  // velocity. A world built this way and a copy built the same way then evolve
+  // identically, which is what makes `predict` agree with the playtest. Pairs that
+  // are already touching do not get a second begin-touch event.
+  bool cold_restart(std::string& error);
 
   // Wall time of the last step() (ms): physics = step + write-back, scripts = Touched + Heartbeat.
   struct StepTiming {
@@ -78,6 +84,8 @@ class Sim {
   };
   std::map<EntityId, LoadedScript> loaded_;
   StepTiming timing_;
+  // Begin-touch events to drop on the next step: pairs that were touching before a cold restart.
+  std::set<std::pair<EntityId, EntityId>> suppress_;
 };
 
 }  // namespace d3

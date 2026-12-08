@@ -47,13 +47,18 @@ void register_journal_commands(Registry& reg) {
 
   reg.add(CommandDesc{
       "journal.undo", "journal", "Undo the last undoable command of a human or agent (script calls are never on the undo stack). "
-      "Recorded with your author.",
-      json::parse(R"({"type":"object","properties":{},"additionalProperties":false})"),
+      "Recorded with your author. `of`: undo the newest command of that author only, skipping newer ones of "
+      "others; fails with Conflict (changing nothing) if someone else changed the same entities later.",
+      json::parse(R"J({"type":"object","properties":{"of":{"enum":["human","agent","file"],
+        "description":"whose newest command to undo; absent = the newest of anyone"}},"additionalProperties":false})J"),
       json::parse(R"({"type":"object","properties":{"undone":{"type":"integer"},"command":{"type":"string"}}})"),
       {"journal.write"}, false,
-      [](Context& ctx, const json&) {
+      [](Context& ctx, const json& p) {
         if (Result r = need_journal(ctx); !r.ok) return r;
-        return ctx.journal->undo(ctx, ctx.author);
+        if (!p.contains("of")) return ctx.journal->undo(ctx, ctx.author);
+        Author of = Author::Agent;
+        parse_author(p["of"].get<std::string>(), of);
+        return ctx.journal->undo_of(ctx, ctx.author, of);
       },
       nullptr});
 

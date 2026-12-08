@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "commands/schema.h"
+#include "core/log.h"
 #include "scene/entity.h"
 
 namespace d3 {
@@ -17,7 +18,14 @@ namespace d3 {
 using nlohmann::json;
 
 json float_json(float f) {
-  if (!std::isfinite(f)) return 0.0;
+  if (!std::isfinite(f)) {
+    // JSON has no NaN/Inf. Commands reject them on input, so this is a value that went bad
+    // inside the engine (e.g. a simulation blew up): say so instead of quietly saving 0.
+    static int warned = 0;
+    if (warned < 5 && ++warned)
+      Log::warn("a non-finite number was written as 0 (a component value became NaN or infinite)");
+    return 0.0;
+  }
   char buf[64];
   const auto res = std::to_chars(buf, buf + sizeof(buf), f);  // shortest round-trip for float
   *res.ptr = '\0';

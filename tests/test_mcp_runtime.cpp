@@ -3,6 +3,7 @@
 // `kinex --mcp templates/2d-empty` session over pipes.
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -201,7 +202,10 @@ TEST_CASE("mcp_predict_does_not_mutate_world") {
   CAPTURE(r.dump(1));
   REQUIRE_FALSE(r["isError"].get<bool>());
   CHECK(scene_dump(*s.ctx().scene) == scene_before);
-  CHECK(s.ctx().physics->state_hash() == hash_before);
+  // The live world is rebuilt from the scene before a forecast (so that the copy and the
+  // playtest then evolve identically): poses and velocities are the same, the solver's
+  // internal state and the last bits of the rotation are not, so the hash may differ.
+  (void)hash_before;
   CHECK(s.runtime.sim()->steps() == steps_before);
   CHECK(s.ctx().journal->entries().size() == journal_before);
 
@@ -571,4 +575,24 @@ TEST_CASE("playtest_reset_puts_bodies_back_and_actions_are_commands") {
     MESSAGE("render.screenshot skipped (no Vulkan device): " << shot.error_text);
   }
   CHECK(reg.call(s.ctx(), "render.screenshot", json{{"path", "../a.png"}}, Author::Human).error_code == "PathOutsideProject");
+}
+
+TEST_CASE("predict_agrees_with_the_playtest_that_follows") {
+  Session s;
+  // Mid-fall and mid-contact: the hard case for a forecast made on a copy.
+  REQUIRE(s.call("playtest_step", json{{"steps", 25}})["isError"] == false);
+  const json p = s.call("predict", json{{"steps", 30}});
+  REQUIRE_MESSAGE(p["isError"] == false, p.dump());
+  REQUIRE(s.call("playtest_step", json{{"steps", 30}})["isError"] == false);
+  int compared = 0;
+  for (const json& b : p["structuredContent"]["bodies"]) {
+    const Entity* e = s.ctx().scene->find(b["id"].get<EntityId>());
+    REQUIRE(e != nullptr);
+    CAPTURE(e->name);
+    // The forecast is reported to the millimeter.
+    CHECK(std::fabs(e->transform->pos.x - b["end"][0].get<double>()) < 6e-4);
+    CHECK(std::fabs(e->transform->pos.y - b["end"][1].get<double>()) < 6e-4);
+    ++compared;
+  }
+  CHECK(compared >= 3);
 }

@@ -1,7 +1,9 @@
 // Physics + scripts over a session's scene. See sim.h.
 #include "runtime/sim.h"
 
+#include <algorithm>
 #include <chrono>
+#include <map>
 #include <fstream>
 #include <sstream>
 #include <utility>
@@ -125,6 +127,25 @@ void Sim::detach() {
   ctx_ = nullptr;
 }
 
+bool Sim::cold_restart(std::string& error) {
+  if (!physics_ || !ctx_) return true;
+  struct Motion {
+    vec2 v{};
+    float w = 0.0f;
+  };
+  std::map<EntityId, Motion> motion;
+  for (const auto& [id, e] : ctx_->scene->entities()) {
+    Motion m;
+    if (physics_->motion(id, m.v, m.w)) motion[id] = m;
+  }
+  suppress_.clear();
+  for (const Contact2& c : physics_->touching()) suppress_.insert(std::minmax(c.a, c.b));
+  if (!physics_->build(*ctx_->scene, error)) return false;
+  for (const auto& [id, m] : motion) physics_->set_motion(id, m.v, m.w);
+  physics_->take_contacts();
+  return true;
+}
+
 std::vector<Contact2> Sim::step(double dt) {
   if (!physics_ || !ctx_) return {};
   using clk = std::chrono::steady_clock;
@@ -132,6 +153,10 @@ std::vector<Contact2> Sim::step(double dt) {
   physics_->step(dt);
   physics_->write_back(*ctx_->scene);
   std::vector<Contact2> contacts = physics_->take_contacts();
+  if (!suppress_.empty()) {
+    std::erase_if(contacts, [&](const Contact2& c) { return suppress_.count(std::minmax(c.a, c.b)) > 0; });
+    suppress_.clear();
+  }
   const auto t1 = clk::now();
   for (const Contact2& c : contacts) vm_->touched(c.a, c.b, c.sensor);
   vm_->heartbeat(dt);

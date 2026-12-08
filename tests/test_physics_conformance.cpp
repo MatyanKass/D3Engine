@@ -465,3 +465,29 @@ TEST_CASE("conformance_children_follow_moving_parents") {
     CHECK_FALSE(p->raycast({0.0f, 3.0f}, {0.0f, -3.0f}).hit);  // nothing left behind at the start
   }
 }
+
+TEST_CASE("conformance_touching_lists_current_pairs") {
+  for (const auto& b : backends()) {
+    CAPTURE(b.name);
+    Scene s;
+    const EntityId floor = add_floor(s);
+    const EntityId box = add_body(s, "Box", {0.0f, 0.6f}, ColliderShape::Box, 0.5f);
+    const EntityId far = add_body(s, "Far", {8.0f, 30.0f}, ColliderShape::Box, 0.5f);
+    auto p = make(b.name);
+    std::string err;
+    REQUIRE(p->build(s, err));
+    steps(*p, 90);
+    const auto pairs = p->touching();
+    if (pairs.empty()) {
+      MESSAGE("backend has no touching(): begin-touch events may repeat after a rebuild");
+      continue;
+    }
+    bool box_floor = false, far_any = false;
+    for (const Contact2& c : pairs) {
+      box_floor = box_floor || std::set<EntityId>{c.a, c.b} == std::set<EntityId>{box, floor};
+      far_any = far_any || c.a == far || c.b == far;
+    }
+    CHECK(box_floor);        // resting on the floor
+    CHECK_FALSE(far_any);    // still in the air
+  }
+}

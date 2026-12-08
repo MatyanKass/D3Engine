@@ -165,10 +165,28 @@ bool write_text_if_changed(const fs::path& file, const std::string& text, std::s
     ss << in.rdbuf();
     if (ss.str() == text) return true;
   }
-  std::ofstream out(file, std::ios::binary | std::ios::trunc);
-  out.write(text.data(), static_cast<std::streamsize>(text.size()));
-  if (!out) {
-    error = "cannot write " + u8s(file);
+  // Write next to the file and rename over it: a crash or a full disk leaves the old
+  // file intact instead of a half-written one.
+  fs::path tmp = file;
+  tmp += ".kinex-tmp";
+  if (!plain_or_absent(tmp, fs::file_type::regular)) {
+    error = "refusing to write " + u8s(tmp.filename()) + ": it is a link or not a regular file";
+    return false;
+  }
+  {
+    std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+    out.write(text.data(), static_cast<std::streamsize>(text.size()));
+    out.flush();
+    if (!out) {
+      fs::remove(tmp, ec);
+      error = "cannot write " + u8s(file);
+      return false;
+    }
+  }
+  fs::rename(tmp, file, ec);
+  if (ec) {
+    fs::remove(tmp, ec);
+    error = "cannot replace " + u8s(file) + ": " + ec.message();
     return false;
   }
   return true;

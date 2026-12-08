@@ -282,3 +282,70 @@ TEST_CASE("bridge_uses_images_light_maps_and_invisible_occluders") {
   view.width = 0;
   CHECK_FALSE(build_layer_stack(s.scene, view, nullptr, stack, map, err));
 }
+
+TEST_CASE("undo_of_one_author_skips_others_and_reports_conflicts") {
+  Session s;
+  auto as = [&](Author who, const char* name, json params) {
+    const Result r = s.reg.call(s.ctx, name, params, who);
+    REQUIRE_MESSAGE(r.ok, r.error_text);
+    return r;
+  };
+  const EntityId a = as(Author::Agent, "scene.create_entity", json{{"name", "A"}}).value["id"].get<EntityId>();
+  const EntityId b = as(Author::Human, "scene.create_entity", json{{"name", "B"}}).value["id"].get<EntityId>();
+  as(Author::Agent, "scene.set", json{{"id", a}, {"name", "A by agent"}});
+  as(Author::Human, "scene.set", json{{"id", b}, {"name", "B by human"}});
+
+  // "Roll back what the agent did": its newest command, although the human's is newer.
+  Result r = s.reg.call(s.ctx, "journal.undo", json{{"of", "agent"}}, Author::Human);
+  REQUIRE_MESSAGE(r.ok, r.error_text);
+  CHECK(s.scene.find(a)->name == "A");
+  CHECK(s.scene.find(b)->name == "B by human");  // untouched
+  CHECK(s.journal.entries().back().author == Author::Human);  // who asked is recorded
+
+  // The human then edits the agent's entity: undoing the agent's creation alone would wipe that edit.
+  as(Author::Human, "scene.set", json{{"id", a}, {"name", "A fixed by human"}});
+  r = s.reg.call(s.ctx, "journal.undo", json{{"of", "agent"}}, Author::Human);
+  CHECK(r.error_code == "Conflict");
+  CHECK(r.error_text.find("human") != std::string::npos);
+  CHECK(s.scene.find(a) != nullptr);  // nothing was changed
+  CHECK(s.scene.find(a)->name == "A fixed by human");
+  CHECK(s.reg.call(s.ctx, "journal.undo", json{{"of", "file"}}, Author::Human).error_code == "NothingToUndo");
+  CHECK(s.reg.call(s.ctx, "journal.undo", json{{"of", "script"}}, Author::Human).error_code == "InvalidParams");
+}
+
+TEST_CASE("undo_of_create_refuses_to_take_foreign_children") {
+  Session s;
+  const EntityId parent = s.call("scene.create_entity", json{{"name", "Parent"}}).value["id"].get<EntityId>();
+  // A child that appears outside the journal (a file edit, a simulation).
+  const EntityId child = s.scene.create("Child", parent);
+  const Result r = s.journal.undo();
+  CHECK(r.error_code == "Conflict");
+  CHECK(s.scene.find(parent) != nullptr);
+  CHECK(s.scene.find(child) != nullptr);
+  s.scene.destroy(child);
+  CHECK(s.journal.undo().ok);
+  CHECK(s.scene.find(parent) == nullptr);
+}
+
+TEST_CASE("scene_files_are_replaced_atomically") {
+  TempDir t;
+  Session s;
+  build_building(s);
+  std::string err;
+  REQUIRE_MESSAGE(save_scene_folder(s.scene, t.path / "sc", err), err);
+  REQUIRE(s.call("scene.set", json{{"id", 2}, {"name", "Renamed"}}).ok);
+  REQUIRE_MESSAGE(save_scene_folder(s.scene, t.path / "sc", err), err);
+  int leftovers = 0;
+  for (const auto& f : fs::recursive_directory_iterator(t.path))
+    if (f.path().extension() == ".kinex-tmp") ++leftovers;
+  CHECK(leftovers == 0);
+  // A stale temp file that is a symlink is not followed.
+  std::error_code ec;
+  fs::create_symlink(t.path / "elsewhere.txt", t.path / "sc" / "scene.json.kinex-tmp", ec);
+  if (!ec) {
+    REQUIRE(s.call("scene.set", json{{"id", 2}, {"name", "Again"}}).ok);
+    s.scene.name = "other";  // forces scene.json to be rewritten
+    CHECK_FALSE(save_scene_folder(s.scene, t.path / "sc", err));
+    CHECK_FALSE(fs::exists(t.path / "elsewhere.txt"));
+  }
+}

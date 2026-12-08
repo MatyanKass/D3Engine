@@ -105,6 +105,13 @@ void register_scene_commands(Registry& reg) {
       [](Context& ctx, const json& u) {
         if (!ctx.scene) return no_scene();
         const EntityId id = u["id"].get<EntityId>();
+        // The command created one entity. Children it has now were added by later commands
+        // (undone before this one in a plain undo) or outside the journal; deleting them
+        // here could not be redone, so refuse instead of losing them.
+        if (const Entity* e = ctx.scene->find(id); e && !e->children.empty())
+          return Result::failure("Conflict", "entity " + std::to_string(id) + " '" + e->name + "' has " +
+                                                 std::to_string(e->children.size()) +
+                                                 " child entities now; undo or delete them first");
         ctx.touch(id);
         ctx.scene->destroy(id);
         return Result::success();

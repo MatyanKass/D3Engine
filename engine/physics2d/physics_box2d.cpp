@@ -217,6 +217,37 @@ class PhysicsBox2D final : public IPhysics2D {
 
   std::vector<Contact2> take_contacts() override { return std::exchange(contacts_, {}); }
 
+  std::vector<Contact2> touching() const override {
+    std::set<std::pair<std::pair<EntityId, EntityId>, bool>> pairs;  // sorted: deterministic
+    std::vector<b2ContactData> data;
+    std::vector<b2ShapeId> shapes, overlaps;
+    for (const auto& [id, b] : bodies_) {
+      data.resize(static_cast<std::size_t>(std::max(0, b2Body_GetContactCapacity(b.id))));
+      const int n = data.empty() ? 0 : b2Body_GetContactData(b.id, data.data(), static_cast<int>(data.size()));
+      for (int i = 0; i < n; ++i) {
+        if (data[static_cast<std::size_t>(i)].manifold.pointCount <= 0) continue;
+        const EntityId a = shape_entity(data[static_cast<std::size_t>(i)].shapeIdA),
+                       c = shape_entity(data[static_cast<std::size_t>(i)].shapeIdB);
+        if (a != kNoEntity && c != kNoEntity) pairs.insert({std::minmax(a, c), false});
+      }
+      shapes.resize(static_cast<std::size_t>(std::max(0, b2Body_GetShapeCount(b.id))));
+      const int ns = shapes.empty() ? 0 : b2Body_GetShapes(b.id, shapes.data(), static_cast<int>(shapes.size()));
+      for (int s = 0; s < ns; ++s) {
+        const b2ShapeId sh = shapes[static_cast<std::size_t>(s)];
+        if (!b2Shape_IsSensor(sh)) continue;
+        overlaps.resize(static_cast<std::size_t>(std::max(0, b2Shape_GetSensorCapacity(sh))));
+        const int no = overlaps.empty() ? 0 : b2Shape_GetSensorOverlaps(sh, overlaps.data(), static_cast<int>(overlaps.size()));
+        for (int k = 0; k < no; ++k) {
+          const EntityId other = shape_entity(overlaps[static_cast<std::size_t>(k)]);
+          if (other != kNoEntity) pairs.insert({std::minmax(id, other), true});
+        }
+      }
+    }
+    std::vector<Contact2> out;
+    for (const auto& [pair, sensor] : pairs) out.push_back({pair.first, pair.second, sensor});
+    return out;
+  }
+
   bool body_state(EntityId id, vec2& pos, float& rot, vec2& vel) const override {
     auto it = bodies_.find(id);
     if (it == bodies_.end()) return false;

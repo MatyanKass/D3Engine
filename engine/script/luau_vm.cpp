@@ -451,7 +451,12 @@ int l_require(lua_State* L) {
   std::string src;
   if (!read_file(full, src)) fail("require: cannot read " + key);
   im->module_hashes[key] = hash64(src);
-  lua_State* T = lua_newthread(L);
+  // The module's globals must come from the VM's shared environment, not from the script
+  // that happened to require it first (it would see that script's `script`, and every
+  // later requirer would share it): make its thread from the main state.
+  lua_State* main = lua_mainthread(L);
+  lua_State* T = lua_newthread(main);
+  lua_xmove(main, L, 1);  // keep the thread alive on our stack
   luaL_sandboxthread(T);
   set_kinex_env(L, im, T, false);
   if (!load_chunk(T, key, src, err)) fail(err);

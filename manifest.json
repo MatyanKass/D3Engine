@@ -58,7 +58,7 @@
       "undoable": false
     },
     {
-      "doc": "Undo the last undoable command of a human or agent (script calls are never on the undo stack). Recorded with your author.",
+      "doc": "Undo the last undoable command of a human or agent (script calls are never on the undo stack). Recorded with your author. `of`: undo the newest command of that author only, skipping newer ones of others; fails with Conflict (changing nothing) if someone else changed the same entities later.",
       "effects": [
         "journal.write"
       ],
@@ -66,7 +66,16 @@
       "name": "journal.undo",
       "params": {
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "of": {
+            "description": "whose newest command to undo; absent = the newest of anyone",
+            "enum": [
+              "human",
+              "agent",
+              "file"
+            ]
+          }
+        },
         "type": "object"
       },
       "result": {

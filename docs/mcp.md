@@ -86,6 +86,8 @@ a build without it answers `Error NotAvailable: ... not available in this build`
   take 250 ms. A script that is cut off makes the run depend on the machine's speed: the result then carries
   `deterministic: false`, `script_budget_exceeded: <count>` and a `BUDGET EXCEEDED` line; do not trust or
   compare such a run until the script is fixed.
+- Before a forecast the live physics world is rebuilt from the scene (velocities kept), the same way the copy
+  is built, so that `predict(N)` and the `playtest_step(N)` that follows agree.
 - `predict` copies the scene (and, if the simulation runs, its gravity and live velocities) into a private
   physics world and runs it; the real scene, physics, scripts and journal are untouched. It reports start/end
   positions, a sampled path per body, whether it ends at rest and the first contact of every pair. Scripts do

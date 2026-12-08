@@ -370,6 +370,25 @@ struct Renderer2D::Impl {
     }
   }
 
+  // D3 Graphics aborts the process when an allocation fails (D3_VK_CHECK), so ask
+  // first: is there a memory heap with room for `bytes` (and some headroom)?
+  bool memory_fits(std::uint64_t bytes) const {
+    VmaBudget budgets[VK_MAX_MEMORY_HEAPS]{};
+    vmaGetHeapBudgets(ctx.allocator, budgets);
+    const VkPhysicalDeviceMemoryProperties* mp = nullptr;
+    vmaGetMemoryProperties(ctx.allocator, &mp);
+    std::uint64_t best = 0;
+    for (uint32_t i = 0; mp && i < mp->memoryHeapCount; ++i)
+      if (budgets[i].budget > budgets[i].usage) best = std::max<std::uint64_t>(best, budgets[i].budget - budgets[i].usage);
+    return bytes <= best - best / 8;
+  }
+
+  // Loads every image the frame needs before the frame is recorded: an upload waits
+  // for the GPU queue, which must not happen in the middle of building a frame.
+  void prewarm_textures(const Frame2D& frame) {
+    for (const SpriteDraw& s : frame.sprites) texture_for(s.image);
+  }
+
   Tex* add_texture(const std::string& key, int w, int h, const std::vector<std::uint8_t>& rgba) {
     if (textures.size() >= kMaxTextures) {
       tex_error = "too many textures (max " + std::to_string(kMaxTextures) + ")";
@@ -379,6 +398,11 @@ struct Renderer2D::Impl {
     if (need > tex_budget || tex_bytes > tex_budget - need) {
       tex_error = std::format("texture memory budget exceeded: '{}' needs {:.1f} MB, {:.1f} of {:.1f} MB in use", key,
                               double(need) / 1048576.0, double(tex_bytes) / 1048576.0, double(tex_budget) / 1048576.0);
+      Log::error("render2d: {}", tex_error);
+      return nullptr;
+    }
+    if (!memory_fits(need)) {
+      tex_error = std::format("not enough graphics memory for '{}' ({:.1f} MB)", key, double(need) / 1048576.0);
       Log::error("render2d: {}", tex_error);
       return nullptr;
     }
@@ -838,6 +862,11 @@ bool Renderer2D::render_offscreen(const Frame2D& frame, int width, int height, s
   const VkDeviceSize bytes = VkDeviceSize(width) * VkDeviceSize(height) * 4;
   if (!m.ensure_readback(bytes)) return false;
   vkWaitForFences(m.ctx.device, 1, &m.fence, VK_TRUE, UINT64_MAX);
+  if (!(m.color.image && int(m.color.width) == width && int(m.color.height) == height) && !m.memory_fits(bytes)) {
+    Log::error("render2d: not enough graphics memory for a {}x{} frame", width, height);
+    return false;
+  }
+  m.prewarm_textures(frame);
   m.ensure_target(width, height);
   m.begin_cmd();
   m.run_pre_passes();
@@ -892,6 +921,7 @@ Renderer2D::PresentResult Renderer2D::present(const Frame2D& frame, int dw, int 
     return PresentResult::Error;
   }
   const int W = int(m.sc_extent.width), H = int(m.sc_extent.height);
+  m.prewarm_textures(frame);
   m.ensure_target(W, H);
   const auto t1 = clk::now();
   m.begin_cmd();

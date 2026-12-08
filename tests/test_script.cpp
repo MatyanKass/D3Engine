@@ -511,3 +511,20 @@ TEST_CASE("luau_budget_trips_are_counted_and_deadline_applies") {
   CHECK(s.run("local x = 0 for i = 1, 1000 do x += i end"));
   CHECK(s.vm.budget_trips() == 21);
 }
+
+TEST_CASE("required_module_does_not_see_the_requiring_script") {
+  Session s;
+  // The module is shared by every script that requires it: it must not capture the
+  // environment (`script`, globals) of whichever script loaded it first.
+  s.dir.write("scripts/who.luau", "return { id = script and script.Id or -1, leak = leaked_global }");
+  CHECK(s.vm.run_string(7, "First", "scripts/a.luau", R"(
+    leaked_global = "from first"
+    local m = require("scripts/who")
+    assert(m.id == -1, "module saw the requirer's script: " .. tostring(m.id))
+    assert(m.leak == nil, "module saw the requirer's globals")
+  )"));
+  CHECK_MESSAGE(s.vm.errors().empty(), s.last_error());
+  // Engine API is still there for modules.
+  s.dir.write("scripts/api.luau", "return { ok = type(kinex.call) == 'function' and math.sin(0) == 0 }");
+  CHECK(s.run(R"(assert(require("scripts/api").ok))"));
+}

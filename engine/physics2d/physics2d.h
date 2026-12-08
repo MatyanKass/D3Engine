@@ -82,6 +82,10 @@ class IPhysics2D {
   virtual RayHit2 raycast(vec2 from, vec2 to) const = 0;
   // Begin-touch events since the last call, in a deterministic order.
   virtual std::vector<Contact2> take_contacts() = 0;
+  // Pairs that are touching right now (sensor overlaps included), each once, in a
+  // deterministic order. Lets the engine rebuild a world without replaying their
+  // begin-touch events. A backend without it returns nothing (events may repeat).
+  virtual std::vector<Contact2> touching() const { return {}; }
   // Pose and velocity of a body; false if the entity has no body.
   virtual bool body_state(EntityId id, vec2& pos, float& rot, vec2& vel) const = 0;
   // Live linear (m/s) and angular (rad/s) velocity; set_motion overrides them

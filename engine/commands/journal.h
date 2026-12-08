@@ -61,6 +61,10 @@ class Journal {
   Result redo(Author author = Author::Human);
   Result undo(Context& ctx, Author author);
   Result redo(Context& ctx, Author author);
+  // Undo the newest still-applied command issued by `of` (spec 4.11: "roll back what the
+  // agent did"), skipping newer commands of others. If a newer command of someone else
+  // touched the same entities, nothing is changed and the error is "Conflict", naming it.
+  Result undo_of(Context& ctx, Author author, Author of);
   bool can_undo() const { return !undo_stack_.empty(); }
   bool can_redo() const { return !redo_stack_.empty(); }
 
@@ -76,6 +80,7 @@ class Journal {
 
  private:
   JournalEntry* by_seq(std::uint64_t seq);
+  Result undo_at(Context& ctx, Author author, std::size_t stack_index);
   std::uint64_t push(JournalEntry e);
   void trim();
 

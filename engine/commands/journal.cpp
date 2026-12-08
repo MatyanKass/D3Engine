@@ -92,10 +92,35 @@ Result Journal::redo(Author author) {
 
 Result Journal::undo(Context& ctx, Author author) {
   if (undo_stack_.empty()) return Result::failure("NothingToUndo", "nothing to undo");
-  const std::uint64_t seq = undo_stack_.back();
+  return undo_at(ctx, author, undo_stack_.size() - 1);
+}
+
+Result Journal::undo_of(Context& ctx, Author author, Author of) {
+  for (std::size_t i = undo_stack_.size(); i-- > 0;) {
+    const JournalEntry* mine = by_seq(undo_stack_[i]);
+    if (!mine || mine->author != of) continue;
+    // Anything newer by someone else on the same entities would be silently overwritten.
+    for (std::size_t k = i + 1; k < undo_stack_.size(); ++k) {
+      const JournalEntry* later = by_seq(undo_stack_[k]);
+      if (!later || later->author == of) continue;
+      for (EntityId id : later->touched)
+        if (std::find(mine->touched.begin(), mine->touched.end(), id) != mine->touched.end())
+          return Result::failure("Conflict",
+                                 "'" + mine->command + "' (#" + std::to_string(mine->seq) + ") by " + author_name(of) +
+                                     " cannot be undone alone: entity " + std::to_string(id) + " was changed later by " +
+                                     author_name(later->author) + " with '" + later->command + "' (#" +
+                                     std::to_string(later->seq) + "); undo that first or use a plain undo");
+    }
+    return undo_at(ctx, author, i);
+  }
+  return Result::failure("NothingToUndo", std::string("nothing by ") + author_name(of) + " to undo");
+}
+
+Result Journal::undo_at(Context& ctx, Author author, std::size_t stack_index) {
+  const std::uint64_t seq = undo_stack_[stack_index];
   JournalEntry* target = by_seq(seq);
   if (!target) {  // cannot happen: trim() keeps the stacks inside the log
-    undo_stack_.pop_back();
+    undo_stack_.erase(undo_stack_.begin() + static_cast<std::ptrdiff_t>(stack_index));
     return Result::failure("NothingToUndo", "nothing to undo");
   }
   const std::string command = target->command;
@@ -111,7 +136,7 @@ Result Journal::undo(Context& ctx, Author author) {
   Result r = run_guarded(desc->undo, ctx, undo_data, command + " (undo)");
   if (!r.ok) return r;
 
-  undo_stack_.pop_back();
+  undo_stack_.erase(undo_stack_.begin() + static_cast<std::ptrdiff_t>(stack_index));
   redo_stack_.push_back(seq);
   target->undone = true;
 
