@@ -66,6 +66,13 @@ if(KINEX_WITH_LUAU)
   set(LUAU_BUILD_TESTS OFF CACHE INTERNAL "")
   set(LUAU_BUILD_WEB OFF CACHE INTERNAL "")
   FetchContent_MakeAvailable(luau)
+  # Script arithmetic is part of the deterministic simulation (spec 4.11): the VM
+  # and the compiler (constant folding) get the engine's floating-point rules.
+  foreach(_luau_target Luau.VM Luau.Compiler)
+    if(TARGET ${_luau_target})
+      d3_deterministic_fp(${_luau_target})
+    endif()
+  endforeach()
 endif()
 
 if(KINEX_WITH_RENDER)
