@@ -117,6 +117,359 @@
       "undoable": false
     },
     {
+      "doc": "Remove a layer's definition; its entities stay and fall back to the default layer settings.",
+      "effects": [
+        "scene.write"
+      ],
+      "group": "layer",
+      "name": "layer.delete",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "index": {
+            "description": "layer index",
+            "maximum": 100000,
+            "minimum": -100000,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "deleted": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": true
+    },
+    {
+      "doc": "Every layer of the scene, far to near: defined ones and layer indices used by entities, with their settings, entity and light counts, and the scene's light switch.",
+      "effects": [],
+      "group": "layer",
+      "name": "layer.list",
+      "params": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "ambient": {
+            "type": "array"
+          },
+          "layers": {
+            "type": "array"
+          },
+          "lighting": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Create or change a 2D+ layer: its depth z, thickness and the light/shadows sublayers. Only the given fields change. shadows: cast_receive (default) | cast | receive | none (light passes through). See guide topic 'layers'.",
+      "effects": [
+        "scene.write"
+      ],
+      "group": "layer",
+      "name": "layer.set",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "casts_onto": {
+            "description": "layers that receive its shadows; empty = all",
+            "items": {
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "integer"
+            },
+            "maxItems": 256,
+            "type": "array"
+          },
+          "facing": {
+            "description": "0 = brightness ignores the light's angle, 1 = full Lambert",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "index": {
+            "description": "layer index = Transform2D.layer of its entities",
+            "maximum": 100000,
+            "minimum": -100000,
+            "type": "integer"
+          },
+          "lit": {
+            "description": "false: drawn with its own colors, light ignored",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "name of the layer",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "proxy": {
+            "description": "layer that casts shadows instead of this one; null = itself",
+            "maximum": 100000,
+            "minimum": -100000,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "shadow_opacity": {
+            "description": "strength of its shadow",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "shadow_softness": {
+            "description": "multiplies the light size for shadows falling on this layer",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "shadow_tint": {
+            "description": "color of its shadow (linear RGB)",
+            "items": {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "shadows": {
+            "description": "how the layer takes part in the scene's shadows; none = light passes through",
+            "enum": [
+              "cast_receive",
+              "cast",
+              "receive",
+              "none"
+            ]
+          },
+          "skin": {
+            "description": "how deep in-layer light enters the layer's own solid things",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "number",
+            "x-units": "m"
+          },
+          "thickness": {
+            "description": "extent along the depth axis",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "number",
+            "x-units": "m"
+          },
+          "z": {
+            "description": "depth; larger = farther from the camera",
+            "maximum": 1000000,
+            "minimum": -1000000,
+            "type": "number",
+            "x-units": "m"
+          }
+        },
+        "required": [
+          "index"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "created": {
+            "type": "boolean"
+          },
+          "layer": {
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": true
+    },
+    {
+      "doc": "Why is it bright or dark here: for a point of a layer, every light's contribution without shadows, the share of it that arrives, and the layers that block it.",
+      "effects": [],
+      "group": "light2p",
+      "name": "light2p.probe",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "camera": {
+            "description": "entity with Camera2D; default: the first camera",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "height": {
+            "description": "pixels; default 360",
+            "maximum": 4096,
+            "minimum": 16,
+            "type": "integer"
+          },
+          "layer": {
+            "description": "layer the point belongs to",
+            "maximum": 100000,
+            "minimum": -100000,
+            "type": "integer"
+          },
+          "point": {
+            "description": "world point [x, y]",
+            "items": {
+              "maximum": 1000000000.0,
+              "minimum": -1000000000.0,
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array",
+            "x-units": "m"
+          },
+          "region": {
+            "description": "world rectangle [min_x, min_y, max_x, max_y] to frame instead of the camera",
+            "items": {
+              "maximum": 1000000000,
+              "minimum": -1000000000,
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array",
+            "x-units": "m"
+          },
+          "width": {
+            "description": "pixels; default 640",
+            "maximum": 4096,
+            "minimum": 16,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "point",
+          "layer"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "lighting": {
+            "type": "boolean"
+          },
+          "lights": {
+            "type": "array"
+          },
+          "lit": {
+            "type": "boolean"
+          },
+          "total": {
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Render the scene with the 2D+ light (layers with depth, light maps, shadows between layers) on the CPU and write a PNG. The exact reference: slow, meant for screenshots and for checking a scene. Returns timings and what each layer is.",
+      "effects": [
+        "fs.write"
+      ],
+      "group": "light2p",
+      "name": "light2p.render",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "camera": {
+            "description": "entity with Camera2D; default: the first camera",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "height": {
+            "description": "pixels; default 360",
+            "maximum": 4096,
+            "minimum": 16,
+            "type": "integer"
+          },
+          "path": {
+            "description": "PNG file to write, inside the project folder",
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "quality": {
+            "description": "fast = hard shadows, default = 4 samples per light, offline = 16",
+            "enum": [
+              "fast",
+              "default",
+              "offline"
+            ]
+          },
+          "region": {
+            "description": "world rectangle [min_x, min_y, max_x, max_y] to frame instead of the camera",
+            "items": {
+              "maximum": 1000000000,
+              "minimum": -1000000000,
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array",
+            "x-units": "m"
+          },
+          "width": {
+            "description": "pixels; default 640",
+            "maximum": 4096,
+            "minimum": 16,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "frame": {
+            "type": "array"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "layers": {
+            "type": "array"
+          },
+          "lights": {
+            "type": "integer"
+          },
+          "ms": {
+            "type": "number"
+          },
+          "path": {
+            "type": "string"
+          },
+          "rays": {
+            "type": "integer"
+          },
+          "steps": {
+            "type": "integer"
+          },
+          "width": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
       "doc": "Apply a linear impulse (N*s) to a dynamic body, at a world point or its center of mass. Not undoable (changes the running simulation).",
       "effects": [
         "physics.write"
@@ -640,6 +993,17 @@
                 "additionalProperties": false,
                 "description": "2D light source (D3 Graphics 2D light).",
                 "properties": {
+                  "casts_shadows": {
+                    "description": "2D+: whether this light casts shadows",
+                    "type": "boolean"
+                  },
+                  "depth": {
+                    "description": "2D+: offset along the depth axis from the layer's z",
+                    "maximum": 1000000.0,
+                    "minimum": -1000000.0,
+                    "type": "number",
+                    "x-units": "m"
+                  },
                   "dir": {
                     "description": "direction (beam/spot), local",
                     "items": {
@@ -651,12 +1015,19 @@
                     "minItems": 2,
                     "type": "array"
                   },
+                  "dir_depth": {
+                    "description": "2D+: depth component of dir (> 0 = into the scene)",
+                    "maximum": 1000000.0,
+                    "minimum": -1000000.0,
+                    "type": "number"
+                  },
                   "kind": {
                     "description": "light kind",
                     "enum": [
                       "point",
                       "beam",
-                      "spot"
+                      "spot",
+                      "sun"
                     ],
                     "type": "string"
                   },
@@ -677,6 +1048,13 @@
                     "maximum": 1000000000.0,
                     "minimum": 0.0,
                     "type": "number"
+                  },
+                  "radius": {
+                    "description": "2D+: source size, bigger = softer shadows",
+                    "maximum": 1000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "m"
                   },
                   "spectral": {
                     "description": "trace per wavelength (dispersion in glass)",
@@ -702,6 +1080,39 @@
                     "minimum": 0.0,
                     "type": "number",
                     "x-units": "m"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "LightMap2D": {
+                "additionalProperties": false,
+                "description": "2D+ light map: how the entity blocks light along the depth axis.",
+                "properties": {
+                  "depth_far": {
+                    "description": "end inside the layer slab (1 = far side)",
+                    "maximum": 1.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  "depth_near": {
+                    "description": "start inside the layer slab (0 = camera side)",
+                    "maximum": 1.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  "transmit": {
+                    "description": "light let through (0 = solid, 1 = empty, colored = glass)",
+                    "items": {
+                      "maximum": 1.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
                   }
                 },
                 "type": [
@@ -1134,6 +1545,7 @@
               "Collider2D",
               "Glass2D",
               "Light2D",
+              "LightMap2D",
               "Mirror2D",
               "RigidBody2D",
               "Script",
@@ -1379,6 +1791,17 @@
                 "additionalProperties": false,
                 "description": "2D light source (D3 Graphics 2D light).",
                 "properties": {
+                  "casts_shadows": {
+                    "description": "2D+: whether this light casts shadows",
+                    "type": "boolean"
+                  },
+                  "depth": {
+                    "description": "2D+: offset along the depth axis from the layer's z",
+                    "maximum": 1000000.0,
+                    "minimum": -1000000.0,
+                    "type": "number",
+                    "x-units": "m"
+                  },
                   "dir": {
                     "description": "direction (beam/spot), local",
                     "items": {
@@ -1390,12 +1813,19 @@
                     "minItems": 2,
                     "type": "array"
                   },
+                  "dir_depth": {
+                    "description": "2D+: depth component of dir (> 0 = into the scene)",
+                    "maximum": 1000000.0,
+                    "minimum": -1000000.0,
+                    "type": "number"
+                  },
                   "kind": {
                     "description": "light kind",
                     "enum": [
                       "point",
                       "beam",
-                      "spot"
+                      "spot",
+                      "sun"
                     ],
                     "type": "string"
                   },
@@ -1416,6 +1846,13 @@
                     "maximum": 1000000000.0,
                     "minimum": 0.0,
                     "type": "number"
+                  },
+                  "radius": {
+                    "description": "2D+: source size, bigger = softer shadows",
+                    "maximum": 1000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "m"
                   },
                   "spectral": {
                     "description": "trace per wavelength (dispersion in glass)",
@@ -1441,6 +1878,39 @@
                     "minimum": 0.0,
                     "type": "number",
                     "x-units": "m"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "LightMap2D": {
+                "additionalProperties": false,
+                "description": "2D+ light map: how the entity blocks light along the depth axis.",
+                "properties": {
+                  "depth_far": {
+                    "description": "end inside the layer slab (1 = far side)",
+                    "maximum": 1.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  "depth_near": {
+                    "description": "start inside the layer slab (0 = camera side)",
+                    "maximum": 1.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  "transmit": {
+                    "description": "light let through (0 = solid, 1 = empty, colored = glass)",
+                    "items": {
+                      "maximum": 1.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
                   }
                 },
                 "type": [
@@ -1735,6 +2205,47 @@
         "properties": {
           "entity": {
             "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": true
+    },
+    {
+      "doc": "The scene's light switch and ambient light. enabled=false: light is not processed at all, everything is drawn with its own colors.",
+      "effects": [
+        "scene.write"
+      ],
+      "group": "scene",
+      "name": "scene.set_lighting",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "ambient": {
+            "description": "light every lit layer gets regardless of sources (linear RGB)",
+            "items": {
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "enabled": {
+            "description": "process light at all",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "ambient": {
+            "type": "array"
+          },
+          "lighting": {
+            "type": "boolean"
           }
         },
         "type": "object"

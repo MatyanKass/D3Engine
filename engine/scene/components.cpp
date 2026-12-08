@@ -253,7 +253,8 @@ std::vector<ComponentType> build_types() {
                   .done());
   v.push_back(Builder<Light2D>("Light2D", "2D light source (D3 Graphics 2D light).", &Entity::light)
                   .e(&Light2D::kind, "kind", "light kind",
-                     {{"point", Light2D::Point}, {"beam", Light2D::Beam}, {"spot", Light2D::Spot}})
+                     {{"point", Light2D::Point}, {"beam", Light2D::Beam}, {"spot", Light2D::Spot},
+                      {"sun", Light2D::Sun}})
                   .f(&Light2D::pos, "pos", "offset from the entity", "m", -1e6, 1e6)
                   .f(&Light2D::dir, "dir", "direction (beam/spot), local", nullptr, -1e6, 1e6)
                   .f(&Light2D::width, "width", "beam width", "m", 0.0, 1e6)
@@ -261,6 +262,20 @@ std::vector<ComponentType> build_types() {
                   .f(&Light2D::power, "power", "emitted power (relative)", nullptr, 0.0, 1e9)
                   .f(&Light2D::temperature_k, "temperature_k", "color temperature", "K", 500.0, 40000.0)
                   .f(&Light2D::spectral, "spectral", "trace per wavelength (dispersion in glass)")
+                  .f(&Light2D::depth, "depth", "2D+: offset along the depth axis from the layer's z", "m", -1e6, 1e6)
+                  .f(&Light2D::dir_depth, "dir_depth", "2D+: depth component of dir (> 0 = into the scene)", nullptr,
+                     -1e6, 1e6)
+                  .f(&Light2D::radius, "radius", "2D+: source size, bigger = softer shadows", "m", 0.0, 1e3)
+                  .f(&Light2D::casts_shadows, "casts_shadows", "2D+: whether this light casts shadows")
+                  .done());
+  v.push_back(Builder<LightMap2D>("LightMap2D",
+                                  "2D+ light map: how the entity blocks light along the depth axis.",
+                                  &Entity::light_map)
+                  .f(&LightMap2D::transmit, "transmit", "light let through (0 = solid, 1 = empty, colored = glass)",
+                     nullptr, 0.0, 1.0)
+                  .f(&LightMap2D::depth_near, "depth_near", "start inside the layer slab (0 = camera side)", nullptr,
+                     0.0, 1.0)
+                  .f(&LightMap2D::depth_far, "depth_far", "end inside the layer slab (1 = far side)", nullptr, 0.0, 1.0)
                   .done());
   v.push_back(Builder<Mirror2D>("Mirror2D", "Mirror for 2D light.", &Entity::mirror)
                   .f(&Mirror2D::albedo, "albedo", "reflectance (linear RGB)", nullptr, 0.0, 1.0)

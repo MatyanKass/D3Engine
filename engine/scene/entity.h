@@ -24,6 +24,7 @@ struct Entity {
   std::optional<RigidBody2D> body;
   std::optional<Collider2D> collider;
   std::optional<Light2D> light;
+  std::optional<LightMap2D> light_map;
   std::optional<Glass2D> glass;
   std::optional<Mirror2D> mirror;
   std::optional<Script> script;

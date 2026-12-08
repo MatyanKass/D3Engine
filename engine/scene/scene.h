@@ -8,6 +8,8 @@
 #include "core/ids.h"
 #include "scene/entity.h"
 
+#include "scene/layers.h"
+
 namespace d3 {
 
 // Longest allowed parent chain (a root has depth 0, so depths are 0..max-1).
@@ -17,6 +19,8 @@ inline constexpr std::size_t kMaxHierarchyDepth = 256;
 class Scene {
  public:
   std::string name = "main";
+  // 2D+ layers and the scene's light switch (scene/layers.h); plain data, copied with the scene.
+  SceneLayers layers;
 
   // Creates an entity under `parent` (kNoEntity = root). id == kNoEntity
   // allocates the next id; a given id must be free (used by redo/undo/load).

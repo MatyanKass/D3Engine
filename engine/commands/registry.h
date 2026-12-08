@@ -3,6 +3,7 @@
 // the Luau API, editor buttons and help are generated from it (spec 4.1).
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -55,6 +56,9 @@ struct Context {
   // copies it. Empty = the built-in minimal scene (one camera). See default_templates_root().
   std::filesystem::path templates_root;
   std::string session = "local";
+  // Loads a project image as RGBA8 by its project-relative name (set by runtimes that
+  // have an image decoder). Empty: commands that paint sprites use their plain tint.
+  std::function<bool(const std::string& image, int& w, int& h, std::vector<std::uint8_t>& rgba)> image_loader;
 
   // Set by Registry::call / Journal for the duration of one call.
   Author author = Author::Human;

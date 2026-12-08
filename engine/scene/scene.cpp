@@ -188,6 +188,7 @@ std::vector<EntityId> Scene::subtree(EntityId id) const {
 void Scene::clear() {
   entities_.clear();
   next_id_ = 1;
+  layers = SceneLayers{};
 }
 
 Transform2D Scene::world_transform(EntityId id) const {

@@ -50,6 +50,10 @@ struct Renderer2D::Impl {
   std::vector<VkSemaphore> sc_rendered;  // per swapchain image
   VkSemaphore acquired = VK_NULL_HANDLE;
   bool sc_dirty = true;
+  // The drawable size the swapchain was last built for. The surface may impose a
+  // different extent (Android rotation, DPI scaling); comparing against what was
+  // asked, not what was given, avoids rebuilding the swapchain on every frame.
+  int sc_asked_w = 0, sc_asked_h = 0;
 
   VkCommandBuffer cmd = VK_NULL_HANDLE;
   VkFence fence = VK_NULL_HANDLE;
@@ -98,6 +102,11 @@ struct Renderer2D::Impl {
     std::uint64_t bytes = 0;  // counted against tex_budget (owned images only)
   };
   std::map<std::string, Tex> textures;
+  // Images that failed to load: name -> lookup counter at the time. Kept apart from
+  // `textures` so that missing files never use up texture slots, bounded, and
+  // retried after a while (the file may have been added since).
+  std::map<std::string, std::uint64_t> missing;
+  std::uint64_t tex_lookups = 0;
   std::uint64_t tex_bytes = 0;
   std::uint64_t tex_budget = Renderer2D::kDefaultTextureBudget;
   std::string tex_error;
@@ -341,6 +350,26 @@ struct Renderer2D::Impl {
                          VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 1, &mb, 0, nullptr, 0, nullptr);
   }
 
+  // vkQueueSubmit failed after the frame fence was reset: nothing will ever signal
+  // it, so the next vkWaitForFences(UINT64_MAX) would hang forever. Replace it with
+  // a signaled one. A semaphore the failed submit was meant to consume (the
+  // swapchain "acquired" one) stays signaled and must be replaced too.
+  void recover_after_failed_submit(VkResult r, bool replace_acquired) {
+    Log::error("render2d: vkQueueSubmit failed ({}); frame dropped", int(r));
+    if (fence) vkDestroyFence(ctx.device, fence, nullptr);
+    VkFenceCreateInfo fci{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+    fci.flags = VK_FENCE_CREATE_SIGNALED_BIT;
+    fence = VK_NULL_HANDLE;
+    vkCreateFence(ctx.device, &fci, nullptr, &fence);
+    if (replace_acquired) {
+      if (acquired) vkDestroySemaphore(ctx.device, acquired, nullptr);
+      VkSemaphoreCreateInfo sci{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+      acquired = VK_NULL_HANDLE;
+      vkCreateSemaphore(ctx.device, &sci, nullptr, &acquired);
+      sc_dirty = true;  // the acquired image was never presented: start over with a new swapchain
+    }
+  }
+
   Tex* add_texture(const std::string& key, int w, int h, const std::vector<std::uint8_t>& rgba) {
     if (textures.size() >= kMaxTextures) {
       tex_error = "too many textures (max " + std::to_string(kMaxTextures) + ")";
@@ -410,6 +439,13 @@ struct Renderer2D::Impl {
   Tex* texture_for(const std::string& image) {
     auto it = textures.find(image);
     if (it != textures.end()) return it->second.set ? &it->second : &textures.at("");
+    constexpr std::uint64_t kRetryAfterLookups = 20000;
+    constexpr std::size_t kMaxMissing = 1024;
+    ++tex_lookups;
+    if (auto miss = missing.find(image); miss != missing.end()) {
+      if (tex_lookups - miss->second < kRetryAfterLookups) return &textures.at("");
+      missing.erase(miss);  // try the file again
+    }
     // Load from the project folder; failures map to white (and are remembered).
     std::filesystem::path full;
     std::string err;
@@ -421,7 +457,8 @@ struct Renderer2D::Impl {
       err = tex_error;
     }
     Log::warn("render2d: sprite image '{}' not loaded ({}); drawing white", image, err);
-    textures.emplace(image, Tex{});
+    if (missing.size() >= kMaxMissing) missing.clear();
+    missing.emplace(image, tex_lookups);
     return &textures.at("");
   }
 
@@ -543,6 +580,8 @@ struct Renderer2D::Impl {
 
   // Returns Skipped while the surface is 0x0 (minimized).
   PresentResult recreate_swapchain(int w, int h) {
+    sc_asked_w = w;
+    sc_asked_h = h;
     vkDeviceWaitIdle(ctx.device);
     VkSurfaceCapabilitiesKHR caps;
     if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(ctx.physical, surface, &caps) != VK_SUCCESS)
@@ -817,7 +856,10 @@ bool Renderer2D::render_offscreen(const Frame2D& frame, int width, int height, s
   VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO};
   si.commandBufferCount = 1;
   si.pCommandBuffers = &m.cmd;
-  if (vkQueueSubmit(m.ctx.queue, 1, &si, m.fence) != VK_SUCCESS) return false;
+  if (const VkResult sr = vkQueueSubmit(m.ctx.queue, 1, &si, m.fence); sr != VK_SUCCESS) {
+    m.recover_after_failed_submit(sr, false);
+    return false;
+  }
   if (vkWaitForFences(m.ctx.device, 1, &m.fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) return false;
   vmaInvalidateAllocation(m.ctx.allocator, m.readback_alloc, 0, VK_WHOLE_SIZE);
   rgba.resize(size_t(bytes));
@@ -829,7 +871,7 @@ Renderer2D::PresentResult Renderer2D::present(const Frame2D& frame, int dw, int 
   if (!ready_ || !impl_->surface) return PresentResult::Error;
   Impl& m = *impl_;
   if (dw <= 0 || dh <= 0) return PresentResult::Skipped;  // minimized: touch nothing
-  if (!m.swapchain || m.sc_dirty || int(m.sc_extent.width) != dw || int(m.sc_extent.height) != dh) {
+  if (!m.swapchain || m.sc_dirty || m.sc_asked_w != dw || m.sc_asked_h != dh) {
     const PresentResult r = m.recreate_swapchain(dw, dh);
     if (r != PresentResult::Recreated) return r;
   }
@@ -885,7 +927,10 @@ Renderer2D::PresentResult Renderer2D::present(const Frame2D& frame, int dw, int 
   si.pCommandBuffers = &m.cmd;
   si.signalSemaphoreCount = 1;
   si.pSignalSemaphores = &m.sc_rendered[index];
-  if (vkQueueSubmit(m.ctx.queue, 1, &si, m.fence) != VK_SUCCESS) return PresentResult::Error;
+  if (const VkResult sr = vkQueueSubmit(m.ctx.queue, 1, &si, m.fence); sr != VK_SUCCESS) {
+    m.recover_after_failed_submit(sr, true);
+    return PresentResult::Error;
+  }
   VkPresentInfoKHR pi{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
   pi.waitSemaphoreCount = 1;
   pi.pWaitSemaphores = &m.sc_rendered[index];
@@ -898,7 +943,7 @@ Renderer2D::PresentResult Renderer2D::present(const Frame2D& frame, int dw, int 
   m.stats.cpu_wait_ms = ms(t0, t1);
   m.stats.cpu_pre_ms = ms(t1, t2);
   m.stats.cpu_record_ms = ms(t2, t3);
-  if (pr == VK_ERROR_OUT_OF_DATE_KHR || pr == VK_SUBOPTIMAL_KHR) m.sc_dirty = true;
+  if (pr == VK_ERROR_OUT_OF_DATE_KHR || pr == VK_SUBOPTIMAL_KHR || ar == VK_SUBOPTIMAL_KHR) m.sc_dirty = true;
   else if (pr != VK_SUCCESS) return PresentResult::Error;
   return PresentResult::Ok;
 }

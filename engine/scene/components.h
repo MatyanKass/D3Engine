@@ -61,7 +61,7 @@ struct Collider2D {
 
 // Mirrors d3g2d::Light2 (D3Graphics 2D light); pos/dir are local to the entity.
 struct Light2D {
-  enum Kind { Point, Beam, Spot };
+  enum Kind { Point, Beam, Spot, Sun };  // Sun: directional, 2D+ light only (spec 4.15)
   Kind kind = Point;
   vec2 pos{};
   vec2 dir{1.0f, 0.0f};
@@ -70,6 +70,20 @@ struct Light2D {
   float power = 1.0f;
   float temperature_k = 6500.0f;
   bool spectral = false;
+  // 2D+ light (spec 4.15): the light has a depth of its own.
+  float depth = 0.0f;         // m, offset along the depth axis from its layer's z (+ = farther from the camera)
+  float dir_depth = 0.0f;     // depth component of `dir` (spot/sun): > 0 shines into the scene
+  float radius = 0.05f;       // m, size of the source: bigger = softer shadows (sun: tangent of its angular radius)
+  bool casts_shadows = true;
+};
+
+// How an entity looks to the 2D+ light along the depth axis (spec 4.15, "light map").
+// Without this component a sprite is solid over the whole thickness of its layer.
+// With it and no Sprite, the entity's Collider2D shape is an invisible occluder.
+struct LightMap2D {
+  vec3 transmit{0.0f, 0.0f, 0.0f};  // light let through: 0 = solid, 1 = not there for light, colored = glass
+  float depth_near = 0.0f;          // where the thing starts inside the layer's slab, 0 = face toward the camera
+  float depth_far = 1.0f;           // where it ends, 1 = far face
 };
 
 // Glass for the 2D light (d3g2d Material2 kind Glass). polygon: local, CCW;

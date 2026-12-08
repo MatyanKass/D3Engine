@@ -17,6 +17,9 @@ void register_project_commands(Registry& reg);
 void register_physics_commands(Registry& reg);
 
 // All of the above. The manifest is generated from this set.
+// layer.set/delete/list, scene.set_lighting, light2p.render/probe (2D+, spec 4.15).
+void register_layer_commands(Registry& reg);
+
 void register_builtin_commands(Registry& reg);
 
 }  // namespace d3

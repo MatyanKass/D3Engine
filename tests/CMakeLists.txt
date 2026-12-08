@@ -58,3 +58,4 @@ kinex_add_test(test_fuzz test_fuzz.cpp)
 # 2D+ light CPU reference (spec 4.15).
 kinex_add_test(test_light2p test_light2p.cpp)
 target_link_libraries(test_light2p PRIVATE d3light2p)
+kinex_add_test(test_layers test_layers.cpp)

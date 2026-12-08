@@ -199,6 +199,14 @@ bool save_scene_folder(const Scene& scene, const fs::path& dir, std::string& err
     const bool stale = id != kNoEntity && (!scene.find(id) || u8s(f.path().stem()) != std::to_string(id));
     if (stale && plain_or_absent(f.path(), fs::file_type::regular)) fs::remove(f.path(), ec);
   }
+  // 2D+ layers: a file only when something differs from the defaults, so plain 2D scenes stay as they were.
+  const fs::path layers_file = dir / "layers.json";
+  if (scene.layers.is_default()) {
+    if (fs::is_regular_file(layers_file, ec) && plain_or_absent(layers_file, fs::file_type::regular))
+      fs::remove(layers_file, ec);
+  } else if (!write_text_if_changed(layers_file, layers_to_json(scene.layers).dump(2) + "\n", error)) {
+    return false;
+  }
   return true;
 }
 
@@ -343,6 +351,13 @@ bool load_scene_folder(const fs::path& dir, Scene& out, SceneIoError& error) {
     }
   }
   scene.set_next_id(header.value("next_id", EntityId{1}));
+  if (const fs::path layers_file = dir / "layers.json"; fs::is_regular_file(layers_file, ec)) {
+    json lj;
+    if (!read_json_file(layers_file, lj, err, kMaxEntityFileBytes) || !layers_from_json(lj, scene.layers, err)) {
+      error = {"layers.json", err};
+      return false;
+    }
+  }
   out = std::move(scene);
   return true;
 }

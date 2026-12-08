@@ -36,6 +36,7 @@ const char* light_name(Light2D::Kind k) {
     case Light2D::Point: return "point";
     case Light2D::Beam: return "beam";
     case Light2D::Spot: return "spot";
+    case Light2D::Sun: return "sun";
   }
   return "?";
 }

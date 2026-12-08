@@ -19,11 +19,14 @@ add_library(d3engine STATIC
   commands/builtin_scene.cpp
   commands/builtin_project.cpp
   commands/builtin_physics.cpp
+  commands/builtin_layers.cpp
+  light2p/scene_bridge.cpp
   physics2d/backends.cpp
   core/paths.cpp
   scene/components.cpp
   scene/entity.cpp
   scene/scene.cpp
+  scene/layers.cpp
   scene/serialize_json.cpp
   scene/project.cpp
   scene/describe.cpp
@@ -33,7 +36,7 @@ add_library(d3engine STATIC
   ${CMAKE_CURRENT_BINARY_DIR}/kinex_guides_embedded.cpp
 )
 target_include_directories(d3engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(d3engine PUBLIC nlohmann_json::nlohmann_json)
+target_link_libraries(d3engine PUBLIC nlohmann_json::nlohmann_json d3light2p)
 d3_engine_flags(d3engine)
 if(WIN32)
   target_link_libraries(d3engine PUBLIC shell32)
