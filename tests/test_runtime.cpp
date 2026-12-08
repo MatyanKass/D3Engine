@@ -1,5 +1,7 @@
 #include <doctest/doctest.h>
 
+#include <random>
+
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -11,6 +13,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "core/log.h"
 #include "core/hash.h"
 #include "d3/graphics/vk_context.h"
 #include "platform/window_sdl.h"
@@ -517,4 +520,44 @@ TEST_CASE("d3graphics_failures_throw_instead_of_aborting") {
   // A failed Vulkan call inside D3 Graphics used to abort() the whole process (the MCP
   // server with it). It throws now; the renderer's entry points catch it and drop the frame.
   CHECK_THROWS_AS(d3::gfx::fatal("test"), d3::gfx::FatalError);
+}
+
+TEST_CASE("renderer_drops_a_failed_frame_and_keeps_working") {
+  Renderer2D r;
+  std::string err;
+  if (!r.init_headless(true, err)) {
+    MESSAGE("no Vulkan device on this machine: " << err);
+    return;
+  }
+  const std::uint32_t errors_before = Renderer2D::validation_errors();
+  Frame2D frame;
+  frame.clear = {0.2f, 0.4f, 0.6f, 1.0f};
+  std::vector<std::uint8_t> good, bad, again;
+  REQUIRE(r.render_offscreen(frame, 64, 32, good));
+  r.debug_fail_next_frame();  // fails while the command buffer is being recorded
+  CHECK_FALSE(r.render_offscreen(frame, 64, 32, bad));
+  // No hang on the frame fence, the half-recorded command buffer is reused, same picture.
+  REQUIRE(r.render_offscreen(frame, 64, 32, again));
+  CHECK(again == good);
+  CHECK(Renderer2D::validation_errors() == errors_before);
+  r.shutdown();
+}
+
+TEST_CASE("kinex_run_world_reloads_an_edited_script") {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / ("kinex_hot_" + std::to_string(std::random_device{}()));
+  fs::copy(kTemplate, dir, fs::copy_options::recursive);
+  {
+    World w;
+    std::string err;
+    REQUIRE_MESSAGE(w.open(dir, err), err);
+    for (int i = 0; i < 10; ++i) w.step();
+    std::ofstream(dir / "scripts" / "box.luau", std::ios::binary | std::ios::trunc) << "print('hot-reload-marker-7731')\n";
+    for (int i = 0; i < 40; ++i) w.step();  // the world looks at its scripts twice a second
+    bool seen = false;
+    for (const std::string& line : Log::recent(400)) seen = seen || line.find("hot-reload-marker-7731") != std::string::npos;
+    CHECK(seen);
+  }
+  std::error_code ec;
+  fs::remove_all(dir, ec);
 }

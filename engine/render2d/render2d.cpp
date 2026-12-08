@@ -50,6 +50,7 @@ struct Renderer2D::Impl {
   std::vector<VkSemaphore> sc_rendered;  // per swapchain image
   VkSemaphore acquired = VK_NULL_HANDLE;
   bool sc_dirty = true;
+  bool fail_next_frame = false;  // debug_fail_next_frame()
   // The drawable size the swapchain was last built for. The surface may impose a
   // different extent (Android rotation, DPI scaling); comparing against what was
   // asked, not what was given, avoids rebuilding the swapchain on every frame.
@@ -742,6 +743,8 @@ const char* Renderer2D::present_mode_name() const {
 
 const Renderer2D::FrameStats& Renderer2D::frame_stats() const { return impl_->stats; }
 
+void Renderer2D::debug_fail_next_frame() { impl_->fail_next_frame = true; }
+
 void Renderer2D::set_texture_budget(std::uint64_t bytes) { impl_->tex_budget = bytes; }
 std::uint64_t Renderer2D::texture_budget() const { return impl_->tex_budget; }
 std::uint64_t Renderer2D::texture_bytes() const { return impl_->tex_bytes; }
@@ -873,6 +876,10 @@ bool Renderer2D::render_offscreen(const Frame2D& frame, int width, int height, s
   m.prewarm_textures(frame);
   m.ensure_target(width, height);
   m.begin_cmd();
+  if (m.fail_next_frame) {
+    m.fail_next_frame = false;
+    gfx::fatal("injected failure (debug_fail_next_frame)");
+  }
   m.run_pre_passes();
   m.record_pass(frame, width, height);
   VkBufferImageCopy region{};

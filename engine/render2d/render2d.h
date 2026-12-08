@@ -71,6 +71,10 @@ class Renderer2D {
 
   // Renders the frame offscreen and reads it back (RGBA8, top row first).
   bool render_offscreen(const Frame2D& frame, int width, int height, std::vector<std::uint8_t>& rgba);
+  // For tests: the next frame fails in the middle of being recorded, the way a failed
+  // Vulkan call inside D3 Graphics does (it throws). The frame must be dropped and the
+  // renderer must keep working.
+  void debug_fail_next_frame();
   // Renders and presents. drawable 0x0 (minimized) -> Skipped, nothing touched.
   PresentResult present(const Frame2D& frame, int drawable_width, int drawable_height);
 
