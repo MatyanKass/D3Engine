@@ -946,6 +946,52 @@
       "undoable": true
     },
     {
+      "doc": "Bring the open scene in line with its files on disk after someone edited them directly (an editor, git, an agent writing JSON). Every difference becomes an ordinary command by author `file` (create, set, delete, layer settings), so `why` and undo cover it. A scene folder that does not load changes nothing.",
+      "effects": [
+        "fs.read",
+        "scene.write"
+      ],
+      "group": "project",
+      "name": "project.sync_files",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "description": "only these entities (unsaved edits of the others are kept); absent = the whole scene",
+            "items": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "maxItems": 100000,
+            "type": "array"
+          },
+          "layers": {
+            "description": "also take layers.json; default: true without ids, false with ids",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "changed": {
+            "type": "integer"
+          },
+          "created": {
+            "type": "integer"
+          },
+          "deleted": {
+            "type": "integer"
+          },
+          "layers_changed": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
       "doc": "Render the scene with the engine's renderer and write a PNG into the project folder. (Through MCP the `screenshot` tool returns the same picture as an image instead of a file.)",
       "effects": [
         "fs.write"
@@ -1585,6 +1631,11 @@
               }
             },
             "type": "object"
+          },
+          "id": {
+            "description": "ask for this id (must be free); normally omitted",
+            "minimum": 1,
+            "type": "integer"
           },
           "name": {
             "description": "display name",

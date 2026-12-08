@@ -596,3 +596,40 @@ TEST_CASE("predict_agrees_with_the_playtest_that_follows") {
   }
   CHECK(compared >= 3);
 }
+
+TEST_CASE("files_edited_outside_become_commands_by_author_file") {
+  Session s;
+  const fs::path ents = s.dir.path / "scenes" / "main" / "entities";
+  REQUIRE(s.call("scene_get", json{{"id", 5}})["isError"] == false);  // the runtime has seen the files now
+  // An unsaved edit in the engine, and three edits on disk: change, add, delete.
+  REQUIRE(s.call("scene_set", json{{"id", 4}, {"name", "Unsaved rename"}})["isError"] == false);
+  json ball = json::parse(std::ifstream(ents / "5.json"));
+  ball["name"] = "Ball edited in a text editor";
+  ball["components"].erase("RigidBody2D");
+  std::ofstream(ents / "5.json") << ball.dump(2);
+  json extra = ball;
+  extra["id"] = 40;
+  extra["name"] = "Added on disk";
+  std::ofstream(ents / "40.json") << extra.dump(2);
+  fs::remove(ents / "9.json");
+
+  REQUIRE(s.call("layer_list")["isError"] == false);  // any call: the runtime notices the files first
+  const Scene& scene = *s.ctx().scene;
+  CHECK(scene.find(5)->name == "Ball edited in a text editor");
+  CHECK_FALSE(scene.find(5)->body.has_value());  // a component the file no longer has is removed
+  REQUIRE(scene.find(40) != nullptr);
+  CHECK(scene.find(40)->name == "Added on disk");
+  CHECK(scene.find(9) == nullptr);
+  CHECK(scene.find(4)->name == "Unsaved rename");  // files that did not change are not re-read
+
+  // The journal knows who did it, and it can be undone like anything else.
+  bool by_file = false;
+  for (const JournalEntry& e : s.ctx().journal->why(5)) by_file = by_file || e.author == Author::File;
+  CHECK(by_file);
+  REQUIRE(s.call("undo", json{{"of", "file"}})["isError"] == false);
+
+  // A broken file changes nothing and the server keeps working.
+  std::ofstream(ents / "3.json") << "{ not json";
+  CHECK(s.call("scene_get", json{{"id", 3}})["isError"] == false);
+  CHECK(scene.find(3)->name == "Box");
+}

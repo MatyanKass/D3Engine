@@ -1,5 +1,6 @@
 // project.* commands: create/open/save a project folder.
 #include <filesystem>
+#include <set>
 #include <string>
 
 #include "commands/builtin.h"
@@ -9,6 +10,8 @@
 #include "core/paths.h"
 #include "physics2d/backends.h"
 #include "physics2d/physics2d.h"
+#include "scene/components.h"
+#include "scene/layers.h"
 #include "scene/project.h"
 #include "scene/serialize_json.h"
 
@@ -213,6 +216,99 @@ void register_project_commands(Registry& reg) {
         if (!save_project_file(*ctx.project, err) || !save_scene_folder(*ctx.scene, scene_dir, err))
           return Result::failure("IoError", err);
         return project_info(ctx);
+      },
+      nullptr});
+
+  reg.add(CommandDesc{
+      "project.sync_files", "project",
+      "Bring the open scene in line with its files on disk after someone edited them directly (an editor, git, "
+      "an agent writing JSON). Every difference becomes an ordinary command by author `file` (create, set, "
+      "delete, layer settings), so `why` and undo cover it. A scene folder that does not load changes nothing.",
+      json::parse(R"J({"type":"object","properties":{
+        "ids":{"type":"array","items":{"type":"integer","minimum":1},"maxItems":100000,
+               "description":"only these entities (unsaved edits of the others are kept); absent = the whole scene"},
+        "layers":{"type":"boolean","description":"also take layers.json; default: true without ids, false with ids"}},
+        "additionalProperties":false})J"),
+      json::parse(R"({"type":"object","properties":{"created":{"type":"integer"},"changed":{"type":"integer"},)"
+                  R"("deleted":{"type":"integer"},"layers_changed":{"type":"boolean"}}})"),
+      {"fs.read", "scene.write"}, false,
+      [](Context& ctx, const json& p) {
+        if (Result r = need_session(ctx); !r.ok) return r;
+        if (ctx.project->dir.empty() || !ctx.registry) return Result::failure("NoProject", "no project is open");
+        const bool all = !p.contains("ids");
+        std::set<EntityId> only;
+        if (!all)
+          for (const json& v : p["ids"]) only.insert(v.get<EntityId>());
+        const auto want = [&](EntityId id) { return all || only.count(id) > 0; };
+        const bool take_layers = p.value("layers", all);
+        Scene disk;
+        SceneIoError io;
+        if (!load_scene_folder(ctx.project->dir / ctx.project->main_scene, disk, io))
+          return Result::failure("SceneLoadError", ctx.project->main_scene + "/" + io.text());
+        Registry& reg = *ctx.registry;
+        Scene& scene = *ctx.scene;
+        const std::string session = ctx.session;
+        int created = 0, changed = 0, deleted = 0;
+        std::string first_error;
+        const auto run = [&](const char* name, json params) {
+          const Result r = reg.call(ctx, name, params, Author::File);
+          if (!r.ok && first_error.empty()) first_error = std::string(name) + ": " + r.error_text;
+          return r.ok;
+        };
+        // Deleted on disk (a parent takes its children with it).
+        std::vector<EntityId> gone;
+        for (const auto& [id, e] : scene.entities())
+          if (want(id) && !disk.find(id)) gone.push_back(id);
+        for (EntityId id : gone)
+          if (scene.find(id) && run("scene.delete_entity", json{{"id", id}})) ++deleted;
+        // New on disk, parents first.
+        std::vector<EntityId> fresh;
+        for (const auto& [id, e] : disk.entities())
+          if (want(id) && !scene.find(id)) fresh.push_back(id);
+        for (bool progress = true; progress && !fresh.empty();) {
+          progress = false;
+          for (auto it = fresh.begin(); it != fresh.end();) {
+            const Entity& e = *disk.find(*it);
+            if (e.parent != kNoEntity && !scene.find(e.parent)) {
+              ++it;
+              continue;
+            }
+            json p{{"id", e.id}, {"name", e.name}, {"parent", e.parent}, {"tags", e.tags},
+                   {"components", components_to_json(e)}};
+            if (run("scene.create_entity", std::move(p))) ++created;
+            it = fresh.erase(it);
+            progress = true;
+          }
+        }
+        // Changed on disk: the file's fields, and null for components the file no longer has.
+        for (const auto& [id, e] : disk.entities()) {
+          const Entity* cur = scene.find(id);
+          if (!want(id) || !cur || entity_to_json(*cur) == entity_to_json(e)) continue;
+          json comps = components_to_json(e);
+          for (const auto& [name, value] : components_to_json(*cur).items())
+            if (!comps.contains(name)) comps[name] = nullptr;
+          if (run("scene.set", json{{"id", id}, {"name", e.name}, {"parent", e.parent}, {"tags", e.tags},
+                                    {"components", std::move(comps)}}))
+            ++changed;
+        }
+        const bool layers_changed = take_layers && !(scene.layers == disk.layers);
+        if (layers_changed) {
+          std::vector<int> drop;
+          for (const auto& [index, d] : scene.layers.defs)
+            if (!disk.layers.defs.count(index)) drop.push_back(index);
+          for (int index : drop) run("layer.delete", json{{"index", index}});
+          for (const auto& [index, d] : disk.layers.defs)
+            if (!scene.layers.defs.count(index) || !(scene.layers.defs.at(index) == d)) run("layer.set", layer_to_json(index, d));
+          if (scene.layers.lighting != disk.layers.lighting || !(scene.layers.ambient == disk.layers.ambient))
+            run("scene.set_lighting",
+                json{{"enabled", disk.layers.lighting},
+                     {"ambient", json::array({disk.layers.ambient.x, disk.layers.ambient.y, disk.layers.ambient.z})}});
+        }
+        scene.set_next_id(disk.next_id());
+        ctx.session = session;
+        if (!first_error.empty()) return Result::failure("SyncFailed", "some file changes could not be applied: " + first_error);
+        return Result::success(json{{"created", created}, {"changed", changed}, {"deleted", deleted},
+                                    {"layers_changed", layers_changed}});
       },
       nullptr});
 

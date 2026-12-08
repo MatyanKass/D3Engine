@@ -174,7 +174,10 @@ bool World::open(const fs::path& dir_in, std::string& error) {
 }
 
 void World::step() {
-  if (sim_.attached()) sim_.step(dt());
+  if (!sim_.attached()) return;
+  // Hot reload: twice a second look for added, removed and edited scripts (spec 4.5).
+  if (sim_.steps() % 30 == 29) sim_.sync_scripts();
+  sim_.step(dt());
 }
 
 Light2DScene light_scene_of(const Scene& scene) {

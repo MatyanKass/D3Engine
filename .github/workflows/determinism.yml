@@ -1,4 +1,5 @@
-# Builds the engine without the renderer on x64 and arm64 and runs the tests.
+# Builds the engine without the renderer on Linux x64, Linux arm64 and Windows (MSVC)
+# and runs the tests.
 # The point is spec 4.11: the simulation must be bit-identical across CPU
 # architectures. tests/test_physics.cpp and tests/test_script.cpp compare against
 # recorded hashes / reference bits, so a difference between the two jobs fails here.
@@ -24,3 +25,14 @@ jobs:
         run: cmake --build build/linux-headless
       - name: Test
         run: ctest --test-dir build/linux-headless --output-on-failure
+
+  windows-msvc:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DKINEX_WITH_RENDER=OFF -DKINEX_WITH_SDL3=OFF
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure

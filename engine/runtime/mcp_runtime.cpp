@@ -78,6 +78,7 @@ void McpRuntime::before_call(Context& ctx) {
     sim_->detach();
     sim_.reset();
   }
+  if (!sim_) sync_edited_files(ctx);  // not during a playtest: the scene is the simulation's then
   // Commands that paint sprites on the CPU (light2p.*) read project images through this.
   if (!ctx.image_loader) {
     Context* c = &ctx;
@@ -88,6 +89,55 @@ void McpRuntime::before_call(Context& ctx) {
       return resolve_inside(c->project->dir, image, full, err) && load_image_rgba8(full, w, h, rgba, err);
     };
   }
+}
+
+// Spec 4.11: an edit of a scene file made outside the engine becomes commands by author
+// "file". Only entities whose file changed are taken, so unsaved edits of the others stay.
+void McpRuntime::sync_edited_files(Context& ctx) {
+  namespace fs = std::filesystem;
+  if (!ctx.scene || !ctx.project || ctx.project->dir.empty() || !ctx.registry) return;
+  const fs::path dir = ctx.project->dir / ctx.project->main_scene;
+  std::map<std::string, std::pair<std::uintmax_t, long long>> now;
+  std::error_code ec;
+  const auto note = [&](const fs::path& f, const std::string& key) {
+    const auto size = fs::file_size(f, ec);
+    if (ec) return;
+    const auto time = fs::last_write_time(f, ec);
+    if (ec) return;
+    now[key] = {size, static_cast<long long>(time.time_since_epoch().count())};
+  };
+  note(dir / "layers.json", "layers");
+  for (const auto& f : fs::directory_iterator(dir / "entities", ec)) {
+    const std::string stem = f.path().stem().string();
+    if (f.path().extension() == ".json" && !stem.empty() && stem.find_first_not_of("0123456789") == std::string::npos &&
+        stem.size() < 19)
+      note(f.path(), stem);
+  }
+  const bool first = files_dir_ != dir;  // a project was just opened: its files are what was loaded
+  nlohmann::json ids = nlohmann::json::array();
+  bool layers = false;
+  if (!first) {
+    const auto differs = [&](const std::string& key) {
+      const auto a = files_seen_.find(key), b = now.find(key);
+      return (a == files_seen_.end()) != (b == now.end()) || (a != files_seen_.end() && a->second != b->second);
+    };
+    std::set<std::string> keys;
+    for (const auto& [k, v] : files_seen_) keys.insert(k);
+    for (const auto& [k, v] : now) keys.insert(k);
+    for (const std::string& k : keys) {
+      if (!differs(k)) continue;
+      if (k == "layers") layers = true;
+      else ids.push_back(std::stoull(k));
+    }
+  }
+  files_dir_ = dir;
+  files_seen_ = std::move(now);
+  if (ids.empty() && !layers) return;
+  const Result r = ctx.registry->call(ctx, "project.sync_files", nlohmann::json{{"ids", ids}, {"layers", layers}}, Author::File);
+  if (!r.ok) Log::warn("scene files changed on disk but could not be applied: {}", r.error_text);
+  else if (r.value.value("created", 0) + r.value.value("changed", 0) + r.value.value("deleted", 0) > 0 ||
+           r.value.value("layers_changed", false))
+    Log::info("scene files edited outside the engine were applied: {}", r.value.dump());
 }
 
 Result McpRuntime::reset(Context& ctx) {

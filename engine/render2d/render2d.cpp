@@ -747,7 +747,7 @@ std::uint64_t Renderer2D::texture_budget() const { return impl_->tex_budget; }
 std::uint64_t Renderer2D::texture_bytes() const { return impl_->tex_bytes; }
 const std::string& Renderer2D::last_texture_error() const { return impl_->tex_error; }
 
-bool Renderer2D::set_texture_rgba(const std::string& key, int w, int h, const std::vector<std::uint8_t>& rgba) {
+bool Renderer2D::set_texture_rgba(const std::string& key, int w, int h, const std::vector<std::uint8_t>& rgba) try {
   if (!ready_ || key.empty() || w <= 0 || h <= 0 || w > 16384 || h > 16384 ||
       rgba.size() < size_t(w) * size_t(h) * 4)
     return false;
@@ -761,6 +761,10 @@ bool Renderer2D::set_texture_rgba(const std::string& key, int w, int h, const st
   }
   if (it != m.textures.end()) m.drop_texture(it);
   return m.add_texture(key, w, h, rgba) != nullptr;
+} catch (const std::exception& e) {
+  // D3 Graphics reports a failed Vulkan call (out of memory, device lost) by throwing.
+  Log::error("render2d: {}; the frame is dropped", e.what());
+  return false;
 }
 
 bool Renderer2D::set_texture_view(const std::string& key, VkImageView view, VkImageLayout layout) {
@@ -856,7 +860,7 @@ void Renderer2D::shutdown() {
   ready_ = false;
 }
 
-bool Renderer2D::render_offscreen(const Frame2D& frame, int width, int height, std::vector<std::uint8_t>& rgba) {
+bool Renderer2D::render_offscreen(const Frame2D& frame, int width, int height, std::vector<std::uint8_t>& rgba) try {
   if (!ready_ || width <= 0 || height <= 0 || width > 16384 || height > 16384) return false;
   Impl& m = *impl_;
   const VkDeviceSize bytes = VkDeviceSize(width) * VkDeviceSize(height) * 4;
@@ -894,9 +898,13 @@ bool Renderer2D::render_offscreen(const Frame2D& frame, int width, int height, s
   rgba.resize(size_t(bytes));
   std::memcpy(rgba.data(), m.readback_ptr, size_t(bytes));
   return true;
+} catch (const std::exception& e) {
+  // D3 Graphics reports a failed Vulkan call (out of memory, device lost) by throwing.
+  Log::error("render2d: {}; the frame is dropped", e.what());
+  return false;
 }
 
-Renderer2D::PresentResult Renderer2D::present(const Frame2D& frame, int dw, int dh) {
+Renderer2D::PresentResult Renderer2D::present(const Frame2D& frame, int dw, int dh) try {
   if (!ready_ || !impl_->surface) return PresentResult::Error;
   Impl& m = *impl_;
   if (dw <= 0 || dh <= 0) return PresentResult::Skipped;  // minimized: touch nothing
@@ -976,6 +984,10 @@ Renderer2D::PresentResult Renderer2D::present(const Frame2D& frame, int dw, int 
   if (pr == VK_ERROR_OUT_OF_DATE_KHR || pr == VK_SUBOPTIMAL_KHR || ar == VK_SUBOPTIMAL_KHR) m.sc_dirty = true;
   else if (pr != VK_SUCCESS) return PresentResult::Error;
   return PresentResult::Ok;
+} catch (const std::exception& e) {
+  // D3 Graphics reports a failed Vulkan call (out of memory, device lost) by throwing.
+  Log::error("render2d: {}; the frame is dropped", e.what());
+  return PresentResult::Error;
 }
 
 }  // namespace d3

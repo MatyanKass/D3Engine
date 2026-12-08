@@ -78,6 +78,8 @@ void register_scene_commands(Registry& reg) {
             {{"name", name_schema()},
              {"parent", json{{"type", "integer"}, {"minimum", 0}, {"description", "parent id; 0 or absent = root"}}},
              {"tags", tags_schema()},
+             {"id", json{{"type", "integer"}, {"minimum", 1},
+                         {"description", "ask for this id (must be free); normally omitted"}}},
              {"components", components_schema()}}},
            {"required", {"name"}},
            {"additionalProperties", false}},
@@ -95,7 +97,9 @@ void register_scene_commands(Registry& reg) {
           return Result::failure("InvalidParams", err);
         if (e.parent != kNoEntity && !s.find(e.parent))
           return Result::failure("ParentNotFound", "parent " + std::to_string(e.parent) + " not found");
-        e.id = (ctx.redo_data && ctx.redo_data->contains("id")) ? (*ctx.redo_data)["id"].get<EntityId>() : s.next_id();
+        e.id = (ctx.redo_data && ctx.redo_data->contains("id")) ? (*ctx.redo_data)["id"].get<EntityId>()
+               : p.contains("id") ? p["id"].get<EntityId>() : s.next_id();
+        if (s.find(e.id)) return Result::failure("AlreadyExists", "entity id " + std::to_string(e.id) + " is taken");
         const EntityId id = e.id;
         if (!s.insert(std::move(e), &err)) return Result::failure("CreateFailed", err);
         ctx.undo_data = json{{"id", id}};

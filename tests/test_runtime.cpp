@@ -512,3 +512,9 @@ TEST_CASE("g2d_refused_input_is_an_engine_error") {
   }
   renderer.shutdown();
 }
+
+TEST_CASE("d3graphics_failures_throw_instead_of_aborting") {
+  // A failed Vulkan call inside D3 Graphics used to abort() the whole process (the MCP
+  // server with it). It throws now; the renderer's entry points catch it and drop the frame.
+  CHECK_THROWS_AS(d3::gfx::fatal("test"), d3::gfx::FatalError);
+}

@@ -23,6 +23,7 @@
 
 #include <cstdint>
 #include <limits>
+#include <filesystem>
 #include <map>
 #include <memory>
 #include <string>
@@ -64,6 +65,10 @@ class McpRuntime final : public mcp::IMcpRuntime {
   // Attaches (or re-attaches after a project switch) the simulation. Failure = no project / bad scene.
   Result ensure_sim(Context& ctx);
   // The scene as it was when the playtest started, and the journal position then. See reset().
+  // Scene files as last seen (name -> size and time), to notice edits made outside the engine.
+  std::map<std::string, std::pair<std::uintmax_t, long long>> files_seen_;
+  std::filesystem::path files_dir_;
+  void sync_edited_files(Context& ctx);
   Scene start_scene_;
   std::uint64_t start_seq_ = 0;
 
