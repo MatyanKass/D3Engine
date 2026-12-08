@@ -23,6 +23,7 @@
 
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -31,6 +32,7 @@
 #include "mcp/runtime.h"
 #include "runtime/shot.h"
 #include "runtime/sim.h"
+#include "scene/scene.h"
 
 namespace d3 {
 
@@ -45,6 +47,7 @@ class McpRuntime final : public mcp::IMcpRuntime {
   Result screenshot_png(Context& ctx, const nlohmann::json& args, std::vector<std::uint8_t>& png) override;
   Result step(Context& ctx, int n) override;
   Result predict(Context& ctx, int n) override;
+  Result reset(Context& ctx) override;
 
   // The live simulation (nullptr until a tool needed it). For tests.
   Sim* sim() { return sim_.get(); }
@@ -60,6 +63,9 @@ class McpRuntime final : public mcp::IMcpRuntime {
  private:
   // Attaches (or re-attaches after a project switch) the simulation. Failure = no project / bad scene.
   Result ensure_sim(Context& ctx);
+  // The scene as it was when the playtest started, and the journal position then. See reset().
+  Scene start_scene_;
+  std::uint64_t start_seq_ = 0;
 
   std::string light_;
   std::unique_ptr<Sim> sim_;

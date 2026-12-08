@@ -3,7 +3,8 @@ kinex_embed_guides(${CMAKE_CURRENT_BINARY_DIR}/kinex_guides_embedded.cpp
   basics         ${PROJECT_SOURCE_DIR}/skills/d3-basics/SKILL.md
   world-building ${PROJECT_SOURCE_DIR}/skills/d3-world-building/SKILL.md
   playtest       ${PROJECT_SOURCE_DIR}/skills/d3-playtest/SKILL.md
-  mcp            ${PROJECT_SOURCE_DIR}/docs/mcp.md)
+  mcp            ${PROJECT_SOURCE_DIR}/docs/mcp.md
+  layers         ${PROJECT_SOURCE_DIR}/docs/2dplus-layers.md)
 
 add_library(d3engine STATIC
   core/log.cpp
@@ -20,6 +21,7 @@ add_library(d3engine STATIC
   commands/builtin_project.cpp
   commands/builtin_physics.cpp
   commands/builtin_layers.cpp
+  commands/builtin_playtest.cpp
   light2p/scene_bridge.cpp
   physics2d/backends.cpp
   core/paths.cpp

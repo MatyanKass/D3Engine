@@ -184,4 +184,12 @@ void Journal::clear_history() {
   redo_stack_.clear();
 }
 
+std::size_t Journal::drop_history_after(std::uint64_t seq) {
+  const auto later = [seq](std::uint64_t s) { return s > seq; };
+  const std::size_t dropped = static_cast<std::size_t>(std::count_if(undo_stack_.begin(), undo_stack_.end(), later));
+  std::erase_if(undo_stack_, later);
+  std::erase_if(redo_stack_, later);
+  return dropped;
+}
+
 }  // namespace d3

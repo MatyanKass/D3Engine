@@ -9,7 +9,9 @@
 #include <set>
 #include <utility>
 
+#include "commands/journal.h"
 #include "core/log.h"
+#include "core/paths.h"
 #include "physics2d/backends.h"
 #include "physics2d/builtin_backends.h"
 #include "render2d/image_io.h"
@@ -60,6 +62,9 @@ Result McpRuntime::ensure_sim(Context& ctx) {
   auto sim = std::make_unique<Sim>();
   sim->set_script_budget_ms(script_budget_ms_);
   std::string err;
+  // Remember the scene: the simulation and the scripts change it in place, outside undo.
+  start_scene_ = *ctx.scene;
+  start_seq_ = ctx.journal ? ctx.journal->last_seq() : 0;
   if (!sim->attach(ctx, err)) return Result::failure("SimulationError", "cannot start the simulation: " + err);
   sim_ = std::move(sim);
   epoch_ = ctx.scene_epoch;
@@ -73,6 +78,30 @@ void McpRuntime::before_call(Context& ctx) {
     sim_->detach();
     sim_.reset();
   }
+  // Commands that paint sprites on the CPU (light2p.*) read project images through this.
+  if (!ctx.image_loader) {
+    Context* c = &ctx;
+    ctx.image_loader = [c](const std::string& image, int& w, int& h, std::vector<std::uint8_t>& rgba) {
+      if (!c->project || c->project->dir.empty()) return false;
+      std::filesystem::path full;
+      std::string err;
+      return resolve_inside(c->project->dir, image, full, err) && load_image_rgba8(full, w, h, rgba, err);
+    };
+  }
+}
+
+Result McpRuntime::reset(Context& ctx) {
+  if (!ctx.scene) return Result::failure("NoProject", "this session has no scene");
+  if (!sim_) return Result::success(json{{"was_running", false}, {"restored", 0}});
+  const std::uint64_t steps = sim_->steps();
+  sim_->detach();
+  sim_.reset();
+  // Like "Stop" in an editor's play mode: everything that happened since the playtest
+  // started is discarded - body poses, what scripts changed, and edits made meanwhile.
+  *ctx.scene = std::move(start_scene_);
+  start_scene_ = Scene{};
+  const std::size_t edits = ctx.journal ? ctx.journal->drop_history_after(start_seq_) : 0;
+  return Result::success(json{{"was_running", true}, {"steps_discarded", steps}, {"edits_discarded", edits}});
 }
 
 Result McpRuntime::ensure_simulation(Context& ctx) {

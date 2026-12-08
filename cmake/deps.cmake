@@ -11,6 +11,23 @@ set(JSON_BuildTests OFF CACHE INTERNAL "")
 set(JSON_Install OFF CACHE INTERNAL "")
 FetchContent_MakeAvailable(nlohmann_json)
 
+# A tag can be moved; a commit cannot. Dependencies are fetched by tag (shallow, small)
+# and then checked against the commit that tag had when it was pinned. A local mirror
+# (FETCHCONTENT_SOURCE_DIR_<NAME>) that is not a git checkout is accepted with a note.
+find_package(Git QUIET)
+function(kinex_verify_dep name source_dir expected)
+  if(NOT GIT_FOUND OR NOT EXISTS "${source_dir}/.git")
+    message(STATUS "Kinex: ${name} at ${source_dir} is not a git checkout; pinned commit not verified")
+    return()
+  endif()
+  execute_process(COMMAND ${GIT_EXECUTABLE} -C "${source_dir}" rev-parse HEAD
+                  OUTPUT_VARIABLE actual OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+  if(NOT actual STREQUAL expected)
+    message(FATAL_ERROR "Kinex: ${name} is at commit '${actual}', expected ${expected}. "
+                        "The tag moved or the mirror is a different version; update cmake/deps.cmake on purpose.")
+  endif()
+endfunction()
+
 if(KINEX_BUILD_TESTS)
   # doctest v2.4.11 (MIT).
   FetchContent_Declare(doctest
@@ -22,6 +39,7 @@ if(KINEX_BUILD_TESTS)
   set(_kinex_saved_pvm "${CMAKE_POLICY_VERSION_MINIMUM}")
   set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
   FetchContent_MakeAvailable(doctest)
+  kinex_verify_dep(doctest "${doctest_SOURCE_DIR}" ae7a13539fb71f270b87eb2e874fbac80bc8dda2)
   set(CMAKE_POLICY_VERSION_MINIMUM "${_kinex_saved_pvm}")
 endif()
 
@@ -40,6 +58,7 @@ if(KINEX_WITH_SDL3)
   set(SDL_EXAMPLES OFF CACHE INTERNAL "")
   set(SDL_INSTALL OFF CACHE INTERNAL "")
   FetchContent_MakeAvailable(SDL3)
+  kinex_verify_dep(SDL3 "${sdl3_SOURCE_DIR}" 7f3ae3d57459e59943a4ecfefc8f6277ec6bf540)
 endif()
 
 if(KINEX_WITH_BOX2D)
@@ -54,6 +73,7 @@ if(KINEX_WITH_BOX2D)
   set(BOX2D_UNIT_TESTS OFF CACHE INTERNAL "")
   set(BOX2D_VALIDATE OFF CACHE INTERNAL "")
   FetchContent_MakeAvailable(box2d)
+  kinex_verify_dep(box2d "${box2d_SOURCE_DIR}" 8c661469c9507d3ad6fbd2fea3f1aa71669c2fe3)
 endif()
 
 if(KINEX_WITH_LUAU)
@@ -66,6 +86,7 @@ if(KINEX_WITH_LUAU)
   set(LUAU_BUILD_TESTS OFF CACHE INTERNAL "")
   set(LUAU_BUILD_WEB OFF CACHE INTERNAL "")
   FetchContent_MakeAvailable(luau)
+  kinex_verify_dep(luau "${luau_SOURCE_DIR}" 3d91c9d5c280c95bfc4be63aac46012cf861d394)
   # Script arithmetic is part of the deterministic simulation (spec 4.11): the VM
   # and the compiler (constant folding) get the engine's floating-point rules.
   foreach(_luau_target Luau.VM Luau.Compiler)

@@ -20,6 +20,9 @@ void register_physics_commands(Registry& reg);
 // layer.set/delete/list, scene.set_lighting, light2p.render/probe (2D+, spec 4.15).
 void register_layer_commands(Registry& reg);
 
+// playtest.step/predict/reset, logs.read, render.screenshot (need Context::runtime).
+void register_playtest_commands(Registry& reg);
+
 void register_builtin_commands(Registry& reg);
 
 }  // namespace d3

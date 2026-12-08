@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
 
 #include "core/log.h"
 
@@ -179,8 +180,19 @@ ToolTable tools_from_registry(const Registry& reg, const std::set<std::string>& 
       "worlds (no generator scripts!), playtesting. Call with no arguments for the index.",
       guide_schema(guide_topics), true));
 
+  // Commands whose MCP face is a meta tool below (same action, richer output: an image
+  // instead of a file, plain log text): no second tool for them.
+  static const std::map<std::string, std::string, std::less<>> by_meta{{"playtest.step", "playtest_step"},
+                                                                         {"playtest.predict", "predict"},
+                                                                         {"logs.read", "logs_read"},
+                                                                         {"render.screenshot", "screenshot"}};
+  std::set<std::string> meta_commands;
   std::map<std::string, std::vector<const CommandDesc*>> groups;
   for (const CommandDesc* d : exposed) {
+    if (by_meta.count(d->name)) {
+      meta_commands.insert(d->name);
+      continue;
+    }
     if (const std::string alias = alias_for_command(d->name); !alias.empty()) {
       table.tools.push_back(command_tool(*d, alias));
       continue;
@@ -207,6 +219,11 @@ ToolTable tools_from_registry(const Registry& reg, const std::set<std::string>& 
       steps_schema(60), true));
   table.tools.push_back(meta_tool("logs_read", "Read recent engine log lines (errors, warnings, script output).",
                                   logs_read_schema(), true));
+
+  for (ToolDef& t : table.tools)
+    if (t.kind == ToolKind::Meta)
+      for (const auto& [command, meta] : by_meta)
+        if (t.name == meta && meta_commands.count(command)) t.command = command;
 
   for (auto& [group, cmds] : groups) {
     ToolDef t;

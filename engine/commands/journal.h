@@ -69,6 +69,10 @@ class Journal {
 
   // Drop undo/redo history but keep the log (e.g. after project.open).
   void clear_history();
+  // seq of the newest entry (0 if none yet). With drop_history_after: forget the undo/redo
+  // of everything recorded later (the log itself stays), e.g. edits of a playtest that was reset.
+  std::uint64_t last_seq() const { return next_seq_ - 1; }
+  std::size_t drop_history_after(std::uint64_t seq);
 
  private:
   JournalEntry* by_seq(std::uint64_t seq);

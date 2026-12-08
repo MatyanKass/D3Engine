@@ -122,6 +122,7 @@ McpServer::McpServer(McpOptions options, IMcpRuntime* runtime)
   ctx_.scene = &scene_;
   ctx_.project = &project_;
   ctx_.session = "mcp";
+  ctx_.runtime = runtime_;
   ctx_.templates_root = default_templates_root();
   journal_.bind(ctx_);
 }

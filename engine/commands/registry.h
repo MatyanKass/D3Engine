@@ -22,6 +22,9 @@ class Journal;
 class Scene;
 struct Project;
 class IPhysics2D;
+namespace mcp {
+class IMcpRuntime;
+}
 
 // Who issued a command. File = an external edit of a project file turned into commands.
 enum class Author { Human, Agent, Script, File };
@@ -46,6 +49,9 @@ struct Context {
   Project* project = nullptr;
   // Runtime subsystems; null in sessions without a running world (physics.* fail with NoPhysics).
   IPhysics2D* physics = nullptr;
+  // The running game behind this session (playtest, predict, screenshots); null when the
+  // session has none. playtest.* / render.* commands answer NotAvailable then.
+  mcp::IMcpRuntime* runtime = nullptr;
   // Bumped whenever the whole scene object is replaced (project.open/create), so
   // runtimes holding per-scene state (scripts, simulation) know to rebuild.
   std::uint64_t scene_epoch = 0;

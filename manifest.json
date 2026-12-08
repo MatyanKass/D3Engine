@@ -470,6 +470,44 @@
       "undoable": false
     },
     {
+      "doc": "Recent engine log lines (errors, warnings, script output), oldest first.",
+      "effects": [],
+      "group": "logs",
+      "name": "logs.read",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "level": {
+            "description": "minimum level; default info",
+            "enum": [
+              "info",
+              "warn",
+              "error"
+            ]
+          },
+          "limit": {
+            "description": "newest lines kept; default 100",
+            "maximum": 2000,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "lines": {
+            "type": "array"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
       "doc": "Apply a linear impulse (N*s) to a dynamic body, at a world point or its center of mass. Not undoable (changes the running simulation).",
       "effects": [
         "physics.write"
@@ -674,6 +712,82 @@
       "undoable": true
     },
     {
+      "doc": "Simulate N steps ahead on a copy of the world; the scene, the running simulation and the journal are not changed. Physics only, scripts do not run.",
+      "effects": [
+        "sim.control"
+      ],
+      "group": "playtest",
+      "name": "playtest.predict",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "steps": {
+            "description": "fixed 60 Hz steps; default 60",
+            "maximum": 36000,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Stop the playtest and return the scene to what it was when the playtest started, like Stop in an editor's play mode: body poses, what scripts changed and edits made during the playtest are all discarded. Use it before project.save or more editing; the simulation changes the scene in place, outside the undo history.",
+      "effects": [
+        "scene.write",
+        "sim.control"
+      ],
+      "group": "playtest",
+      "name": "playtest.reset",
+      "params": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "edits_discarded": {
+            "type": "integer"
+          },
+          "steps_discarded": {
+            "type": "integer"
+          },
+          "was_running": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Advance the playtest simulation by N fixed steps (physics, Touched, Heartbeat). The first call starts the simulation and runs the project's scripts. Bodies move in the scene itself; playtest.reset puts them back.",
+      "effects": [
+        "sim.control"
+      ],
+      "group": "playtest",
+      "name": "playtest.step",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "steps": {
+            "description": "fixed 60 Hz steps; default 1",
+            "maximum": 36000,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
       "doc": "Create a new project folder from a template and open it.",
       "effects": [
         "fs.write",
@@ -821,6 +935,97 @@
         "type": "object"
       },
       "undoable": true
+    },
+    {
+      "doc": "Render the scene with the engine's renderer and write a PNG into the project folder. (Through MCP the `screenshot` tool returns the same picture as an image instead of a file.)",
+      "effects": [
+        "fs.write"
+      ],
+      "group": "render",
+      "name": "render.screenshot",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "camera": {
+            "description": "entity with Camera2D; default: the first camera",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "grid": {
+            "description": "overlay a 1 m coordinate grid",
+            "type": "boolean"
+          },
+          "height": {
+            "description": "pixels; default 540",
+            "maximum": 4096,
+            "minimum": 16,
+            "type": "integer"
+          },
+          "labels": {
+            "description": "overlay entity names and ids",
+            "type": "boolean"
+          },
+          "path": {
+            "description": "PNG file to write, inside the project folder",
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "region": {
+            "additionalProperties": false,
+            "description": "world-space box to frame instead of the camera view (meters)",
+            "properties": {
+              "max": {
+                "items": {
+                  "maximum": 1000000000.0,
+                  "minimum": -1000000000.0,
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "min": {
+                "items": {
+                  "maximum": 1000000000.0,
+                  "minimum": -1000000000.0,
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              }
+            },
+            "required": [
+              "min",
+              "max"
+            ],
+            "type": "object"
+          },
+          "width": {
+            "description": "pixels; default 960",
+            "maximum": 4096,
+            "minimum": 16,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "bytes": {
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
     },
     {
       "doc": "Create an entity (optionally under a parent, with components). Positions are meters, angles radians.",

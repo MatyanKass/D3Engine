@@ -39,6 +39,12 @@ class IMcpRuntime {
   // Simulate n steps ahead on a copy of the world without changing it; report what happens
   // (falls, contacts, rest positions).
   virtual Result predict(Context& ctx, int n) = 0;
+  // Stop the playtest and return the scene to its state at the start of the playtest
+  // (the simulation and scripts change the scene in place). Everything since is discarded.
+  virtual Result reset(Context& ctx) {
+    (void)ctx;
+    return Result::failure("NotAvailable", "playtest_reset is not available in this build (no runtime is linked)");
+  }
 };
 
 // Used when no runtime is linked: every call fails with code "NotAvailable".

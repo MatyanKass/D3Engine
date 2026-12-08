@@ -524,3 +524,51 @@ TEST_CASE("mcp_playtest_step_caps_script_errors") {
   CHECK(r2["structuredContent"]["script_error_count"] == 5);
   CHECK(r2["structuredContent"]["script_errors"].size() == 5);
 }
+
+TEST_CASE("playtest_reset_puts_bodies_back_and_actions_are_commands") {
+  Session s;
+  // Every action of the running game is a registry command too (spec 4.1), shown through its meta tool.
+  for (const char* cmd : {"playtest.step", "playtest.predict", "playtest.reset", "logs.read", "render.screenshot"})
+    CHECK_MESSAGE(s.server->registry().find(cmd) != nullptr, cmd);
+  bool reset_tool = false;
+  for (const ToolDef& t : s.server->tools().tools) {
+    if (t.name == "playtest_step") CHECK(t.command == "playtest.step");
+    if (t.name == "screenshot") CHECK(t.command == "render.screenshot");
+    reset_tool = reset_tool || t.name == "playtest_reset";
+  }
+  CHECK(reset_tool);
+
+  // Plain command results arrive as JSON text.
+  const auto value = [](const json& result) { return json::parse(result.at("content").at(0).at("text").get<std::string>()); };
+  const std::string before = scene_dump(*s.ctx().scene);
+  json r = s.call("playtest_reset");  // nothing runs yet
+  CHECK(value(r).at("was_running") == false);
+
+  r = s.call("playtest_step", json{{"steps", 60}});
+  REQUIRE_MESSAGE(r["isError"] == false, r.dump());
+  CHECK(scene_dump(*s.ctx().scene) != before);  // the simulation moved bodies in the scene itself
+
+  // Like Stop in play mode: poses, what scripts changed and edits made meanwhile are all discarded,
+  // and those edits leave the undo history.
+  REQUIRE(s.call("scene_set", json{{"id", 5}, {"name", "Renamed"}})["isError"] == false);
+  r = s.call("playtest_reset");
+  REQUIRE_MESSAGE(r["isError"] == false, r.dump());
+  CAPTURE(r.dump());
+  CHECK(value(r).at("was_running") == true);
+  CHECK(value(r).at("edits_discarded") == 1);
+  CHECK(value(r).at("steps_discarded") == 60);
+  CHECK(s.runtime.sim() == nullptr);
+  CHECK(scene_dump(*s.ctx().scene) == before);
+  CHECK(s.call("undo")["isError"] == true);  // nothing of the playtest left to undo
+
+  // The same picture as a file, through the command (MCP shows it as the `screenshot` tool).
+  Registry& reg = s.server->registry();
+  const Result shot = reg.call(s.ctx(), "render.screenshot", json{{"path", "shots/a.png"}, {"width", 160}, {"height", 90}},
+                               Author::Human);
+  if (shot.ok) {
+    CHECK(fs::file_size(s.dir.path / "shots" / "a.png") > 100);
+  } else {
+    MESSAGE("render.screenshot skipped (no Vulkan device): " << shot.error_text);
+  }
+  CHECK(reg.call(s.ctx(), "render.screenshot", json{{"path", "../a.png"}}, Author::Human).error_code == "PathOutsideProject");
+}
