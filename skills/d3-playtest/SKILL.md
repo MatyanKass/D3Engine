@@ -22,6 +22,9 @@ Test the game yourself. Do not ask the human to "try it and tell me" when the to
 - `describe {id? | region?}` — the world in words: positions in meters, sizes, colliders, who touches whom.
 - `logs_read {level: "warn"}` — script errors and engine warnings.
 - `undo` / `why` — back out a bad change; see who changed what.
+- `playtest_reset` — stop the playtest and get the scene back as it was when the playtest started. The
+  simulation moves bodies in the scene itself: reset before `project_save` or before you go on editing,
+  or the fallen boxes are what gets saved. Edits made while the playtest ran are discarded too.
 
 Some builds have no render/physics runtime; then `screenshot`, `playtest_step` and `predict` answer
 `Error NotAvailable: ... not available in this build`. Fall back to `describe` and `query`, and say so.

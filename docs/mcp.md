@@ -55,6 +55,15 @@ name in both modes. The server instructions sent at `initialize` say which mode 
 | `journal_read` | The command journal |
 | `physics_info` | Physics backend of the running world, its extensions, every backend in this build |
 | `project_set_physics_backend` | Switch the project's 2D physics backend (`box2d`, later `d3physics`); restarts the simulation |
+| `playtest_reset` | Stop the playtest and return the scene to what it was when the playtest started (like Stop in play mode) |
+| `layer_set`, `layer_delete`, `layer_list` | 2D+ layers: depth, thickness, light and shadows settings (guide topic `layers`) |
+| `scene_set_lighting` | The scene's light switch and ambient light |
+| `light2p_render` | Picture of the scene with the 2D+ light (CPU reference) written as a PNG into the project |
+| `light2p_probe` | Why a point is bright or dark: each light's share and the layers that block it |
+
+`playtest_step`, `predict`, `logs_read` and `screenshot` are also registry commands (`playtest.step`,
+`playtest.predict`, `logs.read`, `render.screenshot`), so the editor and the manifest see the same actions; MCP
+shows each of them once, as the tool named here. `render.screenshot` writes a file, `screenshot` returns the image.
 
 `screenshot`, `playtest_step` and `predict` need the render/physics runtime (`engine/runtime/mcp_runtime.h`);
 a build without it answers `Error NotAvailable: ... not available in this build`. With it:

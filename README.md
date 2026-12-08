@@ -69,18 +69,27 @@ engine/scene      entity tree, components, scene, JSON folder (de)serialization,
 engine/physics2d  IPhysics2D, backend list by name, Box2D v3 backend (fixed 60 Hz, state hash)
 engine/script     Luau VM: sandbox, registry-generated API, events
 engine/render2d   Vulkan sprite renderer, ILight2DBackend (d3graphics2d via g2d_bridge, CPU ray-path fallback), PNG I/O
+engine/light2p    2D+ light CPU reference (layers as slabs, light maps), scene bridge
 engine/platform   SDL3 window and input
 engine/runtime    World (project + physics + scripts, fixed step), headless shot
 engine/mcp        MCP stdio server, tools generated from the registry, guide (embedded skills)
 skills            agent skills (Claude Code SKILL.md format)
 apps/kinex        command-line app
 templates/2d-empty  demo: floor, boxes, ball, mirror, glass, beam light, one script
+templates/2dplus-building  2D+ reference: a building in cross-section, lamp inside, window, sun
 external/D3Graphics git submodule (branch feat/2d-light)
 tests             doctest unit tests
 cmake             flags and dependencies
 ```
 
 Units: meters, seconds, kilograms, radians. 2D axes: X right, Y up, layer = draw order.
+
+2D+ (layers with depth, light with a depth axis, shadows between layers): first version on the CPU, see
+[`docs/2dplus-layers.md`](docs/2dplus-layers.md); `kinex_light2p shot|bench` renders the reference scene and prints
+timings ([`docs/perf/2026-12-08-cpu-baseline.md`](docs/perf/2026-12-08-cpu-baseline.md)).
+
+Linux: `cmake --preset linux-release` (Vulkan headers + glslangValidator; Mesa llvmpipe is enough to run the GPU
+tests) or `cmake --preset linux-headless` (no renderer, no Vulkan).
 
 Physics backends are chosen by name (`"physics_backend"` in `kinex.project.json`, default `box2d`); the contract a
 new backend (D3 Physics) must meet and how to plug it in: [`docs/physics-backend.md`](docs/physics-backend.md).

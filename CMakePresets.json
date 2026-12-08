@@ -63,6 +63,36 @@
         "ANDROID_PLATFORM": "android-26",
         "KINEX_BUILD_TESTS": "OFF"
       }
+    },
+    {
+      "name": "linux-release",
+      "displayName": "Linux Release (GCC or Clang + Ninja; needs Vulkan headers and glslangValidator; llvmpipe is enough for the GPU tests)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "linux-headless",
+      "displayName": "Linux without the renderer (no Vulkan needed: core, commands, scene, physics, scripts, MCP, 2D+ light)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "KINEX_WITH_RENDER": "OFF",
+        "KINEX_WITH_SDL3": "OFF"
+      }
     }
   ],
   "buildPresets": [
@@ -77,6 +107,14 @@
     {
       "name": "win-asan",
       "configurePreset": "win-asan"
+    },
+    {
+      "name": "linux-release",
+      "configurePreset": "linux-release"
+    },
+    {
+      "name": "linux-headless",
+      "configurePreset": "linux-headless"
     }
   ],
   "testPresets": [
@@ -97,6 +135,20 @@
     {
       "name": "win-asan",
       "configurePreset": "win-asan",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "linux-release",
+      "configurePreset": "linux-release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "linux-headless",
+      "configurePreset": "linux-headless",
       "output": {
         "outputOnFailure": true
       }
