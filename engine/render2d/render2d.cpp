@@ -51,6 +51,7 @@ struct Renderer2D::Impl {
   VkSemaphore acquired = VK_NULL_HANDLE;
   bool sc_dirty = true;
   bool fail_next_frame = false;  // debug_fail_next_frame()
+  bool fail_always = false;      // debug_lose_device()
   // The drawable size the swapchain was last built for. The surface may impose a
   // different extent (Android rotation, DPI scaling); comparing against what was
   // asked, not what was given, avoids rebuilding the swapchain on every frame.
@@ -744,6 +745,7 @@ const char* Renderer2D::present_mode_name() const {
 const Renderer2D::FrameStats& Renderer2D::frame_stats() const { return impl_->stats; }
 
 void Renderer2D::debug_fail_next_frame() { impl_->fail_next_frame = true; }
+void Renderer2D::debug_lose_device() { impl_->fail_always = true; }
 
 void Renderer2D::set_texture_budget(std::uint64_t bytes) { impl_->tex_budget = bytes; }
 std::uint64_t Renderer2D::texture_budget() const { return impl_->tex_budget; }
@@ -859,8 +861,18 @@ bool Renderer2D::init_window(const std::vector<const char*>& instance_extensions
 }
 
 void Renderer2D::shutdown() {
-  if (impl_) impl_->destroy_all();
+  if (impl_) {
+    impl_->destroy_all();
+    // Start from a clean slate: destroy_all releases the Vulkan objects but leaves their
+    // handles and sizes behind, and a second init on that state used freed objects.
+    const std::uint64_t budget = impl_->tex_budget;
+    impl_ = std::make_unique<Impl>();
+    impl_->asset_root = &asset_root_;
+    impl_->tex_budget = budget;
+  }
   ready_ = false;
+  lost_ = false;
+  failures_ = 0;
 }
 
 bool Renderer2D::render_offscreen(const Frame2D& frame, int width, int height, std::vector<std::uint8_t>& rgba) try {
@@ -876,6 +888,10 @@ bool Renderer2D::render_offscreen(const Frame2D& frame, int width, int height, s
   m.prewarm_textures(frame);
   m.ensure_target(width, height);
   m.begin_cmd();
+  if (m.fail_always) {
+    lost_ = true;
+    gfx::fatal("injected device loss (debug_lose_device)");
+  }
   if (m.fail_next_frame) {
     m.fail_next_frame = false;
     gfx::fatal("injected failure (debug_fail_next_frame)");
@@ -898,9 +914,16 @@ bool Renderer2D::render_offscreen(const Frame2D& frame, int width, int height, s
   si.pCommandBuffers = &m.cmd;
   if (const VkResult sr = vkQueueSubmit(m.ctx.queue, 1, &si, m.fence); sr != VK_SUCCESS) {
     m.recover_after_failed_submit(sr, false);
+    lost_ = lost_ || sr == VK_ERROR_DEVICE_LOST;
+    ++failures_;
     return false;
   }
-  if (vkWaitForFences(m.ctx.device, 1, &m.fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) return false;
+  if (const VkResult wr = vkWaitForFences(m.ctx.device, 1, &m.fence, VK_TRUE, UINT64_MAX); wr != VK_SUCCESS) {
+    lost_ = lost_ || wr == VK_ERROR_DEVICE_LOST;
+    ++failures_;
+    return false;
+  }
+  failures_ = 0;
   vmaInvalidateAllocation(m.ctx.allocator, m.readback_alloc, 0, VK_WHOLE_SIZE);
   rgba.resize(size_t(bytes));
   std::memcpy(rgba.data(), m.readback_ptr, size_t(bytes));
@@ -908,6 +931,7 @@ bool Renderer2D::render_offscreen(const Frame2D& frame, int width, int height, s
 } catch (const std::exception& e) {
   // D3 Graphics reports a failed Vulkan call (out of memory, device lost) by throwing.
   Log::error("render2d: {}; the frame is dropped", e.what());
+  ++failures_;
   return false;
 }
 
@@ -933,6 +957,8 @@ Renderer2D::PresentResult Renderer2D::present(const Frame2D& frame, int dw, int 
   if (ar != VK_SUCCESS && ar != VK_SUBOPTIMAL_KHR) {
     Log::error("render2d: vkAcquireNextImageKHR failed ({})", int(ar));
     m.sc_dirty = true;
+    lost_ = lost_ || ar == VK_ERROR_DEVICE_LOST;
+    ++failures_;
     return PresentResult::Error;
   }
   const int W = int(m.sc_extent.width), H = int(m.sc_extent.height);
@@ -974,6 +1000,8 @@ Renderer2D::PresentResult Renderer2D::present(const Frame2D& frame, int dw, int 
   si.pSignalSemaphores = &m.sc_rendered[index];
   if (const VkResult sr = vkQueueSubmit(m.ctx.queue, 1, &si, m.fence); sr != VK_SUCCESS) {
     m.recover_after_failed_submit(sr, true);
+    lost_ = lost_ || sr == VK_ERROR_DEVICE_LOST;
+    ++failures_;
     return PresentResult::Error;
   }
   VkPresentInfoKHR pi{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
@@ -989,11 +1017,17 @@ Renderer2D::PresentResult Renderer2D::present(const Frame2D& frame, int dw, int 
   m.stats.cpu_pre_ms = ms(t1, t2);
   m.stats.cpu_record_ms = ms(t2, t3);
   if (pr == VK_ERROR_OUT_OF_DATE_KHR || pr == VK_SUBOPTIMAL_KHR || ar == VK_SUBOPTIMAL_KHR) m.sc_dirty = true;
-  else if (pr != VK_SUCCESS) return PresentResult::Error;
+  else if (pr != VK_SUCCESS) {
+    lost_ = lost_ || pr == VK_ERROR_DEVICE_LOST;
+    ++failures_;
+    return PresentResult::Error;
+  }
+  failures_ = 0;
   return PresentResult::Ok;
 } catch (const std::exception& e) {
   // D3 Graphics reports a failed Vulkan call (out of memory, device lost) by throwing.
   Log::error("render2d: {}; the frame is dropped", e.what());
+  ++failures_;
   return PresentResult::Error;
 }
 

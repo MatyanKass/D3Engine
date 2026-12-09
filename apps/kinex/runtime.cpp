@@ -134,6 +134,7 @@ int cmd_run(int argc, char** argv) {
     std::fprintf(stderr, "kinex run: %s\n", err.c_str());
     return 1;
   }
+  int restarts = 0;
   d3::Renderer2D renderer;
   if (!renderer.init_window(
           window.vulkan_instance_extensions(), [&](VkInstance inst) { return window.create_surface(inst); },
@@ -201,8 +202,25 @@ int cmd_run(int argc, char** argv) {
     }
     if (r == d3::Renderer2D::PresentResult::Skipped) std::this_thread::sleep_for(std::chrono::milliseconds(16));  // minimized
     if (r == d3::Renderer2D::PresentResult::Error) {
-      std::fprintf(stderr, "kinex run: presentation failed\n");
-      return 1;
+      if (!renderer.needs_restart()) continue;  // one dropped frame
+      // The device is gone (driver update, GPU reset, laptop switching GPUs): build the
+      // renderer and everything on it again and go on. Give up after a few tries.
+      if (++restarts > 3) {
+        std::fprintf(stderr, "kinex run: the graphics device keeps failing\n");
+        return 1;
+      }
+      std::fprintf(stderr, "kinex run: graphics device lost, restarting the renderer (%d)\n", restarts);
+      light.reset();
+      renderer.shutdown();
+      if (!renderer.init_window(
+              window.vulkan_instance_extensions(), [&](VkInstance inst) { return window.create_surface(inst); },
+              validation, err)) {
+        std::fprintf(stderr, "kinex run: %s\n", err.c_str());
+        return 1;
+      }
+      renderer.set_asset_root(world.project().dir);
+      renderer.set_vsync(vsync);
+      light = d3::make_light2d(light_name, renderer);
     }
   }
   if (report) {

@@ -26,9 +26,27 @@ constexpr int kSubSteps = 4;
 void* id_to_ptr(EntityId id) { return reinterpret_cast<void*>(static_cast<std::uintptr_t>(id)); }
 EntityId ptr_to_id(void* p) { return static_cast<EntityId>(reinterpret_cast<std::uintptr_t>(p)); }
 
+// Every shape carries the entity it belongs to: a body may hold the colliders of
+// several entities (its own and those of its collider-only children).
 EntityId shape_entity(b2ShapeId s) {
   if (!b2Shape_IsValid(s)) return kNoEntity;
-  return ptr_to_id(b2Body_GetUserData(b2Shape_GetBody(s)));
+  return ptr_to_id(b2Shape_GetUserData(s));
+}
+
+// The entity whose body carries `id`'s collider when `id` has no RigidBody2D of its
+// own: the nearest ancestor with a RigidBody2D. kNoEntity = none (a lone collider is
+// a static body of its own).
+EntityId owner_of(const Scene& scene, EntityId id) {
+  const Entity* e = scene.find(id);
+  std::size_t guard = 0;
+  for (const Entity* a = e ? scene.find(e->parent) : nullptr; a && guard <= kMaxHierarchyDepth;
+       a = scene.find(a->parent), ++guard)
+    if (a->body) return a->id;
+  return kNoEntity;
+}
+
+bool has_own_body(const Scene& scene, const Entity& e) {
+  return e.body || (e.collider && owner_of(scene, e.id) == kNoEntity);
 }
 
 class PhysicsBox2D final : public IPhysics2D {
@@ -45,7 +63,7 @@ class PhysicsBox2D final : public IPhysics2D {
     world_ = b2CreateWorld(&wd);
 
     for (const auto& [id, e] : scene.entities()) {  // std::map: id order
-      if (!e.body && !e.collider) continue;
+      if (!has_own_body(scene, e)) continue;  // nothing, or a part of an ancestor's body
       if (!create_body(scene, id, e, nullptr, error)) {
         destroy();
         return false;
@@ -64,24 +82,38 @@ class PhysicsBox2D final : public IPhysics2D {
         todo.insert(id);
       }
     }
+    // Bodies to look at: the entity's own, and the body that carries (or carried) its collider.
+    std::set<EntityId> owners;
     for (EntityId id : todo) {
+      if (auto p = parts_.find(id); p != parts_.end()) owners.insert(p->second);
+      const Entity* e = scene.find(id);
+      if (!e) continue;
+      if (e->body) owners.insert(id);
+      else if (e->collider) {
+        const EntityId o = owner_of(scene, id);
+        owners.insert(o != kNoEntity ? o : id);
+      }
+    }
+    for (EntityId id : todo) {  // no longer a body of its own (gone, stripped, or became a part)
+      auto it = bodies_.find(id);
+      if (it == bodies_.end()) continue;
+      const Entity* e = scene.find(id);
+      if (!e || !has_own_body(scene, *e)) drop_body(it);
+    }
+    for (EntityId id : owners) {
       const Entity* e = scene.find(id);
       auto it = bodies_.find(id);
-      if (!e || (!e->body && !e->collider)) {
-        if (it != bodies_.end()) {
-          b2DestroyBody(it->second.id);
-          bodies_.erase(it);
-        }
+      if (!e || !has_own_body(scene, *e)) {
+        if (it != bodies_.end()) drop_body(it);
         continue;
       }
       const Transform2D w = scene.world_transform(id);
       const Signature sig = signature(*e, w);
-      if (it != bodies_.end() && it->second.sig == sig) {
+      if (it != bodies_.end() && it->second.sig == sig && it->second.parts == part_signatures(scene, id, w)) {
         const Transform2D& last = it->second.pose;
         if (!sane_pose(w)) {
           Log::warn("physics: entity {} '{}': world pose is not finite or beyond 1e9; body removed", id, e->name);
-          b2DestroyBody(it->second.id);
-          bodies_.erase(it);
+          drop_body(it);
           continue;
         }
         if (last.pos.x != w.pos.x || last.pos.y != w.pos.y || last.rot != w.rot) {
@@ -101,8 +133,7 @@ class PhysicsBox2D final : public IPhysics2D {
           keep = Motion{{v.x, v.y}, b2Body_GetAngularVelocity(it->second.id)};
           carry = &keep;
         }
-        b2DestroyBody(it->second.id);
-        bodies_.erase(it);
+        drop_body(it);
       }
       std::string err;
       if (!create_body(scene, id, *e, carry, err)) Log::warn("physics: {}", err);
@@ -151,10 +182,10 @@ class PhysicsBox2D final : public IPhysics2D {
       b.pose = scene.world_transform(id);  // what the scene now says; sync() compares against it
     }
     if (!any_static || order.empty()) return;
-    // Static bodies (e.g. a collider-only child) under a moving body: the scene
-    // carries them along with the parent, so teleport the body after it. Id order.
-    // Approximation: the collider trails the parent by one step and moves as a
-    // teleported static body (no velocity for the solver).
+    // A child with its own *static* RigidBody2D under a moving body: the scene carries
+    // it along with the parent, so teleport its body after it. Id order. (A child with a
+    // collider and no RigidBody2D is not here: its shape is part of the ancestor's body
+    // and moves with it exactly.)
     for (const auto& [id, b] : bodies_) {
       if (b.type != BodyType::Static) continue;
       const Entity* e = scene.find(id);
@@ -182,7 +213,19 @@ class PhysicsBox2D final : public IPhysics2D {
 
   bool apply_impulse(EntityId id, vec2 impulse, const vec2* pt) override {
     auto it = bodies_.find(id);
-    if (it == bodies_.end() || it->second.type != BodyType::Dynamic) return false;
+    if (it == bodies_.end()) {
+      // A part of a compound body: push the body that carries it, at the part.
+      const auto part = parts_.find(id);
+      const auto owner = part == parts_.end() ? bodies_.end() : bodies_.find(part->second);
+      if (owner == bodies_.end() || owner->second.type != BodyType::Dynamic) return false;
+      vec2 at{}, vel{};
+      float rot = 0.0f;
+      if (!pt && !body_state(id, at, rot, vel)) return false;
+      const vec2 where = pt ? *pt : at;
+      b2Body_ApplyLinearImpulse(owner->second.id, {impulse.x, impulse.y}, {where.x, where.y}, true);
+      return true;
+    }
+    if (it->second.type != BodyType::Dynamic) return false;
     if (pt) b2Body_ApplyLinearImpulse(it->second.id, {impulse.x, impulse.y}, {pt->x, pt->y}, true);
     else b2Body_ApplyLinearImpulseToCenter(it->second.id, {impulse.x, impulse.y}, true);
     return true;
@@ -239,7 +282,8 @@ class PhysicsBox2D final : public IPhysics2D {
         const int no = overlaps.empty() ? 0 : b2Shape_GetSensorOverlaps(sh, overlaps.data(), static_cast<int>(overlaps.size()));
         for (int k = 0; k < no; ++k) {
           const EntityId other = shape_entity(overlaps[static_cast<std::size_t>(k)]);
-          if (other != kNoEntity) pairs.insert({std::minmax(id, other), true});
+          const EntityId self = shape_entity(sh);
+          if (other != kNoEntity && self != kNoEntity) pairs.insert({std::minmax(self, other), true});
         }
       }
     }
@@ -250,7 +294,22 @@ class PhysicsBox2D final : public IPhysics2D {
 
   bool body_state(EntityId id, vec2& pos, float& rot, vec2& vel) const override {
     auto it = bodies_.find(id);
-    if (it == bodies_.end()) return false;
+    if (it == bodies_.end()) {
+      // A part of a compound body: where its collider is, moving with the body.
+      const auto part = parts_.find(id);
+      const auto owner = part == parts_.end() ? bodies_.end() : bodies_.find(part->second);
+      if (owner == bodies_.end()) return false;
+      for (const PartSig& ps : owner->second.parts) {
+        if (ps.id != id) continue;
+        const b2Vec2 p = b2Body_GetWorldPoint(owner->second.id, {ps.local[0], ps.local[1]});
+        const b2Vec2 v = b2Body_GetWorldPointVelocity(owner->second.id, p);
+        pos = {p.x, p.y};
+        vel = {v.x, v.y};
+        rot = b2Rot_GetAngle(b2Body_GetRotation(owner->second.id)) + ps.local[2];
+        return true;
+      }
+      return false;
+    }
     const b2Vec2 p = b2Body_GetPosition(it->second.id);
     const b2Vec2 v = b2Body_GetLinearVelocity(it->second.id);
     pos = {p.x, p.y};
@@ -316,10 +375,21 @@ class PhysicsBox2D final : public IPhysics2D {
     float angular = 0.0f;
   };
 
+  // A collider-only descendant whose shape lives on this body.
+  struct PartSig {
+    EntityId id = kNoEntity;
+    Signature sig;
+    float local[3]{};  // offset x, y and rotation in the body's frame
+    bool operator==(const PartSig& o) const {
+      return id == o.id && sig == o.sig && std::memcmp(local, o.local, sizeof local) == 0;
+    }
+  };
+
   struct Body {
     b2BodyId id;
     BodyType type;
     Signature sig;
+    std::vector<PartSig> parts;
     mutable Transform2D pose;  // world pose the scene had when last created/synced/written back
   };
 
@@ -401,36 +471,93 @@ class PhysicsBox2D final : public IPhysics2D {
       }
     }
     const b2BodyId body = b2CreateBody(world_, &bd);
-    bodies_.emplace(id, Body{body, type, signature(e, w), w});
+    std::vector<PartSig> parts = part_signatures(scene, id, w);
 
-    if (e.collider) {
-      const Collider2D& c = *e.collider;
-      const float sx = std::fabs(w.scale.x), sy = std::fabs(w.scale.y);
+    // RigidBody2D.mass (> 0) is the mass of the whole dynamic body: it is spread over
+    // the area of every solid shape on it. Otherwise each collider keeps its own density.
+    struct Piece {
+      const Entity* e;
+      float local[3];
+      float sx, sy;
+    };
+    std::vector<Piece> pieces;
+    if (e.collider) pieces.push_back({&e, {0.0f, 0.0f, 0.0f}, std::fabs(w.scale.x), std::fabs(w.scale.y)});
+    for (const PartSig& ps : parts) {
+      const Entity* child = scene.find(ps.id);
+      pieces.push_back({child, {ps.local[0], ps.local[1], ps.local[2]}, ps.sig.scale[0], ps.sig.scale[1]});
+    }
+    const auto area_of = [](const Piece& pc) {
+      const Collider2D& c = *pc.e->collider;
+      if (c.shape == ColliderShape::Circle) {
+        const float r = c.radius * std::max(pc.sx, pc.sy);
+        return 3.14159265f * r * r;
+      }
+      return 4.0f * c.half.x * pc.sx * c.half.y * pc.sy;
+    };
+    float solid_area = 0.0f;
+    for (const Piece& pc : pieces)
+      if (!pc.e->collider->sensor) solid_area += area_of(pc);
+    const bool mass_given = e.body && e.body->type == BodyType::Dynamic && e.body->mass > 0.0f && solid_area > 0.0f;
+
+    for (const Piece& pc : pieces) {
+      const Collider2D& c = *pc.e->collider;
       b2ShapeDef sd = b2DefaultShapeDef();
       sd.material.friction = c.friction;
       sd.material.restitution = c.restitution;
       sd.isSensor = c.sensor;
       sd.enableSensorEvents = true;
       sd.enableContactEvents = true;
+      sd.userData = id_to_ptr(pc.e->id);
+      sd.density = mass_given ? e.body->mass / solid_area : c.density;
       if (c.shape == ColliderShape::Circle) {
-        const float r = c.radius * std::max(sx, sy);
-        sd.density = density_for(e, c, 3.14159265f * r * r);
-        b2Circle circle{{0.0f, 0.0f}, r};
+        const b2Circle circle{{pc.local[0], pc.local[1]}, c.radius * std::max(pc.sx, pc.sy)};
         b2CreateCircleShape(body, &sd, &circle);
       } else {
-        const float hx = c.half.x * sx, hy = c.half.y * sy;
-        sd.density = density_for(e, c, 4.0f * hx * hy);
-        const b2Polygon box = b2MakeBox(hx, hy);
+        const b2Polygon box =
+            b2MakeOffsetBox(c.half.x * pc.sx, c.half.y * pc.sy, {pc.local[0], pc.local[1]}, b2MakeRot(pc.local[2]));
         b2CreatePolygonShape(body, &sd, &box);
       }
     }
+    for (const PartSig& ps : parts) parts_[ps.id] = id;
+    bodies_.emplace(id, Body{body, type, signature(e, w), std::move(parts), w});
     return true;
   }
 
-  static float density_for(const Entity& e, const Collider2D& c, float area) {
-    // RigidBody2D.mass (> 0) wins for dynamic bodies: density = mass / area.
-    if (e.body && e.body->type == BodyType::Dynamic && e.body->mass > 0.0f && area > 0.0f) return e.body->mass / area;
-    return c.density;
+  // The collider-only descendants carried by `owner`'s body (id order), each with its
+  // place in the body's frame. Children with unusable poses or sizes are left out.
+  std::vector<PartSig> part_signatures(const Scene& scene, EntityId owner, const Transform2D& ow) const {
+    std::vector<PartSig> out;
+    const Entity* oe = scene.find(owner);
+    if (!oe || !oe->body) return out;  // a lone static collider carries nobody
+    const double c = detmath::cos(ow.rot), sn = detmath::sin(ow.rot);
+    for (EntityId id : scene.subtree(owner)) {
+      if (id == owner) continue;
+      const Entity* e = scene.find(id);
+      if (!e || e->body || !e->collider || owner_of(scene, id) != owner) continue;
+      const Transform2D w = scene.world_transform(id);
+      const float sx = std::fabs(w.scale.x), sy = std::fabs(w.scale.y);
+      const float ext = std::max({e->collider->half.x * sx, e->collider->half.y * sy, e->collider->radius * std::max(sx, sy)});
+      if (!sane_pose(w) || !std::isfinite(ext) || ext > 1.0e7f) continue;
+      if (e->collider->shape == ColliderShape::Box && !(e->collider->half.x * sx > 0.0f && e->collider->half.y * sy > 0.0f))
+        continue;
+      if (e->collider->shape == ColliderShape::Circle && !(e->collider->radius * std::max(sx, sy) > 0.0f)) continue;
+      PartSig ps;
+      ps.id = id;
+      ps.sig = signature(*e, w);
+      const double dx = static_cast<double>(w.pos.x) - ow.pos.x, dy = static_cast<double>(w.pos.y) - ow.pos.y;
+      ps.local[0] = static_cast<float>(c * dx + sn * dy);
+      ps.local[1] = static_cast<float>(-sn * dx + c * dy);
+      ps.local[2] = w.rot - ow.rot;
+      out.push_back(ps);
+    }
+    std::sort(out.begin(), out.end(), [](const PartSig& a, const PartSig& b) { return a.id < b.id; });
+    return out;
+  }
+
+  void drop_body(std::map<EntityId, struct Body>::iterator it) {
+    for (const PartSig& ps : it->second.parts) parts_.erase(ps.id);
+    b2DestroyBody(it->second.id);
+    bodies_.erase(it);
   }
 
   void collect_events() {
@@ -451,11 +578,13 @@ class PhysicsBox2D final : public IPhysics2D {
     if (b2World_IsValid(world_)) b2DestroyWorld(world_);
     world_ = b2_nullWorldId;
     bodies_.clear();
+    parts_.clear();
     contacts_.clear();
   }
 
   b2WorldId world_ = b2_nullWorldId;
   std::map<EntityId, Body> bodies_;
+  std::map<EntityId, EntityId> parts_;  // collider-only descendant -> the entity whose body carries it
   std::vector<Contact2> contacts_;
   vec2 gravity_{0.0f, -9.8f};
 };

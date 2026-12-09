@@ -75,6 +75,14 @@ class Renderer2D {
   // Vulkan call inside D3 Graphics does (it throws). The frame must be dropped and the
   // renderer must keep working.
   void debug_fail_next_frame();
+  // For tests: from now on every frame fails as after VK_ERROR_DEVICE_LOST, until the
+  // renderer is shut down and initialized again.
+  void debug_lose_device();
+  // The device is gone (VK_ERROR_DEVICE_LOST) or several frames in a row failed: this
+  // renderer will not draw again. The owner should shutdown(), init again and recreate
+  // what it built on the old device (light backends, textures set by hand).
+  // SceneShooter and `kinex run` do that.
+  bool needs_restart() const { return lost_ || failures_ >= 3; }
   // Renders and presents. drawable 0x0 (minimized) -> Skipped, nothing touched.
   PresentResult present(const Frame2D& frame, int drawable_width, int drawable_height);
 
@@ -127,6 +135,8 @@ class Renderer2D {
   std::unique_ptr<Impl> impl_;
   std::filesystem::path asset_root_;
   bool ready_ = false;
+  bool lost_ = false;
+  int failures_ = 0;  // failed frames in a row
 };
 
 }  // namespace d3

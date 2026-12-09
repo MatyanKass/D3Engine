@@ -6,6 +6,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -86,6 +87,12 @@ class IPhysics2D {
   // deterministic order. Lets the engine rebuild a world without replaying their
   // begin-touch events. A backend without it returns nothing (events may repeat).
   virtual std::vector<Contact2> touching() const { return {}; }
+  // An independent world in exactly the same state, solver internals included: stepping
+  // the copy and the original gives the same bits, and the original is not disturbed.
+  // This is what `predict` wants. nullptr = the backend cannot copy itself (Box2D);
+  // the engine then rebuilds the live world and the copy from the scene instead, which
+  // makes them agree but resets the live solver's warm start.
+  virtual std::unique_ptr<IPhysics2D> clone() const { return nullptr; }
   // Pose and velocity of a body; false if the entity has no body.
   virtual bool body_state(EntityId id, vec2& pos, float& rot, vec2& vel) const = 0;
   // Live linear (m/s) and angular (rad/s) velocity; set_motion overrides them

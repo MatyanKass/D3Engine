@@ -1,4 +1,5 @@
 // Headless screenshots. See shot.h.
+#include "core/log.h"
 #include "runtime/shot.h"
 
 #include "scene/scene.h"
@@ -31,23 +32,35 @@ bool SceneShooter::shoot(const Scene& scene, const std::filesystem::path& asset_
     renderer_.shutdown();
     ready_ = false;
   }
-  if (!ready_) {
-    if (!renderer_.init_headless(opt.validation, error)) return false;
-    renderer_.set_asset_root(asset_root);
-    light_ = make_light2d(opt.light, renderer_);
-    light_name_ = opt.light;
-    asset_root_ = asset_root;
-    validation_ = opt.validation;
-    ready_ = true;
-  }
   const std::uint32_t errors_before = Renderer2D::validation_errors();
-  out.light_backend = light_->name();
-  Frame2D frame;
-  build_scene_frame(scene, frame, *light_, opt.width, opt.height, &renderer_, true, &frame_options);
-  out.light_error = light_->last_error();
-  if (!renderer_.render_offscreen(frame, opt.width, opt.height, out.rgba)) {
-    error = "offscreen render failed";
-    return false;
+  // Two attempts: if the device was lost (or the renderer keeps failing), everything
+  // built on it is thrown away and created again, then the shot is taken once more.
+  for (int attempt = 0;; ++attempt) {
+    if (!ready_) {
+      if (!renderer_.init_headless(opt.validation, error)) return false;
+      renderer_.set_asset_root(asset_root);
+      light_ = make_light2d(opt.light, renderer_);
+      light_name_ = opt.light;
+      asset_root_ = asset_root;
+      validation_ = opt.validation;
+      ready_ = true;
+    }
+    out.light_backend = light_->name();
+    Frame2D frame;
+    build_scene_frame(scene, frame, *light_, opt.width, opt.height, &renderer_, true, &frame_options);
+    out.light_error = light_->last_error();
+    if (renderer_.render_offscreen(frame, opt.width, opt.height, out.rgba)) break;
+    const bool restart = renderer_.needs_restart() && attempt == 0;
+    if (renderer_.needs_restart()) {  // never keep a dead device around for the next call
+      light_.reset();
+      renderer_.shutdown();
+      ready_ = false;
+    }
+    if (!restart) {
+      error = "offscreen render failed";
+      return false;
+    }
+    Log::warn("shot: the graphics device was lost; starting the renderer again");
   }
   out.width = opt.width;
   out.height = opt.height;

@@ -561,3 +561,43 @@ TEST_CASE("kinex_run_world_reloads_an_edited_script") {
   std::error_code ec;
   fs::remove_all(dir, ec);
 }
+
+TEST_CASE("renderer_restarts_after_device_loss") {
+  // Directly: a lost device is reported, and a shutdown + init brings the renderer back.
+  Renderer2D r;
+  std::string err;
+  if (!r.init_headless(false, err)) {
+    MESSAGE("no Vulkan device on this machine: " << err);
+    return;
+  }
+  Frame2D frame;
+  frame.clear = {0.5f, 0.1f, 0.1f, 1.0f};
+  std::vector<std::uint8_t> good, px;
+  REQUIRE(r.render_offscreen(frame, 32, 32, good));
+  CHECK_FALSE(r.needs_restart());
+  r.debug_lose_device();
+  CHECK_FALSE(r.render_offscreen(frame, 32, 32, px));
+  CHECK(r.needs_restart());
+  CHECK_FALSE(r.render_offscreen(frame, 32, 32, px));  // stays dead
+  r.shutdown();
+  REQUIRE_MESSAGE(r.init_headless(false, err), err);
+  CHECK_FALSE(r.needs_restart());
+  REQUIRE(r.render_offscreen(frame, 32, 32, px));
+  CHECK(px == good);
+  r.shutdown();
+
+  // Through the screenshot path (what the MCP server uses): the loss is invisible to the
+  // caller, light backend and textures are rebuilt on the new device.
+  World world;
+  REQUIRE_MESSAGE(world.open(kTemplate, err), err);
+  SceneShooter shooter;
+  ShotOptions opt;
+  opt.width = 320;
+  opt.height = 180;
+  ShotResult before, after;
+  REQUIRE_MESSAGE(shooter.shoot(world.scene(), world.project().dir, opt, FrameOptions{}, before, err), err);
+  shooter.renderer().debug_lose_device();
+  REQUIRE_MESSAGE(shooter.shoot(world.scene(), world.project().dir, opt, FrameOptions{}, after, err), err);
+  CHECK(after.rgba == before.rgba);
+  CHECK(after.light_backend == before.light_backend);
+}

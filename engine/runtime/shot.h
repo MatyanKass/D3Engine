@@ -47,6 +47,7 @@ class SceneShooter {
   // resolved in (the project). opt.steps is ignored here.
   bool shoot(const Scene& scene, const std::filesystem::path& asset_root, const ShotOptions& opt,
              const FrameOptions& frame_options, ShotResult& out, std::string& error);
+  Renderer2D& renderer() { return renderer_; }  // for tests
 
  private:
   Renderer2D renderer_;

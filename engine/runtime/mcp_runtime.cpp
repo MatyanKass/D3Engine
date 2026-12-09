@@ -325,29 +325,32 @@ Result McpRuntime::predict(Context& ctx, int n) {
   // a running one lends its gravity and live velocities, otherwise the scene as it is.
   before_call(ctx);
 
-  // The copy below is a freshly built world; a world that has been running carries solver
-  // state (warm starting, sleep) that cannot be copied, so the two would drift apart.
-  // Rebuild the live world the same way first: from here on both evolve identically.
-  std::string cold_err;
-  if (sim_ && !sim_->cold_restart(cold_err)) return Result::failure("SimulationError", cold_err);
-  // A private copy: scene, physics world, gravity and the live motion of every body.
   Scene copy = *ctx.scene;
-  // Same backend as the live world, so the forecast and the playtest agree on the rules.
-  register_builtin_physics_backends();
   std::string err;
-  const std::string backend = sim_ ? std::string(sim_->physics().backend_name())
-                                   : (ctx.project ? ctx.project->physics_backend : std::string());
-  auto physics = make_physics(backend, err);
-  if (!physics) return Result::failure("SimulationError", err);
-  if (sim_) physics->set_gravity(sim_->physics().gravity());
-  if (!physics->build(copy, err)) return Result::failure("SimulationError", err);
-  if (sim_) {
-    for (const auto& [id, e] : copy.entities()) {
-      vec2 vel{};
-      float ang = 0.0f;
-      if (sim_->physics().motion(id, vel, ang)) physics->set_motion(id, vel, ang);
+  // Best: the backend copies itself, solver state and all; the live world is not touched.
+  std::unique_ptr<IPhysics2D> physics = sim_ ? sim_->physics().clone() : nullptr;
+  const bool exact_copy = physics != nullptr;
+  if (!physics) {
+    // The backend cannot copy itself (Box2D). A freshly built world lacks the solver state
+    // of one that has been running (warm starting, sleep) and would drift from it, so
+    // rebuild the live world the same way first: from here on both evolve identically.
+    if (sim_ && !sim_->cold_restart(err)) return Result::failure("SimulationError", err);
+    register_builtin_physics_backends();
+    const std::string backend = sim_ ? std::string(sim_->physics().backend_name())
+                                     : (ctx.project ? ctx.project->physics_backend : std::string());
+    physics = make_physics(backend, err);
+    if (!physics) return Result::failure("SimulationError", err);
+    if (sim_) physics->set_gravity(sim_->physics().gravity());
+    if (!physics->build(copy, err)) return Result::failure("SimulationError", err);
+    if (sim_) {
+      for (const auto& [id, e] : copy.entities()) {
+        vec2 vel{};
+        float ang = 0.0f;
+        if (sim_->physics().motion(id, vel, ang)) physics->set_motion(id, vel, ang);
+      }
     }
   }
+  (void)exact_copy;
 
   const double dt = 1.0 / hz_of(ctx);
   const std::vector<EntityId> bodies = moving_bodies(copy);

@@ -491,3 +491,91 @@ TEST_CASE("conformance_touching_lists_current_pairs") {
     CHECK_FALSE(far_any);    // still in the air
   }
 }
+
+TEST_CASE("conformance_collider_only_children_are_parts_of_the_parent_body") {
+  for (const auto& info : backends()) {
+    CAPTURE(info.name);
+    Scene s;
+    const EntityId floor = add_floor(s);
+    // A small dynamic hull with a wide "foot" below it: a child with a collider and no RigidBody2D.
+    const EntityId hull = add_body(s, "Hull", {0.0f, 3.0f}, ColliderShape::Box, 0.25f, 2.0f);
+    const EntityId foot = s.create("Foot", hull);
+    s.find(foot)->transform = Transform2D{{0.0f, -1.0f}, 0.0f, {1, 1}, 0};
+    Collider2D fc;
+    fc.half = {1.0f, 0.1f};
+    s.find(foot)->collider = fc;
+
+    auto p = make(info.name);
+    std::string err;
+    REQUIRE_MESSAGE(p->build(s, err), err);
+    CHECK(p->body_count() == 2);  // floor + one compound body; the foot is not a body of its own
+
+    // RigidBody2D.mass is the mass of the whole body, whatever shapes it carries.
+    p->set_gravity({0.0f, 0.0f});
+    REQUIRE(p->apply_impulse(hull, {4.0f, 0.0f}, nullptr));
+    CHECK(vel_of(*p, hull).x == doctest::Approx(2.0).epsilon(0.01));  // 4 N*s / 2 kg
+    REQUIRE(p->set_motion(hull, {0.0f, 0.0f}, 0.0f));
+    p->set_gravity({0.0f, -9.8f});
+
+    bool foot_touched_floor = false, hull_touched_floor = false;
+    for (int i = 0; i < 300; ++i) {
+      p->step(kDt);
+      p->write_back(s);
+      for (const Contact2& c : p->take_contacts()) {
+        const std::set<EntityId> pair{c.a, c.b};
+        foot_touched_floor = foot_touched_floor || pair == std::set<EntityId>{foot, floor};
+        hull_touched_floor = hull_touched_floor || pair == std::set<EntityId>{hull, floor};
+      }
+      // The part is exactly where the scene shows the child, every step: no lag.
+      const Transform2D fw = s.world_transform(foot);
+      const vec2 fp = pos_of(*p, foot);
+      REQUIRE(fp.x == doctest::Approx(fw.pos.x).epsilon(1e-4));
+      REQUIRE(fp.y == doctest::Approx(fw.pos.y).epsilon(1e-4));
+    }
+    CHECK(foot_touched_floor);        // contacts name the child whose collider touched
+    CHECK_FALSE(hull_touched_floor);  // the hull itself stays above, standing on its foot
+    CHECK(pos_of(*p, hull).y == doctest::Approx(1.1).epsilon(0.02));  // foot half height 0.1 + 1.0 offset
+    const RayHit2 hit = p->raycast({0.8f, 3.0f}, {0.8f, -3.0f});
+    REQUIRE(hit.hit);
+    CHECK(hit.entity == foot);
+
+    // Editing the child follows through sync: taking its collider away drops the hull onto the floor.
+    s.find(foot)->collider.reset();
+    p->sync(s, {foot});
+    CHECK(p->body_count() == 2);
+    vec2 pos{}, vel{};
+    float rot = 0.0f;
+    CHECK_FALSE(p->body_state(foot, pos, rot, vel));
+    for (int i = 0; i < 200; ++i) p->step(kDt);
+    CHECK(pos_of(*p, hull).y == doctest::Approx(0.25).epsilon(0.03));
+
+    // A child that gets its own RigidBody2D becomes a body of its own.
+    s.find(foot)->collider = fc;
+    s.find(foot)->body = RigidBody2D{};
+    p->write_back(s);
+    p->sync(s, {foot});
+    CHECK(p->body_count() == 3);
+  }
+}
+
+TEST_CASE("conformance_clone_is_an_exact_independent_copy") {
+  for (const auto& info : backends()) {
+    CAPTURE(info.name);
+    Scene s = pile();
+    auto p = make(info.name);
+    std::string err;
+    REQUIRE(p->build(s, err));
+    steps(*p, 40);  // mid-collision: the hard case
+    auto copy = p->clone();
+    if (!copy) {
+      MESSAGE("backend cannot clone itself; predict rebuilds the live world instead");
+      continue;
+    }
+    const std::uint64_t before = p->state_hash();
+    CHECK(copy->state_hash() == before);
+    steps(*copy, 100);
+    CHECK(p->state_hash() == before);  // the original was not disturbed
+    steps(*p, 100);
+    CHECK(p->state_hash() == copy->state_hash());  // same bits, solver state included
+  }
+}
