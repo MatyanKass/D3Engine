@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kinex Splash Lab</title>
-<meta name="claude:search" content="Лаборатория заставок игрового движка Kinex (D3 Engine): экран 16:9 с анимацией «Made with Kinex» и панель выбора стиля, цветов, шрифта, звука и OLED-следа. Включает ролики, отрендеренные 2D-светом D3 Graphics, и симуляцию песочницы для заставки демонстрационных игр. Похоже на конструктор интро-логотипа игры.">
+<meta name="claude:search" content="Лаборатория заставок игрового движка Kinex (D3 Engine): экран 16:9 с анимацией «Made with Kinex» и панель выбора стиля, цветов, шрифта, звука и OLED-следа. Включает ролики, отрендеренные 2D-светом D3 Graphics, симуляцию песочницы и отметку «D3 — Demonstration game» для демонстрационных игр. Похоже на конструктор интро-логотипа игры.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -70,6 +70,7 @@ canvas.fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z
 .ghost .line,.ghost .caret,.ghost .wipe{background:var(--s-accent) !important}
 .ghost .ring{border-color:var(--s-accent) !important}
 .ghost .gl,.ghost .lit,.ghost .spark,.ghost .rays{display:none}
+.demotag{position:absolute;left:50%;bottom:6.5%;transform:translateX(-50%);font:500 1.2cqw/1 var(--f-mono);letter-spacing:.4em;padding-left:.4em;color:var(--s-sub);white-space:nowrap;z-index:7;opacity:0;pointer-events:none}
 .vid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;background:#000}
 .vmade,.vsub{position:absolute;left:50%;transform:translateX(-50%)}
 .vmade{top:27%}
@@ -167,11 +168,11 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
             <option value="THE D3 ENGINE">THE D3 ENGINE</option>
             <option value="GAME ENGINE · D3">GAME ENGINE · D3</option>
             <option value="D3 GRAPHICS · SOUND · PHYSICS">D3 GRAPHICS · SOUND · PHYSICS</option>
-            <option value="KINEX: DEMONSTRATION GAME">KINEX: DEMONSTRATION GAME</option>
           </select>
         </label>
         <label for="made"><input type="checkbox" id="made" checked> «Made with»</label>
         <label for="lineOn"><input type="checkbox" id="lineOn" checked> Линия</label>
+        <label for="demoTag"><input type="checkbox" id="demoTag"> D3 — Demonstration game</label>
         <label for="hold">Пауза <input type="range" id="hold" min="0" max="3000" step="250" value="0"><output id="holdOut">+0 с</output></label>
       </div>
     </div>
@@ -226,8 +227,7 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
     {id:'metal',     g:'A', name:'Металл',    desc:'Объёмная металлическая надпись медленно разворачивается к зрителю, по ней пробегает блик. Лучше всего со звуком «Слияние».'},
     {id:'racing',    g:'B', name:'Гонки',     desc:'Полосы скорости, надпись влетает справа и тормозит с наклоном.'},
     {id:'pixel',     g:'B', name:'Пиксели',   desc:'KINEX собирается из крупных пикселей слева направо, подписи пиксельным шрифтом. Для пиксельных раннеров.'},
-    {id:'sand',      g:'B', name:'Песочница', desc:'Песчинки падают сверху и насыпаются в буквы, снизу вверх. Для пиксельных сэндбоксов и симуляторов.'},
-    {id:'demo',      g:'B', name:'D3 — Demonstration game', desc:'Для демонстрационных игр семейства D3 (например, песочницы ReaBox). Настоящая симуляция песочницы: камень, песок и вода сыплются и заливают формы букв D3, песок тонет в воде, вода растекается, промахи падают мимо. Внизу — KINEX: DEMONSTRATION GAME. Каждый запуск одинаковый.'},
+    {id:'sand',      g:'B', name:'Песочница', desc:'Настоящая симуляция песочницы: три струи сыплют камень, потом песок и воду в формы букв KINEX. Песок осыпается и сползает, тонет в воде, мокрый песок под давлением затекает в полости, вода растекается, промахи падают мимо. Каждый запуск одинаковый.'},
     {id:'rprism',    g:'B', name:'Призма · D3 Graphics 2D', noTrail:true, desc:'Рендер собственным 2D-светом D3 Graphics (2560×1440, 120 FPS): белый луч проходит сквозь стеклянную призму, распадается в спектр, и радуга проходит по стальным буквам с бликами на фасках. Палитра на ролик не влияет.'},
     {id:'rglass',    g:'B', name:'Стекло · D3 Graphics 2D',  noTrail:true, desc:'Рендер 2D-светом D3 Graphics: стеклянные буквы в широком луче, свет преломляется в них и расходится каустиками. Палитра на ролик не влияет.'},
     {id:'rmirror',   g:'B', name:'Зеркала · D3 Graphics 2D', noTrail:true, desc:'Рендер 2D-светом D3 Graphics: луч отражается от плоского зеркала и хромированного шара и раскрывается конусом на стальные буквы. Палитра на ролик не влияет.'},
@@ -238,7 +238,7 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
   ];
   // when KINEX lands in each style (ms): sound themes with a long build-up time their climax to this moment
   const HITS = {rise: 150, brackets: 120, kinetic: 640, neon: 820, ink: 650, oled: 700, particles: 1600, crt: 900,
-    shards: 1700, metal: 1600, racing: 1000, pixel: 100, sand: 1900, demo: 2250, rprism: 1600, rglass: 1600, rmirror: 1600, roled: 1600, rcrimson: 1600, sound: 300, family: 2100};
+    shards: 1700, metal: 1600, racing: 1000, pixel: 100, sand: 2350, rprism: 1600, rglass: 1600, rmirror: 1600, roled: 1600, rcrimson: 1600, sound: 300, family: 2100};
   const PALETTES = [
     {id:'graphite', name:'Графит', bg:'#0a0b0d', fg:'#f3f4f6', sub:'#6f7784', acc:'#78b4ff', sand:'#d8c39a'},
     {id:'paper',    name:'Бумага', bg:'#f5f5f2', fg:'#111213', sub:'#85857f', acc:'#0a5cff', sand:'#a8844f'},
@@ -343,7 +343,7 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
     stopMerge();
     ctx.clearRect(0, 0, cv.width, cv.height); tctx.clearRect(0, 0, cvT.width, cvT.height);
     splash.innerHTML = ''; splash.className = 'splash' + ($('made').checked ? '' : ' noMade') + ($('lineOn').checked ? '' : ' noLine');
-    stage.querySelectorAll('.curtain,.ghostlayer,.crtline,.scan,.cine,.vid').forEach(n => n.remove());
+    stage.querySelectorAll('.curtain,.ghostlayer,.crtline,.scan,.cine,.vid,.demotag').forEach(n => n.remove());
   }
 
   // ---------- cinematic treatment: everything that makes a logo feel "big" rather than a UI animation ----------
@@ -902,19 +902,15 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
       A(cv, [{opacity: 1}, {opacity: 0}], 500, at, 'steps(5, end)');
       return at + 500;
     },
-    demo(id) {
-      // "D3 — Demonstration game" (for showcase games such as ReaBox): a real falling-sand simulation
-      // (cellular automaton) pours stone, sand and water into the letters D3, which act as open-topped moulds.
-      // Sand sinks through water, water flows sideways, grains that miss the moulds fall away.
-      // Seeded, so every run is identical; stepped at a fixed 120 Hz whatever the frame rate.
+    sand(id) {
+      // A real falling-sand simulation (cellular automaton). The letters of KINEX are open-topped moulds; three
+      // streams pour stone, then sand, then sand with water from the top of the screen. Every grain arrives by
+      // falling: sand piles and slides, sinks through water, water spreads sideways, grains that miss fall away.
+      // Streams aim at the columns that still have room. Seeded, so every run is identical; fixed 120 Hz steps.
       const L = lockup();
-      L.made.style.display = 'none';
-      L.word.textContent = 'D3';
-      L.word.style.fontSize = 'calc(16cqw * var(--s-scale))';
-      L.sub.textContent = 'KINEX: DEMONSTRATION GAME';
       L.word.style.opacity = 0;                      // the simulation draws the word
-      const dpr = sizeCanvas(), W = cv.width, H = cv.height;
-      const data = rasterWord(L, dpr, 0);
+      const dpr = sizeCanvas(), W = cv.width, H = cv.height, off = riseOffset(L);
+      const data = rasterWord(L, dpr, off);
       const cs = Math.max(3, Math.round(W / 300)), GW = Math.ceil(W / cs), GH = Math.ceil(H / cs);
       const N = GW * GH, mask = new Uint8Array(N), edge = new Uint8Array(N);
       let minX = GW, maxX = 0, minY = GH, maxY = 0, cap = 0;
@@ -952,45 +948,62 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
             if (c === 3) {                                                     // water spreads sideways
               if (ok(fromIn, x + d, y)) { move(i, i + d, stamp); continue; }
               if (ok(fromIn, x - d, y)) { move(i, i - d, stamp); continue; }
+            } else if (fromIn && y > 0 && (grid[i - GW] !== 0 || grid[i - d] !== 0) && rnd() < .35) {   // damp sand under load / pushed from behind creeps into side cavities
+              if (ok(true, x + d, y)) { move(i, i + d, stamp); continue; }
+              if (ok(true, x - d, y)) { move(i, i - d, stamp); continue; }
             }
             if (!fromIn) grid[i] = 0;                                          // missed the moulds: leaves the scene
           }
         }
       };
-      // pouring schedule (ms of animation time): stone base, then sand, then water; a top-up keeps the moulds full
-      const STEP_MS = 1000 / 120, POUR_END = 1900, TOPUP_END = 2250;
-      const nozzles = [0, 1, 2].map(k => ({ph: k * 2.1, sp: .9 + k * .35}));
-      const rate = Math.max(4, Math.ceil(cap * 3.4 / (POUR_END / STEP_MS)));
+      // Room a pour into each column can still use (empty mould cells above the first grain it would land on),
+      // refreshed every few steps; the streams aim where there is room. Total room is measured separately.
+      const room = new Float64Array(cols.length);
+      let roomTotal = cap;
+      let roomAim = cap;
+      const measure = () => {
+        roomTotal = 0; roomAim = 0;
+        for (let c = 0; c < cols.length; c++) {
+          let r = 0, all = 0, blocked = false; const x = cols[c];
+          for (let y = minY; y <= maxY; y++) {
+            const i = y * GW + x; if (!mask[i]) continue;
+            if (grid[i]) { if (moved[i] !== stamp) blocked = true; } else { all++; if (!blocked) r++; }   // only settled grains block
+          }
+          room[c] = r; roomAim += r; roomTotal += all;
+        }
+      };
+      const pick = () => {                                                     // column index, weighted by its room
+        let u = rnd() * roomAim;
+        for (let c = 0; c < cols.length; c++) { u -= room[c]; if (u <= 0) return c; }
+        return cols.length - 1;
+      };
+      const STEP_MS = 1000 / 120, POUR_END = 2350;
+      const streams = [0, 1, 2].map(() => ({c: 0, aim: 0}));
+      const rate = Math.max(4, Math.ceil(cap * 2.6 / (POUR_END / STEP_MS)));
+      let stepNo = 0;
       const spawn = tms => {
         if (!cols.length) return;
-        if (tms < POUR_END) {
-          const mat = tms < 550 ? 1 : (tms < 1050 ? (rnd() < .85 ? 2 : 1) : (rnd() < .45 ? 3 : 2));
-          for (let n = 0; n < rate; n++) {
-            const nz = nozzles[n % 3];
-            const f = .5 + .5 * Math.sin(tms * .0021 * nz.sp + nz.ph);           // each nozzle sweeps over the letters
-            const ci = Math.max(0, Math.min(cols.length - 1, Math.round(f * (cols.length - 1) + (rnd() - .5) * 26)));
-            const x = cols[ci], y = Math.floor(rnd() * 16);
-            const i = y * GW + x; if (!grid[i]) { grid[i] = mat; tone[i] = (rnd() * 255) | 0; }
-          }
-        } else if (tms < TOPUP_END) {
-          for (let n = 0; n < rate * 3; n++) {                                 // settle: fill the lowest empty cell of a column
-            const x = cols[(rnd() * cols.length) | 0];
-            for (let y = maxY; y >= minY; y--) {
-              const i = y * GW + x;
-              if (mask[i] && !grid[i]) { grid[i] = 2; tone[i] = (rnd() * 255) | 0; break; }
-            }
-          }
+        if (stepNo++ % 6 === 0) { measure(); for (const st of streams) st.aim = pick(); }
+        if (tms >= POUR_END || roomAim <= cap * .002) return;
+        const mat = tms < 450 ? 1 : (tms < 850 ? (rnd() < .85 ? 2 : 1) : (rnd() < .4 ? 3 : 2));
+        const want = Math.max(2, Math.ceil(rate * Math.min(1, 2.5 * roomAim / cap)));     // ease off as the moulds fill
+        for (const st of streams) st.c += (st.aim - st.c) * .35;               // streams glide to their targets
+        for (let n = 0; n < want; n++) {
+          const st = streams[n % 3];
+          const ci = Math.max(0, Math.min(cols.length - 1, Math.round(st.c + (rnd() - .5) * 10)));
+          const x = cols[ci], y = Math.floor(rnd() * 14);
+          const i = y * GW + x; if (!grid[i]) { grid[i] = mat; tone[i] = (rnd() * 255) | 0; }
         }
       };
       const sandHex = tok('--s-sand');
       const sandC = hex2rgb(/^#[0-9a-f]{6}$/i.test(sandHex) ? sandHex : '#d8c39a');
       const stoneC = hex2rgb(mix(colors.sub, colors.fg, .25)), waterC = hex2rgb(mix(colors.acc, '#2f8cff', .55)), fgC = hex2rgb(colors.fg);
       // drawn at grid resolution into one image (one putImageData per frame), then scaled up with crisp pixels
-      const off = document.createElement('canvas'); off.width = GW; off.height = GH;
-      const octx = off.getContext('2d'), img = octx.createImageData(GW, GH), px32 = new Uint32Array(img.data.buffer);
-      const rgba = (r, g, b, a) => ((a & 255) << 24) | ((b & 255) << 16) | ((g & 255) << 8) | (r & 255);   // little-endian RGBA
+      const offc = document.createElement('canvas'); offc.width = GW; offc.height = GH;
+      const octx = offc.getContext('2d'), img = octx.createImageData(GW, GH), px32 = new Uint32Array(img.data.buffer);
+      const rgba = (r, g, b, a) => ((a & 255) << 24) | ((b & 255) << 16) | ((g & 255) << 8) | (r & 255);
       const clamp = v => v < 0 ? 0 : v > 255 ? 255 : v | 0;
-      const over = (dst, r, g, b, a) => {                                    // alpha-blend a colour over an opaque/empty pixel
+      const over = (dst, r, g, b, a) => {
         if (!dst) return rgba(r, g, b, a * 255);
         const dr = dst & 255, dg = (dst >>> 8) & 255, db = (dst >>> 16) & 255;
         return rgba(dr + (r - dr) * a, dg + (g - dg) * a, db + (b - db) * a, 255);
@@ -999,8 +1012,9 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
       loop(id, t => {
         const target = Math.floor(t / STEP_MS);
         for (let k = 0; k < 6 && done < target; k++, done++) { spawn(done * STEP_MS); step(); }
-        // the empty moulds show as a faint outline from the start; once full they get a bevel (lit top-left, dark bottom-right)
-        const lit = Math.max(0, Math.min(1, (t - TOPUP_END) / 450));
+        // empty moulds: a faint outline from the start; once poured, any tiny voids darken like packed damp sand,
+        // and the letters get a bevel (lit top-left, dark bottom-right)
+        const lit = Math.max(0, Math.min(1, (t - POUR_END) / 500));
         for (let i = 0; i < N; i++) {
           const c = grid[i], e = edge[i];
           let p = 0;
@@ -1012,7 +1026,7 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
               const x = i % GW, y = (i / GW) | 0, sh = .82 + .18 * Math.sin(x * .7 + y * .4 + t * .012);
               p = rgba(clamp(waterC[0] * sh), clamp(waterC[1] * sh), clamp(waterC[2] * sh), 235);
             }
-          }
+          } else if (mask[i] && lit > 0) p = rgba(sandC[0] * .55, sandC[1] * .55, sandC[2] * .55, lit * 255);
           if (e) {
             const hi = (e & 5) !== 0, lo = (e & 10) !== 0;
             if (hi || !lo) p = over(p, fgC[0], fgC[1], fgC[2], .22 + lit * (hi ? .55 : .2));
@@ -1023,50 +1037,20 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
         octx.putImageData(img, 0, 0);
         ctx.clearRect(0, 0, W, H);
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(off, 0, 0, GW * cs, GH * cs);
-        return t < TOPUP_END + 900;
-      });
-      later(() => sfx('hit'), TOPUP_END);
-      lineIn(L, TOPUP_END + 100, 600);
-      A(L.sub, [{opacity: 0, letterSpacing: '.7em'}, {opacity: 1, letterSpacing: '.32em'}], 800, TOPUP_END + 250);
-      later(() => sfx('tail'), TOPUP_END + 300);
-      const end = outro(L, 4700);
-      A(cv, [{opacity: 1}, {opacity: 0}], 1100, end - 1100, 'cubic-bezier(.45,0,.3,1)', 'forwards');
-      return end;
-    },
-    sand(id) {
-      const L = lockup();
-      const dpr = sizeCanvas(), W = cv.width, H = cv.height, off = riseOffset(L);
-      const data = rasterWord(L, dpr, off);
-      let step = Math.max(2, Math.round(W / 320)), pts = samplePoints(data, W, H, step);
-      while (pts.length > 5000) { step += 1; pts = samplePoints(data, W, H, step); }
-      const ys = pts.map(p => p[1]), yMin = Math.min(...ys), yMax = Math.max(...ys);
-      const base = tok('--s-sand');
-      L.word.style.color = base;
-      const shades = [null, null, 'rgba(0,0,0,.18)', 'rgba(255,255,255,.18)'];
-      const P = pts.map(([tx, ty]) => ({tx, ty, sy: -Math.random() * H * .25 - 4 * dpr, jx: (Math.random() - .5) * 6 * dpr,
-        d: (yMax - ty) / (yMax - yMin + 1) * 1300 + Math.random() * 260, c: shades[Math.floor(Math.random() * shades.length)], s: Math.max(1, step * .9)}));
-      const DUR = 650;
-      loop(id, t => {
-        ctx.clearRect(0, 0, W, H);
-        let more = false;
-        for (const p of P) {
-          let k = (t - p.d) / DUR; if (k < 1) more = true; if (k <= 0) continue; k = Math.min(1, k);
-          const y = p.sy + (p.ty - p.sy) * k * k, x = p.tx + p.jx * (1 - k);
-          ctx.fillStyle = base; ctx.fillRect(x, y, p.s, p.s);
-          if (p.c) { ctx.fillStyle = p.c; ctx.fillRect(x, y, p.s, p.s); }
-        }
-        return more || t < 2500;
+        ctx.drawImage(offc, 0, 0, GW * cs, GH * cs);
+        return t < POUR_END + 1000;
       });
       A(L.made, [{opacity: 0}, {opacity: 1}], 500, 200);
-      later(() => sfx('hit'), 1900);
-      A(L.word, [{opacity: 0}, {opacity: 1}], 400, 2150);
-      A(cv, [{opacity: 1}, {opacity: 0}], 400, 2300);
-      rise(L, 2550, 700);
-      lineIn(L, 2800);
-      A(L.sub, [{opacity: 0}, {opacity: 1}], 600, 2950);
-      later(() => sfx('tail'), 3000);
-      return outro(L, 5100);
+      later(() => sfx('hit'), POUR_END);
+      // the drawn letters rise together with the text around them
+      rise(L, POUR_END + 450, 700);
+      A(cv, [{transform: 'translateY(0)'}, {transform: `translateY(${-off}px)`}], 700, POUR_END + 450, 'cubic-bezier(.6,0,.15,1)');
+      lineIn(L, POUR_END + 700);
+      A(L.sub, [{opacity: 0}, {opacity: 1}], 600, POUR_END + 850);
+      later(() => sfx('tail'), POUR_END + 900);
+      const end = outro(L, 5300);
+      A(cv, [{opacity: 1}, {opacity: 0}], 1100, end - 1100, 'cubic-bezier(.45,0,.3,1)', 'forwards');
+      return end;
     },
     // Clips rendered offline in 2D by D3 Graphics 2D (d3graphics2d: spectral light tracing, Fresnel, refraction, bevel shading). The word is in the video;
     // "MADE WITH" and the subtitle are HTML laid over it at the word's known place (centre 47% down, ~61% wide).
@@ -1186,6 +1170,11 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
       if (trailActive) makeGhosts();
       rec = null;
       if (st.cine || $('cine').checked) cinematic(id, hit, end);
+      if ($('demoTag').checked) {                                   // marks a D3 demonstration game, on any style
+        const tag = el('div', 'demotag', 'KINEX: DEMONSTRATION GAME'); stage.append(tag);
+        A(tag, [{opacity: 0, letterSpacing: '.8em'}, {opacity: 1, letterSpacing: '.4em'}], 900, hit + 700);
+        A(tag, [{opacity: 1}, {opacity: 0}], 1100, Math.max(hit + 1700, end - 1100), 'cubic-bezier(.45,0,.3,1)', 'forwards');
+      }
       const tail = trailActive ? 6 * +$('trailLen').value : 0;
       later(() => {
         if (id !== playId) return;
@@ -1214,7 +1203,7 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
   });
   ['font', 'scale', 'hold', 'trailStr', 'trailLen'].forEach(k => $(k).addEventListener('input', () => { applyText(); }));
   ['font', 'scale', 'hold', 'trailStr', 'trailLen'].forEach(k => $(k).addEventListener('change', () => applyText().then(play)));
-  ['subtext', 'made', 'lineOn', 'trail', 'cine', 'loop'].forEach(k => $(k).addEventListener('change', play));
+  ['subtext', 'made', 'lineOn', 'demoTag', 'trail', 'cine', 'loop'].forEach(k => $(k).addEventListener('change', play));
   $('replay').addEventListener('click', play);
   $('speed').addEventListener('change', e => { speed = parseFloat(e.target.value); play(); });
   $('sound').addEventListener('change', () => { au(); play(); });
