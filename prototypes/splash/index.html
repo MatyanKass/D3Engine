@@ -1,4 +1,9 @@
+<!DOCTYPE html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kinex Splash Lab</title>
+<meta name="claude:search" content="Лаборатория заставок игрового движка Kinex (D3 Engine): экран 16:9 с анимацией «Made with Kinex» и панель выбора стиля, цветов, шрифта, звука и OLED-следа. Включает ролики, отрендеренные 2D-светом D3 Graphics, и симуляцию песочницы для заставки демонстрационных игр. Похоже на конструктор интро-логотипа игры.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -13,7 +18,7 @@
   --f-pixel:'Press Start 2P', ui-monospace, monospace;
 }
 *{box-sizing:border-box}
-body{background:var(--page);color:var(--ink);font-family:var(--f-ui);
+body{margin:0;background:var(--page);color:var(--ink);font-family:var(--f-ui);
   padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));padding-block:24px 40px}
 .wrap{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
 header{display:flex;flex-direction:column;gap:6px}
@@ -162,6 +167,7 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
             <option value="THE D3 ENGINE">THE D3 ENGINE</option>
             <option value="GAME ENGINE · D3">GAME ENGINE · D3</option>
             <option value="D3 GRAPHICS · SOUND · PHYSICS">D3 GRAPHICS · SOUND · PHYSICS</option>
+            <option value="KINEX: DEMONSTRATION GAME">KINEX: DEMONSTRATION GAME</option>
           </select>
         </label>
         <label for="made"><input type="checkbox" id="made" checked> «Made with»</label>
@@ -221,6 +227,7 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
     {id:'racing',    g:'B', name:'Гонки',     desc:'Полосы скорости, надпись влетает справа и тормозит с наклоном.'},
     {id:'pixel',     g:'B', name:'Пиксели',   desc:'KINEX собирается из крупных пикселей слева направо, подписи пиксельным шрифтом. Для пиксельных раннеров.'},
     {id:'sand',      g:'B', name:'Песочница', desc:'Песчинки падают сверху и насыпаются в буквы, снизу вверх. Для пиксельных сэндбоксов и симуляторов.'},
+    {id:'demo',      g:'B', name:'D3 — Demonstration game', desc:'Для демонстрационных игр семейства D3 (например, песочницы ReaBox). Настоящая симуляция песочницы: камень, песок и вода сыплются и заливают формы букв D3, песок тонет в воде, вода растекается, промахи падают мимо. Внизу — KINEX: DEMONSTRATION GAME. Каждый запуск одинаковый.'},
     {id:'rprism',    g:'B', name:'Призма · D3 Graphics 2D', noTrail:true, desc:'Рендер собственным 2D-светом D3 Graphics (2560×1440, 120 FPS): белый луч проходит сквозь стеклянную призму, распадается в спектр, и радуга проходит по стальным буквам с бликами на фасках. Палитра на ролик не влияет.'},
     {id:'rglass',    g:'B', name:'Стекло · D3 Graphics 2D',  noTrail:true, desc:'Рендер 2D-светом D3 Graphics: стеклянные буквы в широком луче, свет преломляется в них и расходится каустиками. Палитра на ролик не влияет.'},
     {id:'rmirror',   g:'B', name:'Зеркала · D3 Graphics 2D', noTrail:true, desc:'Рендер 2D-светом D3 Graphics: луч отражается от плоского зеркала и хромированного шара и раскрывается конусом на стальные буквы. Палитра на ролик не влияет.'},
@@ -231,7 +238,7 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
   ];
   // when KINEX lands in each style (ms): sound themes with a long build-up time their climax to this moment
   const HITS = {rise: 150, brackets: 120, kinetic: 640, neon: 820, ink: 650, oled: 700, particles: 1600, crt: 900,
-    shards: 1700, metal: 1600, racing: 1000, pixel: 100, sand: 1900, rprism: 1600, rglass: 1600, rmirror: 1600, roled: 1600, rcrimson: 1600, sound: 300, family: 2100};
+    shards: 1700, metal: 1600, racing: 1000, pixel: 100, sand: 1900, demo: 2250, rprism: 1600, rglass: 1600, rmirror: 1600, roled: 1600, rcrimson: 1600, sound: 300, family: 2100};
   const PALETTES = [
     {id:'graphite', name:'Графит', bg:'#0a0b0d', fg:'#f3f4f6', sub:'#6f7784', acc:'#78b4ff', sand:'#d8c39a'},
     {id:'paper',    name:'Бумага', bg:'#f5f5f2', fg:'#111213', sub:'#85857f', acc:'#0a5cff', sand:'#a8844f'},
@@ -576,9 +583,10 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
     c.font = `${cs.fontWeight} ${fs}px ${cs.fontFamily}`;
     if ('letterSpacing' in c) c.letterSpacing = `${(parseFloat(cs.letterSpacing) || 0) * dpr}px`;
     c.textBaseline = 'alphabetic'; c.textAlign = 'left'; c.fillStyle = '#000';
-    const m = c.measureText('KINEX');
+    const txt = L.word.textContent || 'KINEX';
+    const m = c.measureText(txt);
     const asc = m.fontBoundingBoxAscent ?? fs * .9, desc = m.fontBoundingBoxDescent ?? fs * .25;
-    c.fillText('KINEX', b.x, b.y + (b.h - (asc + desc)) / 2 + asc);
+    c.fillText(txt, b.x, b.y + (b.h - (asc + desc)) / 2 + asc);
     return c.getImageData(0, 0, W, H).data;
   }
   function samplePoints(data, W, H, step, x0 = 0, y0 = 0) {
@@ -893,6 +901,138 @@ output{font:500 12px var(--f-mono);color:var(--ink);min-width:3.5em;font-variant
       A(L.lock, [{opacity: 1}, {opacity: 0}], 500, at, 'steps(5, end)');
       A(cv, [{opacity: 1}, {opacity: 0}], 500, at, 'steps(5, end)');
       return at + 500;
+    },
+    demo(id) {
+      // "D3 — Demonstration game" (for showcase games such as ReaBox): a real falling-sand simulation
+      // (cellular automaton) pours stone, sand and water into the letters D3, which act as open-topped moulds.
+      // Sand sinks through water, water flows sideways, grains that miss the moulds fall away.
+      // Seeded, so every run is identical; stepped at a fixed 120 Hz whatever the frame rate.
+      const L = lockup();
+      L.made.style.display = 'none';
+      L.word.textContent = 'D3';
+      L.word.style.fontSize = 'calc(16cqw * var(--s-scale))';
+      L.sub.textContent = 'KINEX: DEMONSTRATION GAME';
+      L.word.style.opacity = 0;                      // the simulation draws the word
+      const dpr = sizeCanvas(), W = cv.width, H = cv.height;
+      const data = rasterWord(L, dpr, 0);
+      const cs = Math.max(3, Math.round(W / 300)), GW = Math.ceil(W / cs), GH = Math.ceil(H / cs);
+      const N = GW * GH, mask = new Uint8Array(N), edge = new Uint8Array(N);
+      let minX = GW, maxX = 0, minY = GH, maxY = 0, cap = 0;
+      for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+        const px = Math.min(W - 1, x * cs + (cs >> 1)), py = Math.min(H - 1, y * cs + (cs >> 1));
+        if (data[(py * W + px) * 4 + 3] > 128) { mask[y * GW + x] = 1; cap++; minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+      }
+      for (let y = 1; y < GH - 1; y++) for (let x = 1; x < GW - 1; x++) {
+        const i = y * GW + x; if (!mask[i]) continue;
+        edge[i] = (!mask[i - 1] ? 1 : 0) | (!mask[i + 1] ? 2 : 0) | (!mask[i - GW] ? 4 : 0) | (!mask[i + GW] ? 8 : 0);
+      }
+      const cols = [];
+      for (let x = minX; x <= maxX; x++) { let has = false; for (let y = minY; y <= maxY && !has; y++) has = !!mask[y * GW + x]; if (has) cols.push(x); }
+      const grid = new Uint8Array(N), tone = new Uint8Array(N), moved = new Uint32Array(N);   // 0 empty, 1 stone, 2 sand, 3 water
+      let s = 0x2545F491;
+      const rnd = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+      const ok = (fromIn, x, y) => x >= 0 && x < GW && y < GH && grid[y * GW + x] === 0 && (mask[y * GW + x] === 1 || !fromIn);
+      const move = (i, j, st) => { grid[j] = grid[i]; tone[j] = tone[i]; grid[i] = 0; moved[j] = st; };
+      let stamp = 0, flip = false;
+      const step = () => {
+        stamp++; flip = !flip;
+        for (let y = GH - 1; y >= 0; y--) {
+          for (let k = 0; k < GW; k++) {
+            const x = flip ? k : GW - 1 - k, i = y * GW + x, c = grid[i];
+            if (!c || moved[i] === stamp) continue;
+            const fromIn = mask[i] === 1;
+            if (y === GH - 1) { grid[i] = 0; continue; }
+            const b = i + GW, d = rnd() < .5 ? 1 : -1;
+            if (ok(fromIn, x, y + 1)) { move(i, b, stamp); continue; }
+            if (c !== 3 && grid[b] === 3 && mask[b] === mask[i]) {               // heavy grains sink through water (never pushing it out of a mould)
+              const w = tone[b]; grid[b] = c; tone[b] = tone[i]; grid[i] = 3; tone[i] = w; moved[b] = stamp; moved[i] = stamp; continue;
+            }
+            if (ok(fromIn, x + d, y + 1)) { move(i, b + d, stamp); continue; }
+            if (ok(fromIn, x - d, y + 1)) { move(i, b - d, stamp); continue; }
+            if (c === 3) {                                                     // water spreads sideways
+              if (ok(fromIn, x + d, y)) { move(i, i + d, stamp); continue; }
+              if (ok(fromIn, x - d, y)) { move(i, i - d, stamp); continue; }
+            }
+            if (!fromIn) grid[i] = 0;                                          // missed the moulds: leaves the scene
+          }
+        }
+      };
+      // pouring schedule (ms of animation time): stone base, then sand, then water; a top-up keeps the moulds full
+      const STEP_MS = 1000 / 120, POUR_END = 1900, TOPUP_END = 2250;
+      const nozzles = [0, 1, 2].map(k => ({ph: k * 2.1, sp: .9 + k * .35}));
+      const rate = Math.max(4, Math.ceil(cap * 3.4 / (POUR_END / STEP_MS)));
+      const spawn = tms => {
+        if (!cols.length) return;
+        if (tms < POUR_END) {
+          const mat = tms < 550 ? 1 : (tms < 1050 ? (rnd() < .85 ? 2 : 1) : (rnd() < .45 ? 3 : 2));
+          for (let n = 0; n < rate; n++) {
+            const nz = nozzles[n % 3];
+            const f = .5 + .5 * Math.sin(tms * .0021 * nz.sp + nz.ph);           // each nozzle sweeps over the letters
+            const ci = Math.max(0, Math.min(cols.length - 1, Math.round(f * (cols.length - 1) + (rnd() - .5) * 26)));
+            const x = cols[ci], y = Math.floor(rnd() * 16);
+            const i = y * GW + x; if (!grid[i]) { grid[i] = mat; tone[i] = (rnd() * 255) | 0; }
+          }
+        } else if (tms < TOPUP_END) {
+          for (let n = 0; n < rate * 3; n++) {                                 // settle: fill the lowest empty cell of a column
+            const x = cols[(rnd() * cols.length) | 0];
+            for (let y = maxY; y >= minY; y--) {
+              const i = y * GW + x;
+              if (mask[i] && !grid[i]) { grid[i] = 2; tone[i] = (rnd() * 255) | 0; break; }
+            }
+          }
+        }
+      };
+      const sandHex = tok('--s-sand');
+      const sandC = hex2rgb(/^#[0-9a-f]{6}$/i.test(sandHex) ? sandHex : '#d8c39a');
+      const stoneC = hex2rgb(mix(colors.sub, colors.fg, .25)), waterC = hex2rgb(mix(colors.acc, '#2f8cff', .55)), fgC = hex2rgb(colors.fg);
+      // drawn at grid resolution into one image (one putImageData per frame), then scaled up with crisp pixels
+      const off = document.createElement('canvas'); off.width = GW; off.height = GH;
+      const octx = off.getContext('2d'), img = octx.createImageData(GW, GH), px32 = new Uint32Array(img.data.buffer);
+      const rgba = (r, g, b, a) => ((a & 255) << 24) | ((b & 255) << 16) | ((g & 255) << 8) | (r & 255);   // little-endian RGBA
+      const clamp = v => v < 0 ? 0 : v > 255 ? 255 : v | 0;
+      const over = (dst, r, g, b, a) => {                                    // alpha-blend a colour over an opaque/empty pixel
+        if (!dst) return rgba(r, g, b, a * 255);
+        const dr = dst & 255, dg = (dst >>> 8) & 255, db = (dst >>> 16) & 255;
+        return rgba(dr + (r - dr) * a, dg + (g - dg) * a, db + (b - db) * a, 255);
+      };
+      let done = 0;
+      loop(id, t => {
+        const target = Math.floor(t / STEP_MS);
+        for (let k = 0; k < 6 && done < target; k++, done++) { spawn(done * STEP_MS); step(); }
+        // the empty moulds show as a faint outline from the start; once full they get a bevel (lit top-left, dark bottom-right)
+        const lit = Math.max(0, Math.min(1, (t - TOPUP_END) / 450));
+        for (let i = 0; i < N; i++) {
+          const c = grid[i], e = edge[i];
+          let p = 0;
+          if (c) {
+            const v = 1 + (tone[i] / 255 - .5) * (c === 2 ? .29 : .22);
+            if (c === 1) p = rgba(clamp(stoneC[0] * v), clamp(stoneC[1] * v), clamp(stoneC[2] * v), 255);
+            else if (c === 2) p = rgba(clamp(sandC[0] * v), clamp(sandC[1] * v), clamp(sandC[2] * v), 255);
+            else {
+              const x = i % GW, y = (i / GW) | 0, sh = .82 + .18 * Math.sin(x * .7 + y * .4 + t * .012);
+              p = rgba(clamp(waterC[0] * sh), clamp(waterC[1] * sh), clamp(waterC[2] * sh), 235);
+            }
+          }
+          if (e) {
+            const hi = (e & 5) !== 0, lo = (e & 10) !== 0;
+            if (hi || !lo) p = over(p, fgC[0], fgC[1], fgC[2], .22 + lit * (hi ? .55 : .2));
+            else p = over(p, 0, 0, 0, .25 + lit * .3);
+          }
+          px32[i] = p;
+        }
+        octx.putImageData(img, 0, 0);
+        ctx.clearRect(0, 0, W, H);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(off, 0, 0, GW * cs, GH * cs);
+        return t < TOPUP_END + 900;
+      });
+      later(() => sfx('hit'), TOPUP_END);
+      lineIn(L, TOPUP_END + 100, 600);
+      A(L.sub, [{opacity: 0, letterSpacing: '.7em'}, {opacity: 1, letterSpacing: '.32em'}], 800, TOPUP_END + 250);
+      later(() => sfx('tail'), TOPUP_END + 300);
+      const end = outro(L, 4700);
+      A(cv, [{opacity: 1}, {opacity: 0}], 1100, end - 1100, 'cubic-bezier(.45,0,.3,1)', 'forwards');
+      return end;
     },
     sand(id) {
       const L = lockup();
