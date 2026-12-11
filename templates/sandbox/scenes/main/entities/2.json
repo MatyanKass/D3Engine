@@ -1,0 +1,25 @@
+{
+  "components": {
+    "CellWorld2D": {
+      "width": 256,
+      "height": 144,
+      "cell_size": 0.0625,
+      "seed": 1,
+      "heat_speed": 50
+    },
+    "Script": {
+      "file": "scripts/sandbox.luau"
+    },
+    "Transform2D": {
+      "pos": [
+        -8,
+        -4.5
+      ],
+      "layer": -1
+    }
+  },
+  "id": 2,
+  "name": "Cells",
+  "parent": 0,
+  "tags": []
+}

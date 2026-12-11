@@ -8,6 +8,7 @@
 #include "physics2d/physics_box2d.h"
 #endif
 #if defined(KINEX_HAS_D3PHYSICS)
+#include "cells/cell_sim_d3.h"
 #include "physics2d/physics_d3.h"  // written together with D3 Physics plan step 1.18
 #endif
 
@@ -24,6 +25,7 @@ void register_builtin_physics_backends() {
 #if defined(KINEX_HAS_D3PHYSICS)
     register_physics_backend(PhysicsBackendInfo{"d3physics", "D3 Physics (MatyanKass/D3Physics)",
                                                 [] { return make_physics_d3(); }});
+    register_cell_sim_d3();  // CellWorld2D runs on D3 Physics
 #endif
   });
 }

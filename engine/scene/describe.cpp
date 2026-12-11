@@ -85,6 +85,10 @@ std::string describe_entity(const Scene& scene, const Entity& e) {
     parts.push_back(e.mirror->curvature == 0.0f ? std::string("mirror flat")
                                                  : std::format("mirror curvature {:.3f} 1/m", e.mirror->curvature));
   if (e.script) parts.push_back(std::format("script \"{}\"", e.script->file));
+  if (e.cells)
+    parts.push_back(std::format("cell world {} x {} cells of {:.3f} m ({:.2f} x {:.2f} m from here up and right)",
+                                e.cells->width, e.cells->height, e.cells->cell_size,
+                                float(e.cells->width) * e.cells->cell_size, float(e.cells->height) * e.cells->cell_size));
   if (!e.tags.empty()) {
     std::string t = "tags";
     for (const auto& tag : e.tags) t += " " + tag;

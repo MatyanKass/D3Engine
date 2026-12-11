@@ -20,6 +20,9 @@ add_library(d3engine STATIC
   commands/builtin_scene.cpp
   commands/builtin_project.cpp
   commands/builtin_physics.cpp
+  commands/builtin_physics_extra.cpp
+  cells/cell_sim.cpp
+  cells/builtin_cells.cpp
   commands/builtin_layers.cpp
   commands/builtin_playtest.cpp
   light2p/scene_bridge.cpp
@@ -71,7 +74,7 @@ if(KINEX_WITH_D3PHYSICS)
                         "there or pass -DKINEX_D3PHYSICS_DIR=<path>)")
   endif()
   add_subdirectory(${KINEX_D3PHYSICS_DIR} ${CMAKE_BINARY_DIR}/_d3physics EXCLUDE_FROM_ALL)
-  target_sources(d3physics2d PRIVATE physics2d/physics_d3.cpp)
+  target_sources(d3physics2d PRIVATE physics2d/physics_d3.cpp cells/cell_sim_d3.cpp)
   target_link_libraries(d3physics2d PRIVATE d3physics)
   target_compile_definitions(d3physics2d PRIVATE KINEX_HAS_D3PHYSICS)
 endif()

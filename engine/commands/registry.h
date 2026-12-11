@@ -22,6 +22,7 @@ class Journal;
 class Scene;
 struct Project;
 class IPhysics2D;
+class ICellSim;
 namespace mcp {
 class IMcpRuntime;
 }
@@ -49,6 +50,8 @@ struct Context {
   Project* project = nullptr;
   // Runtime subsystems; null in sessions without a running world (physics.* fail with NoPhysics).
   IPhysics2D* physics = nullptr;
+  // The running cell world (CellWorld2D, D3 Physics); null without one (cells.* fail with NoCellWorld).
+  ICellSim* cells = nullptr;
   // The running game behind this session (playtest, predict, screenshots); null when the
   // session has none. playtest.* / render.* commands answer NotAvailable then.
   mcp::IMcpRuntime* runtime = nullptr;

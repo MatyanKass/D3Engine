@@ -1,6 +1,344 @@
 {
   "commands": [
     {
+      "doc": "Erase cells (make them air) with a round brush at a cell or a world point. Not undoable.",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "cells",
+      "name": "cells.erase",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "brush center",
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "radius": {
+            "description": "cells",
+            "maximum": 256,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "units": {
+            "description": "what the coordinates are: cell indices (default) or world meters",
+            "enum": [
+              "cells",
+              "m"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Fill a rectangle (corners included, clipped to the world) with a material; \"air\" erases. Not undoable.",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "cells",
+      "name": "cells.fill",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "description": "one corner",
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "material": {
+            "description": "material name (cells.info lists them: sand, water, fire, wall, wood, oil, ...)",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "to": {
+            "description": "opposite corner",
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "units": {
+            "description": "what the coordinates are: cell indices (default) or world meters",
+            "enum": [
+              "cells",
+              "m"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "material",
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "The running cell world: size, cell size, world position of its lower-left corner, materials (name, state, color), settings and the tick count.",
+      "effects": [],
+      "group": "cells",
+      "name": "cells.info",
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Paint a material with a round brush (radius in cells; 0 = one cell) at a cell or a world point. Not undoable (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "cells",
+      "name": "cells.paint",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "brush center",
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "material": {
+            "description": "material name (cells.info lists them: sand, water, fire, wall, wood, oil, ...)",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "radius": {
+            "description": "cells",
+            "maximum": 256,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "units": {
+            "description": "what the coordinates are: cell indices (default) or world meters",
+            "enum": [
+              "cells",
+              "m"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "material",
+          "at"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "What is in a cell (by cell or world point): material, temperature (K), gas pressure (atm).",
+      "effects": [],
+      "group": "cells",
+      "name": "cells.read",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "cell or point",
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "units": {
+            "description": "what the coordinates are: cell indices (default) or world meters",
+            "enum": [
+              "cells",
+              "m"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Turn parts of the cell tick on or off (movement, liquid levels, gas pressure, heat, electricity, reactions = phase changes + burning + reaction rules) and set ticks per physics step (0 = paused). Edits the CellWorld2D component through scene.set: saved with the scene, undoable.",
+      "effects": [
+        "scene.write"
+      ],
+      "group": "cells",
+      "name": "cells.set_phases",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "electricity": {
+            "type": "boolean"
+          },
+          "heat": {
+            "type": "boolean"
+          },
+          "levels": {
+            "type": "boolean"
+          },
+          "movement": {
+            "type": "boolean"
+          },
+          "pressure": {
+            "type": "boolean"
+          },
+          "reactions": {
+            "type": "boolean"
+          },
+          "ticks_per_step": {
+            "maximum": 8,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Set the temperature of every cell in a rectangle (corners included). Hot gas has higher pressure (p = n T), so this is also how to make a pressure field. Not undoable.",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "cells",
+      "name": "cells.set_temperature",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "description": "one corner",
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "kelvin": {
+            "description": "temperature",
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "type": "number",
+            "x-units": "K"
+          },
+          "to": {
+            "description": "opposite corner",
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "units": {
+            "description": "what the coordinates are: cell indices (default) or world meters",
+            "enum": [
+              "cells",
+              "m"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "kelvin"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Totals of the cell world: ticks, cells per state and per material, mass and heat per metre of depth, the deterministic state hash, terrain boxes given to the rigid bodies.",
+      "effects": [],
+      "group": "cells",
+      "name": "cells.stats",
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Run the cell world for some ticks now (works while paused, i.e. ticks_per_step = 0). Bodies are not moved.",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "cells",
+      "name": "cells.step",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "ticks": {
+            "description": "ticks (10 s at 60 Hz)",
+            "maximum": 600,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ticks"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
       "doc": "Read the command journal (newest last): who (human/agent/script/file) ran what, with params and results.",
       "effects": [],
       "group": "journal",
@@ -569,6 +907,68 @@
       "undoable": false
     },
     {
+      "doc": "Explain in words how two bodies touch (normal, gap, impulses, holding or sliding) or why they do not collide (filter, too far, both static). D3 Physics backend only (other backends answer Unsupported). Not undoable (changes the running simulation).",
+      "effects": [],
+      "group": "physics",
+      "name": "physics.explain",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "a": {
+            "description": "first entity with a body",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "b": {
+            "description": "second entity with a body",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "a",
+          "b"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "What the backend runs beyond bodies: joints, ropes, soft bodies, particles and the wind. D3 Physics backend only (other backends answer Unsupported). Not undoable (changes the running simulation).",
+      "effects": [],
+      "group": "physics",
+      "name": "physics.extras",
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Remove every rope and soft body. D3 Physics backend only (other backends answer Unsupported). Not undoable (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics",
+      "name": "physics.extras_clear",
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
       "doc": "Current world gravity (m/s^2).",
       "effects": [],
       "group": "physics",
@@ -620,6 +1020,127 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Join two bodies: revolute (hinge; optional motor and angle limits), weld, distance (keeps the length) or rope (at most the length). The joint follows the entities: when a body is recreated by an edit it is joined again at the same local anchors. D3 Physics backend only (other backends answer Unsupported). Not undoable (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics",
+      "name": "physics.joint_add",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "a": {
+            "description": "first entity with a body",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "anchor": {
+            "description": "world anchor on a (revolute/weld: the pivot); default: a's position",
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array",
+            "x-units": "m"
+          },
+          "anchor_b": {
+            "description": "world anchor on b (distance/rope); default: b's position",
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array",
+            "x-units": "m"
+          },
+          "b": {
+            "description": "second entity with a body",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "kind": {
+            "description": "joint kind",
+            "enum": [
+              "revolute",
+              "weld",
+              "distance",
+              "rope"
+            ],
+            "type": "string"
+          },
+          "length": {
+            "description": "distance/rope length; absent = the current distance",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "type": "number",
+            "x-units": "m"
+          },
+          "limits": {
+            "description": "revolute angle limits [lower, upper]",
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array",
+            "x-units": "rad"
+          },
+          "max_torque": {
+            "description": "revolute motor torque limit",
+            "maximum": 1000000000.0,
+            "minimum": 0.0,
+            "type": "number",
+            "x-units": "N*m"
+          },
+          "motor_speed": {
+            "description": "revolute motor speed",
+            "maximum": 10000.0,
+            "minimum": -10000.0,
+            "type": "number",
+            "x-units": "rad/s"
+          }
+        },
+        "required": [
+          "kind",
+          "a",
+          "b"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Remove a joint made by physics.joint_add. D3 Physics backend only (other backends answer Unsupported). Not undoable (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics",
+      "name": "physics.joint_remove",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "joint": {
+            "description": "joint handle from physics.joint_add",
+            "maximum": 2147483648,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "joint"
+        ],
+        "type": "object"
+      },
+      "result": {
         "type": "object"
       },
       "undoable": false
@@ -682,6 +1203,76 @@
       "undoable": false
     },
     {
+      "doc": "Add a rope of particles (XPBD) from one point to another. It hangs from pinned ends, collides with bodies and pushes them with its weight; wind blows it. D3 Physics backend only (other backends answer Unsupported). Not undoable (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics",
+      "name": "physics.rope_add",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "compliance": {
+            "description": "0 = inextensible; larger = stretchier (1/stiffness)",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "type": "number",
+            "x-units": "m/N"
+          },
+          "from": {
+            "description": "first end",
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array",
+            "x-units": "m"
+          },
+          "mass": {
+            "description": "total mass",
+            "maximum": 100000.0,
+            "minimum": 0.001,
+            "type": "number",
+            "x-units": "kg"
+          },
+          "pin_first": {
+            "description": "hold the first end in place (default true)",
+            "type": "boolean"
+          },
+          "pin_last": {
+            "description": "hold the last end in place (default false)",
+            "type": "boolean"
+          },
+          "segments": {
+            "description": "number of links",
+            "maximum": 400,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "to": {
+            "description": "last end",
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array",
+            "x-units": "m"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
       "doc": "Set world gravity (m/s^2). Default (0, -9.8).",
       "effects": [
         "physics.write"
@@ -719,6 +1310,166 @@
         "type": "object"
       },
       "undoable": true
+    },
+    {
+      "doc": "Add a soft body of particles: a ball that keeps its area (pressure) or a jelly sheet. It collides with bodies; wind blows it. D3 Physics backend only (other backends answer Unsupported). Not undoable (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics",
+      "name": "physics.soft_add",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "ball: center; sheet: top-left corner",
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array",
+            "x-units": "m"
+          },
+          "compliance": {
+            "description": "0 = stiff; larger = softer",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "type": "number",
+            "x-units": "m/N"
+          },
+          "height": {
+            "description": "sheet height",
+            "maximum": 100.0,
+            "minimum": 0.01,
+            "type": "number",
+            "x-units": "m"
+          },
+          "mass": {
+            "description": "total mass",
+            "maximum": 100000.0,
+            "minimum": 0.001,
+            "type": "number",
+            "x-units": "kg"
+          },
+          "nx": {
+            "description": "sheet: particles across",
+            "maximum": 64,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "ny": {
+            "description": "sheet: particles down",
+            "maximum": 64,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "points": {
+            "description": "ball: particles on the ring",
+            "maximum": 256,
+            "minimum": 6,
+            "type": "integer"
+          },
+          "pressure": {
+            "description": "ball: rest area multiplier (1 = as made)",
+            "maximum": 10.0,
+            "minimum": 0.1,
+            "type": "number"
+          },
+          "radius": {
+            "description": "ball radius",
+            "maximum": 100.0,
+            "minimum": 0.01,
+            "type": "number",
+            "x-units": "m"
+          },
+          "shape": {
+            "description": "default ball",
+            "enum": [
+              "ball",
+              "sheet"
+            ],
+            "type": "string"
+          },
+          "width": {
+            "description": "sheet width",
+            "maximum": 100.0,
+            "minimum": 0.01,
+            "type": "number",
+            "x-units": "m"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Set the wind: a steady flow plus gusts along it. Air drag F = 1/2 rho Cd A |v| v acts on dynamic bodies, ropes and soft bodies. Zero velocity and gust = no wind. Unset fields keep their value. D3 Physics backend only (other backends answer Unsupported). Not undoable (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics",
+      "name": "physics.wind_set",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "air_density": {
+            "description": "air density",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "type": "number",
+            "x-units": "kg/m^3"
+          },
+          "drag": {
+            "description": "drag coefficient Cd (1 blunt body, 0.47 sphere)",
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "type": "number"
+          },
+          "gust": {
+            "description": "gust amplitude along the flow",
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "type": "number",
+            "x-units": "m/s"
+          },
+          "gust_length": {
+            "description": "gust size",
+            "maximum": 100000.0,
+            "minimum": 0.01,
+            "type": "number",
+            "x-units": "m"
+          },
+          "gust_period": {
+            "description": "gust period",
+            "maximum": 100000.0,
+            "minimum": 0.01,
+            "type": "number",
+            "x-units": "s"
+          },
+          "velocity": {
+            "description": "steady air velocity",
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array",
+            "x-units": "m/s"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
     },
     {
       "doc": "Simulate N steps ahead on a copy of the world; the scene, the running simulation and the journal are not changed. Physics only, scripts do not run.",
@@ -824,10 +1575,11 @@
             "type": "integer"
           },
           "template": {
-            "description": "default 2d-empty; 2dplus-building = the 2D+ light reference scene",
+            "description": "default 2d-empty; 2dplus-building = the 2D+ light reference scene; sandbox = a cell world (sand, water, fire; D3 Physics)",
             "enum": [
               "2d-empty",
-              "2dplus-building"
+              "2dplus-building",
+              "sandbox"
             ]
           }
         },
@@ -1112,6 +1864,95 @@
                     "maximum": 1000.0,
                     "minimum": 0.001,
                     "type": "number"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "CellWorld2D": {
+                "additionalProperties": false,
+                "description": "Cell world (D3 Physics, ReaBox core): powders, liquids, gases, heat, pressure, fire. Lower-left corner at the entity position; edit cells with cells.*.",
+                "properties": {
+                  "ambient_k": {
+                    "description": "ambient temperature",
+                    "maximum": 10000.0,
+                    "minimum": 1.0,
+                    "type": "number",
+                    "x-units": "K"
+                  },
+                  "cell_size": {
+                    "description": "side of one cell",
+                    "maximum": 10.0,
+                    "minimum": 0.001,
+                    "type": "number",
+                    "x-units": "m"
+                  },
+                  "couple_bodies": {
+                    "description": "solid/powder cells hold bodies, liquids float them, gas pressure pushes them (D3 Physics)",
+                    "type": "boolean"
+                  },
+                  "electricity": {
+                    "description": "currents in conducting cells",
+                    "type": "boolean"
+                  },
+                  "heat": {
+                    "description": "heat conduction",
+                    "type": "boolean"
+                  },
+                  "heat_speed": {
+                    "description": "conduction multiplier (1 = physical)",
+                    "maximum": 1000000.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  "height": {
+                    "description": "cells up",
+                    "maximum": 2048.0,
+                    "minimum": 8.0,
+                    "type": "integer"
+                  },
+                  "levels": {
+                    "description": "connected liquids even out their levels",
+                    "type": "boolean"
+                  },
+                  "materials": {
+                    "description": "material set",
+                    "enum": [
+                      "standard"
+                    ],
+                    "type": "string"
+                  },
+                  "movement": {
+                    "description": "powders fall, liquids spread, gases rise",
+                    "type": "boolean"
+                  },
+                  "pressure": {
+                    "description": "gas flows from high to low pressure",
+                    "type": "boolean"
+                  },
+                  "reactions": {
+                    "description": "phase changes, burning and reaction rules",
+                    "type": "boolean"
+                  },
+                  "seed": {
+                    "description": "seed of the random choices (same seed, same world)",
+                    "maximum": 2147483647.0,
+                    "minimum": 0.0,
+                    "type": "integer"
+                  },
+                  "ticks_per_step": {
+                    "description": "cell ticks per physics step; 0 = paused",
+                    "maximum": 8.0,
+                    "minimum": 0.0,
+                    "type": "integer"
+                  },
+                  "width": {
+                    "description": "cells across",
+                    "maximum": 2048.0,
+                    "minimum": 8.0,
+                    "type": "integer"
                   }
                 },
                 "type": [
@@ -1808,6 +2649,7 @@
           "component": {
             "enum": [
               "Camera2D",
+              "CellWorld2D",
               "Collider2D",
               "Glass2D",
               "Light2D",
@@ -1915,6 +2757,95 @@
                     "maximum": 1000.0,
                     "minimum": 0.001,
                     "type": "number"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "CellWorld2D": {
+                "additionalProperties": false,
+                "description": "Cell world (D3 Physics, ReaBox core): powders, liquids, gases, heat, pressure, fire. Lower-left corner at the entity position; edit cells with cells.*.",
+                "properties": {
+                  "ambient_k": {
+                    "description": "ambient temperature",
+                    "maximum": 10000.0,
+                    "minimum": 1.0,
+                    "type": "number",
+                    "x-units": "K"
+                  },
+                  "cell_size": {
+                    "description": "side of one cell",
+                    "maximum": 10.0,
+                    "minimum": 0.001,
+                    "type": "number",
+                    "x-units": "m"
+                  },
+                  "couple_bodies": {
+                    "description": "solid/powder cells hold bodies, liquids float them, gas pressure pushes them (D3 Physics)",
+                    "type": "boolean"
+                  },
+                  "electricity": {
+                    "description": "currents in conducting cells",
+                    "type": "boolean"
+                  },
+                  "heat": {
+                    "description": "heat conduction",
+                    "type": "boolean"
+                  },
+                  "heat_speed": {
+                    "description": "conduction multiplier (1 = physical)",
+                    "maximum": 1000000.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  "height": {
+                    "description": "cells up",
+                    "maximum": 2048.0,
+                    "minimum": 8.0,
+                    "type": "integer"
+                  },
+                  "levels": {
+                    "description": "connected liquids even out their levels",
+                    "type": "boolean"
+                  },
+                  "materials": {
+                    "description": "material set",
+                    "enum": [
+                      "standard"
+                    ],
+                    "type": "string"
+                  },
+                  "movement": {
+                    "description": "powders fall, liquids spread, gases rise",
+                    "type": "boolean"
+                  },
+                  "pressure": {
+                    "description": "gas flows from high to low pressure",
+                    "type": "boolean"
+                  },
+                  "reactions": {
+                    "description": "phase changes, burning and reaction rules",
+                    "type": "boolean"
+                  },
+                  "seed": {
+                    "description": "seed of the random choices (same seed, same world)",
+                    "maximum": 2147483647.0,
+                    "minimum": 0.0,
+                    "type": "integer"
+                  },
+                  "ticks_per_step": {
+                    "description": "cell ticks per physics step; 0 = paused",
+                    "maximum": 8.0,
+                    "minimum": 0.0,
+                    "type": "integer"
+                  },
+                  "width": {
+                    "description": "cells across",
+                    "maximum": 2048.0,
+                    "minimum": 8.0,
+                    "type": "integer"
                   }
                 },
                 "type": [

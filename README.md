@@ -5,7 +5,8 @@ every action is a command in one registry, and the MCP tools, Luau API, editor b
 generated from it. Stage 1 is 2D. Design: [`docs/specs/2026-12-02-d3engine-design.md`](docs/specs/2026-12-02-d3engine-design.md).
 
 Status: v0.0.1 skeleton — core, command registry with journal/undo/why, 2D scene stored as a folder of JSON files,
-SDL3 window, Vulkan 2D sprite renderer (window or headless), Box2D v3 physics, Luau scripts in a sandbox.
+SDL3 window, Vulkan 2D sprite renderer (window or headless), D3 Physics (default; Box2D v3 as fallback) with a
+cell world (sand, water, gases, heat, fire), Luau scripts in a sandbox.
 2D light: the D3Graphics `d3graphics2d` GPU light transport (mirrors, glass, haze) composited over the sprites;
 `--light raypath` selects a simple CPU fallback. MCP server over stdio (`kinex --mcp`) with live screenshot,
 playtest and predict tools.
@@ -66,7 +67,8 @@ is out of date. Regenerate it with the command above after changing a command.
 engine/core       log, detmath, rng, fixed clock, hash64, paths
 engine/commands   registry, schema validator, journal (undo/redo/why), built-in commands
 engine/scene      entity tree, components, scene, JSON folder (de)serialization, describe
-engine/physics2d  IPhysics2D, backend list by name, Box2D v3 backend (fixed 60 Hz, state hash)
+engine/physics2d  IPhysics2D, backend list by name, D3 Physics and Box2D v3 backends (fixed 60 Hz, state hash)
+engine/cells      CellWorld2D cell world (ICellSim; D3 Physics implementation), cells.* commands
 engine/script     Luau VM: sandbox, registry-generated API, events
 engine/render2d   Vulkan sprite renderer, ILight2DBackend (d3graphics2d via g2d_bridge, CPU ray-path fallback), PNG I/O
 engine/light2p    2D+ light CPU reference (layers as slabs, light maps), scene bridge
@@ -77,6 +79,7 @@ skills            agent skills (Claude Code SKILL.md format)
 apps/kinex        command-line app
 templates/2d-empty  demo: floor, boxes, ball, mirror, glass, beam light, one script
 templates/2dplus-building  2D+ reference: a building in cross-section, lamp inside, window, sun
+templates/sandbox  cell world (D3 Physics): sand heap, water basin, burning wood, a crate and a floating ball
 external/D3Graphics git submodule (branch feat/2d-light)
 tests             doctest unit tests
 cmake             flags and dependencies
@@ -91,8 +94,10 @@ timings ([`docs/perf/2026-12-08-cpu-baseline.md`](docs/perf/2026-12-08-cpu-basel
 Linux: `cmake --preset linux-release` (Vulkan headers + glslangValidator; Mesa llvmpipe is enough to run the GPU
 tests) or `cmake --preset linux-headless` (no renderer, no Vulkan).
 
-Physics backends are chosen by name (`"physics_backend"` in `kinex.project.json`, default `box2d`); the contract a
-new backend (D3 Physics) must meet and how to plug it in: [`docs/physics-backend.md`](docs/physics-backend.md).
+Physics backends are chosen by name (`"physics_backend"` in `kinex.project.json`; default `d3physics` when the build
+has D3 Physics, else `box2d`). Backends, components, `physics.*` extras and `cells.*`: [`docs/physics.md`](docs/physics.md);
+the contract for a backend: [`docs/physics-backend.md`](docs/physics-backend.md). `build.cmd` builds D3 Physics when it
+finds its sources (`KINEX_D3PHYSICS_DIR`, `external/D3Physics` or `D:\Projects\D3Physics-stage0`).
 
 ## License
 

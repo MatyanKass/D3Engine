@@ -18,9 +18,12 @@
 
 namespace d3 {
 
-// Used when a project does not name a backend. Becomes "d3physics" once D3 Physics
-// passes the switch criteria in docs/physics-backend.md.
-inline constexpr const char* kDefaultPhysicsBackend = "box2d";
+// Used when a project does not name a backend: D3 Physics when this build has it
+// (it passed the switch criteria of docs/physics-backend.md on 2026-12-11), else Box2D.
+inline constexpr const char* kPreferredPhysicsBackend = "d3physics";
+inline constexpr const char* kFallbackPhysicsBackend = "box2d";
+// kPreferredPhysicsBackend if registered, else kFallbackPhysicsBackend.
+std::string default_physics_backend();
 
 struct PhysicsBackendInfo {
   std::string name;         // [a-z0-9_-]+, as written in kinex.project.json
@@ -34,7 +37,7 @@ bool register_physics_backend(PhysicsBackendInfo info);
 // Every available backend, sorted by name (built-ins included).
 std::vector<PhysicsBackendInfo> physics_backends();
 
-// A new world of the named backend; empty name = kDefaultPhysicsBackend.
+// A new world of the named backend; empty name = default_physics_backend().
 // nullptr and a message listing the known names if there is no such backend.
 std::unique_ptr<IPhysics2D> make_physics(const std::string& name, std::string& error);
 

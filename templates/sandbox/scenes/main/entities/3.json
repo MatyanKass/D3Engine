@@ -1,0 +1,36 @@
+{
+  "components": {
+    "RigidBody2D": {
+      "mass": 700
+    },
+    "Collider2D": {
+      "shape": "box",
+      "half": [
+        0.3,
+        0.3
+      ]
+    },
+    "Sprite": {
+      "size": [
+        0.6,
+        0.6
+      ],
+      "tint": [
+        0.55,
+        0.36,
+        0.2,
+        1
+      ]
+    },
+    "Transform2D": {
+      "pos": [
+        -4.5,
+        3
+      ]
+    }
+  },
+  "id": 3,
+  "name": "Crate",
+  "parent": 0,
+  "tags": []
+}

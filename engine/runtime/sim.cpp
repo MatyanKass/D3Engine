@@ -22,6 +22,7 @@ Sim::Sim() = default;
 
 Sim::~Sim() {
   vm_.reset();  // scripts may reference the physics through the context
+  cells_.reset();  // its coupling refers to the physics world
   physics_.reset();
 }
 
@@ -37,6 +38,9 @@ bool Sim::attach(Context& ctx, std::string& error) {
   physics_ = std::move(physics);
   ctx_ = &ctx;
   ctx.physics = physics_.get();
+  cells_.reset();
+  cells_error_.clear();
+  sync_cells();  // before the scripts: their top level may paint cells
 
   vm_ = std::make_unique<LuauVM>();
   if (script_budget_ms_ >= 0.0) vm_->set_time_budget_ms(script_budget_ms_);
@@ -122,7 +126,56 @@ Sim::ScriptSync Sim::sync_scripts() {
   return out;
 }
 
+void Sim::sync_cells() {
+  if (!ctx_ || !ctx_->scene || !physics_) return;
+  const Entity* found = nullptr;
+  for (const auto& [id, e] : ctx_->scene->entities())
+    if (e.cells) {
+      found = &e;
+      break;
+    }
+  const auto drop = [&] {
+    if (!cells_) return;
+    const bool coupled = cells_->settings().couple_bodies;
+    if (ctx_->cells == cells_.get()) ctx_->cells = nullptr;
+    cells_.reset();
+    std::string err;  // the old cell terrain lives in the physics world: start that world over
+    if (coupled && !cold_restart(err)) Log::warn("sim: {}", err);
+  };
+  if (!found) {
+    drop();
+    return;
+  }
+  const CellWorld2D& c = *found->cells;
+  const vec2 origin = ctx_->scene->world_transform(found->id).pos;
+  if (cells_ && (cells_->entity() != found->id || cell_world_needs_rebuild(cells_->settings(), c))) drop();
+  if (!cells_) {
+    std::string err;
+    const double hz = ctx_->project && ctx_->project->physics_hz > 0 ? ctx_->project->physics_hz : 60.0;
+    cells_ = make_cell_sim(found->id, c, origin, 1.0 / hz, err);
+    if (!cells_) {
+      if (err != cells_error_) Log::warn("sim: entity {} '{}': {}", found->id, found->name, err);
+      cells_error_ = err;
+      return;
+    }
+    cells_error_.clear();
+    Log::info("sim: cell world {}x{} cells of {} m on entity {}", c.width, c.height, c.cell_size, found->id);
+  } else if (!(cells_->settings() == c)) {
+    const bool uncouple = cells_->settings().couple_bodies && !c.couple_bodies;
+    cells_->apply_settings(c);
+    std::string err;
+    if (uncouple && !cold_restart(err)) Log::warn("sim: {}", err);  // removes the cell terrain
+  }
+  if (cells_->origin().x != origin.x || cells_->origin().y != origin.y) {
+    cells_->set_origin(origin);
+    std::string err;  // the terrain sits at the old place in the physics world
+    if (cells_->settings().couple_bodies && !cold_restart(err)) Log::warn("sim: {}", err);
+  }
+  ctx_->cells = cells_.get();
+}
+
 void Sim::detach() {
+  if (ctx_ && ctx_->cells == cells_.get()) ctx_->cells = nullptr;
   if (ctx_ && ctx_->physics == physics_.get()) ctx_->physics = nullptr;
   ctx_ = nullptr;
 }
@@ -150,6 +203,9 @@ std::vector<Contact2> Sim::step(double dt) {
   if (!physics_ || !ctx_) return {};
   using clk = std::chrono::steady_clock;
   const auto t0 = clk::now();
+  sync_cells();
+  if (cells_) cells_->step(physics_.get());  // cell ticks, then their forces on the bodies
+  const auto tc = clk::now();
   physics_->step(dt);
   physics_->write_back(*ctx_->scene);
   std::vector<Contact2> contacts = physics_->take_contacts();
@@ -162,6 +218,7 @@ std::vector<Contact2> Sim::step(double dt) {
   vm_->heartbeat(dt);
   const auto t2 = clk::now();
   timing_.physics_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+  timing_.cells_ms = std::chrono::duration<double, std::milli>(tc - t0).count();
   timing_.script_ms = std::chrono::duration<double, std::milli>(t2 - t1).count();
   ++steps_;
   return contacts;

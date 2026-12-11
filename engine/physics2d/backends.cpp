@@ -59,8 +59,14 @@ std::vector<PhysicsBackendInfo> physics_backends() {
   return out;
 }
 
+std::string default_physics_backend() {
+  List& l = list();
+  std::lock_guard<std::mutex> lock(l.mu);
+  return l.by_name.count(kPreferredPhysicsBackend) ? kPreferredPhysicsBackend : kFallbackPhysicsBackend;
+}
+
 std::unique_ptr<IPhysics2D> make_physics(const std::string& name, std::string& error) {
-  const std::string want = name.empty() ? std::string(kDefaultPhysicsBackend) : name;
+  const std::string want = name.empty() ? default_physics_backend() : name;
   std::function<std::unique_ptr<IPhysics2D>()> create;
   std::string known;
   {

@@ -240,6 +240,29 @@ std::vector<ComponentType> build_types() {
                   .f(&Camera2D::zoom, "zoom", "zoom factor (2 = things look twice as big)", nullptr, 0.001, 1000.0)
                   .f(&Camera2D::view_height, "view_height", "world height visible at zoom 1", "m", 0.001, 1e6)
                   .done());
+  v.push_back(Builder<CellWorld2D>("CellWorld2D",
+                                   "Cell world (D3 Physics, ReaBox core): powders, liquids, gases, heat, pressure, fire. "
+                                   "Lower-left corner at the entity position; edit cells with cells.*.",
+                                   &Entity::cells)
+                  .f(&CellWorld2D::width, "width", "cells across", nullptr, 8.0, 2048.0)
+                  .f(&CellWorld2D::height, "height", "cells up", nullptr, 8.0, 2048.0)
+                  .f(&CellWorld2D::cell_size, "cell_size", "side of one cell", "m", 0.001, 10.0)
+                  .e(&CellWorld2D::materials, "materials", "material set", {{"standard", CellWorld2D::Standard}})
+                  .f(&CellWorld2D::seed, "seed", "seed of the random choices (same seed, same world)", nullptr, 0.0,
+                     2147483647.0)
+                  .f(&CellWorld2D::ticks_per_step, "ticks_per_step", "cell ticks per physics step; 0 = paused", nullptr,
+                     0.0, 8.0)
+                  .f(&CellWorld2D::movement, "movement", "powders fall, liquids spread, gases rise")
+                  .f(&CellWorld2D::levels, "levels", "connected liquids even out their levels")
+                  .f(&CellWorld2D::pressure, "pressure", "gas flows from high to low pressure")
+                  .f(&CellWorld2D::heat, "heat", "heat conduction")
+                  .f(&CellWorld2D::electricity, "electricity", "currents in conducting cells")
+                  .f(&CellWorld2D::reactions, "reactions", "phase changes, burning and reaction rules")
+                  .f(&CellWorld2D::heat_speed, "heat_speed", "conduction multiplier (1 = physical)", nullptr, 0.0, 1e6)
+                  .f(&CellWorld2D::ambient_k, "ambient_k", "ambient temperature", "K", 1.0, 10000.0)
+                  .f(&CellWorld2D::couple_bodies, "couple_bodies",
+                     "solid/powder cells hold bodies, liquids float them, gas pressure pushes them (D3 Physics)")
+                  .done());
   v.push_back(Builder<Collider2D>("Collider2D", "Collision shape for 2D physics.", &Entity::collider)
                   .e(&Collider2D::shape, "shape", "shape kind",
                      {{"box", ColliderShape::Box}, {"circle", ColliderShape::Circle}})

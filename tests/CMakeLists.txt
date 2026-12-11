@@ -29,6 +29,19 @@ if(KINEX_WITH_BOX2D)
   target_link_libraries(test_physics PRIVATE d3physics2d)
   target_compile_definitions(test_physics PRIVATE KINEX_HAS_BOX2D)
 endif()
+if(KINEX_WITH_D3PHYSICS)
+  # D3 Physics-specific checks (recorded state hash, exact clone, speed next to Box2D).
+  kinex_add_test(test_physics_d3 test_physics_d3.cpp)
+  target_link_libraries(test_physics_d3 PRIVATE d3physics2d)
+  # Cell world (CellWorld2D, cells.*) and the D3 Physics extras (physics.explain, joints, ropes, wind).
+  kinex_add_test(test_cells test_cells.cpp)
+  target_link_libraries(test_cells PRIVATE d3physics2d)
+  if(TARGET d3runtime)
+    target_link_libraries(test_cells PRIVATE d3runtime)
+    target_compile_definitions(test_cells PRIVATE KINEX_TEST_RUNTIME)
+  endif()
+endif()
+
 # The common contract, run against every backend in this build (docs/physics-backend.md).
 kinex_add_test(test_physics_conformance test_physics_conformance.cpp)
 target_link_libraries(test_physics_conformance PRIVATE d3physics2d)

@@ -28,6 +28,7 @@ struct Entity {
   std::optional<Glass2D> glass;
   std::optional<Mirror2D> mirror;
   std::optional<Script> script;
+  std::optional<CellWorld2D> cells;
 
   bool has_tag(std::string_view tag) const;
 };

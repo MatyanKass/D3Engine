@@ -182,6 +182,8 @@ Result McpRuntime::screenshot_png(Context& ctx, const json& args, std::vector<st
   }
   fo.grid = args.value("grid", false);
   fo.labels = args.value("labels", false);
+  fo.physics = ctx.physics;
+  fo.cells = ctx.cells;
 
   const std::filesystem::path root = ctx.project && !ctx.project->dir.empty() ? ctx.project->dir : ctx.fs_root;
   ShotResult shot;

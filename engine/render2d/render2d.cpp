@@ -94,6 +94,7 @@ struct Renderer2D::Impl {
   VkDescriptorPool pool = VK_NULL_HANDLE;
   VkDescriptorSet set_inst = VK_NULL_HANDLE;
   VkSampler sampler = VK_NULL_HANDLE;
+  VkSampler sampler_nearest = VK_NULL_HANDLE;  // textures whose key starts with "pixel:" (cell worlds)
   gfx::Buffer inst_buf;
   VkDeviceSize inst_capacity = 0;
 
@@ -199,6 +200,8 @@ struct Renderer2D::Impl {
     si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     si.maxLod = 0.0f;
     vkCreateSampler(dev, &si, nullptr, &sampler);
+    si.magFilter = si.minFilter = VK_FILTER_NEAREST;
+    vkCreateSampler(dev, &si, nullptr, &sampler_nearest);
 
     if (!create_pipelines(error)) return false;
 
@@ -422,7 +425,8 @@ struct Renderer2D::Impl {
       tex_error = "out of texture descriptor sets";
       return nullptr;
     }
-    VkDescriptorImageInfo ii{sampler, t.img.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    VkDescriptorImageInfo ii{key.starts_with("pixel:") ? sampler_nearest : sampler, t.img.view,
+                             VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     VkWriteDescriptorSet wr{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
     wr.dstSet = t.set;
     wr.dstBinding = 0;
@@ -716,6 +720,7 @@ struct Renderer2D::Impl {
     if (dsl_tex) vkDestroyDescriptorSetLayout(dev, dsl_tex, nullptr);
     if (pool) vkDestroyDescriptorPool(dev, pool, nullptr);
     if (sampler) vkDestroySampler(dev, sampler, nullptr);
+    if (sampler_nearest) vkDestroySampler(dev, sampler_nearest, nullptr);
     if (rp) vkDestroyRenderPass(dev, rp, nullptr);
     if (surface) vkDestroySurfaceKHR(ctx.instance, surface, nullptr);
     ctx.shutdown();
@@ -769,6 +774,38 @@ bool Renderer2D::set_texture_rgba(const std::string& key, int w, int h, const st
 } catch (const std::exception& e) {
   // D3 Graphics reports a failed Vulkan call (out of memory, device lost) by throwing.
   Log::error("render2d: {}; the frame is dropped", e.what());
+  return false;
+}
+
+bool Renderer2D::update_texture_region(const std::string& key, int x, int y, int w, int h,
+                                       const std::uint8_t* rgba) try {
+  if (!ready_ || !rgba || w <= 0 || h <= 0 || x < 0 || y < 0) return false;
+  Impl& m = *impl_;
+  auto it = m.textures.find(key);
+  if (it == m.textures.end() || !it->second.img.image || it->second.external) return false;
+  gfx::Image& img = it->second.img;
+  if (std::uint32_t(x) + std::uint32_t(w) > img.width || std::uint32_t(y) + std::uint32_t(h) > img.height) return false;
+  vkWaitForFences(m.ctx.device, 1, &m.fence, VK_TRUE, UINT64_MAX);  // the last frame may sample it
+  const VkDeviceSize size = VkDeviceSize(w) * VkDeviceSize(h) * 4;
+  gfx::Buffer staging = m.ctx.createBuffer(size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
+  std::memcpy(staging.mapped, rgba, size_t(size));
+  vmaFlushAllocation(m.ctx.allocator, staging.alloc, 0, VK_WHOLE_SIZE);
+  VkCommandBuffer cmd = m.ctx.beginOneShot();
+  // From SHADER_READ_ONLY (not UNDEFINED): the rest of the image must survive.
+  gfx::imageBarrier(cmd, img.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+  VkBufferImageCopy region{};
+  region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+  region.imageOffset = {x, y, 0};
+  region.imageExtent = {std::uint32_t(w), std::uint32_t(h), 1};
+  vkCmdCopyBufferToImage(cmd, staging.buffer, img.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+  gfx::imageBarrier(cmd, img.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+  m.ctx.endOneShot(cmd);
+  m.ctx.destroyBuffer(staging);
+  return true;
+} catch (const std::exception& e) {
+  Log::error("render2d: {}; the texture update is dropped", e.what());
   return false;
 }
 
