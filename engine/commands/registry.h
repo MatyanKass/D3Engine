@@ -24,6 +24,7 @@ struct Project;
 class IPhysics2D;
 class ICellSim;
 class InputSystem;  // engine/input
+class IAudio;
 namespace mcp {
 class IMcpRuntime;
 }
@@ -53,6 +54,8 @@ struct Context {
   IPhysics2D* physics = nullptr;
   // The running cell world (CellWorld2D, D3 Physics); null without one (cells.* fail with NoCellWorld).
   ICellSim* cells = nullptr;
+  // Sound engine of the running world (audio/audio_api.h); audio.* fail with NoAudio without it.
+  IAudio* audio = nullptr;
   // The running game behind this session (playtest, predict, screenshots); null when the
   // session has none. playtest.* / render.* commands answer NotAvailable then.
   mcp::IMcpRuntime* runtime = nullptr;

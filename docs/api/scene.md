@@ -26,6 +26,28 @@ Create an entity (optionally under a parent, with components). Positions are met
 | Name | Type | Units | Range | Default | Required | Description |
 |---|---|---|---|---|---|---|
 | `components` | object |  |  |  |  | components by name; a field object merges into the component, null removes it |
+| `components.AudioListener` | object or null |  |  |  |  | Where sound is heard from (else the camera). |
+| `components.AudioListener.pan_depth` | number | m | 0.01 .. 10000.0 |  |  | listener distance in front of the plane (pan width) |
+| `components.AudioListener.physics_sounds` | boolean |  |  |  |  | synthesize impact sounds for physics contacts without an impact clip |
+| `components.AudioListener.propagation_delay` | boolean |  |  |  |  | sound arrives at the speed of sound |
+| `components.AudioSource` | object or null |  |  |  |  | A sound on this entity (D3 Sound: pan, distance, air, reverb). |
+| `components.AudioSource.autoplay` | boolean |  |  |  |  | start when the world runs |
+| `components.AudioSource.bus` | `"sfx"` \| `"music"` \| `"ui"` |  |  |  |  | mixer bus |
+| `components.AudioSource.clip` | string |  | length 0 .. 1024 |  |  | project-relative .wav or .ogg |
+| `components.AudioSource.impact` | boolean |  |  |  |  | play on physics impacts of this entity instead of autoplay |
+| `components.AudioSource.impact_impulse` | number | N*s | 0.001 .. 1000000.0 |  |  | impulse for full volume |
+| `components.AudioSource.loop` | boolean |  |  |  |  | repeat |
+| `components.AudioSource.max_distance` | number | m | 0.0 .. 100000.0 |  |  | silent beyond |
+| `components.AudioSource.min_distance` | number | m | 0.0 .. 100000.0 |  |  | full volume inside |
+| `components.AudioSource.pitch` | number |  | 0.05 .. 8.0 |  |  | playback rate |
+| `components.AudioSource.priority` | integer |  | 0.0 .. 255.0 |  |  | higher wins when voices run out |
+| `components.AudioSource.spatial` | boolean |  |  |  |  | positioned at the entity (pan, distance, air, delay) |
+| `components.AudioSource.stream` | boolean |  |  |  |  | decode progressively (long Ogg Vorbis music) |
+| `components.AudioSource.volume` | number |  | 0.0 .. 4.0 |  |  | amplitude |
+| `components.AudioZone` | object or null |  |  |  |  | Reverb zone: the room the listener hears while inside the box. |
+| `components.AudioZone.half` | number[2] | m | 0.0 .. 1000000.0 |  |  | box half extents around the entity |
+| `components.AudioZone.preset` | `"small_room"` \| `"none"` \| `"hall"` \| `"cave"` \| `"outdoor"` |  |  |  |  | room preset |
+| `components.AudioZone.wet` | number |  | 0.0 .. 2.0 |  |  | reverb send scale |
 | `components.Camera2D` | object or null |  |  |  |  | 2D orthographic camera. |
 | `components.Camera2D.view_height` | number | m | 0.001 .. 1000000.0 |  |  | world height visible at zoom 1 |
 | `components.Camera2D.zoom` | number |  | 0.001 .. 1000.0 |  |  | zoom factor (2 = things look twice as big) |
@@ -337,7 +359,7 @@ Find entities by name (case-insensitive substring), tag, component, parent or wo
 
 | Name | Type | Units | Range | Default | Required | Description |
 |---|---|---|---|---|---|---|
-| `component` | `"Camera2D"` \| `"CellWorld2D"` \| `"Collider2D"` \| `"Glass2D"` \| `"Light2D"` \| `"LightMap2D"` \| `"Mirror2D"` \| `"RigidBody2D"` \| `"Script"` \| `"Sprite"` \| `"Text"` \| `"Transform2D"` \| `"UiButton"` \| `"UiLayout"` \| `"UiPanel"` \| `"UiRect"` \| `"UiText"` |  |  |  |  |  |
+| `component` | `"AudioListener"` \| `"AudioSource"` \| `"AudioZone"` \| `"Camera2D"` \| `"CellWorld2D"` \| `"Collider2D"` \| `"Glass2D"` \| `"Light2D"` \| `"LightMap2D"` \| `"Mirror2D"` \| `"RigidBody2D"` \| `"Script"` \| `"Sprite"` \| `"Text"` \| `"Transform2D"` \| `"UiButton"` \| `"UiLayout"` \| `"UiPanel"` \| `"UiRect"` \| `"UiText"` |  |  |  |  |  |
 | `limit` | integer |  | 1 .. 10000 |  |  | default 1000 |
 | `name` | string |  | length 0 .. 256 |  |  |  |
 | `parent` | integer |  | 0 .. inf |  |  | direct children of; 0 = roots |
@@ -392,6 +414,28 @@ Change an entity: name, parent, tags, components. Component fields merge; a comp
 | Name | Type | Units | Range | Default | Required | Description |
 |---|---|---|---|---|---|---|
 | `components` | object |  |  |  |  | components by name; a field object merges into the component, null removes it |
+| `components.AudioListener` | object or null |  |  |  |  | Where sound is heard from (else the camera). |
+| `components.AudioListener.pan_depth` | number | m | 0.01 .. 10000.0 |  |  | listener distance in front of the plane (pan width) |
+| `components.AudioListener.physics_sounds` | boolean |  |  |  |  | synthesize impact sounds for physics contacts without an impact clip |
+| `components.AudioListener.propagation_delay` | boolean |  |  |  |  | sound arrives at the speed of sound |
+| `components.AudioSource` | object or null |  |  |  |  | A sound on this entity (D3 Sound: pan, distance, air, reverb). |
+| `components.AudioSource.autoplay` | boolean |  |  |  |  | start when the world runs |
+| `components.AudioSource.bus` | `"sfx"` \| `"music"` \| `"ui"` |  |  |  |  | mixer bus |
+| `components.AudioSource.clip` | string |  | length 0 .. 1024 |  |  | project-relative .wav or .ogg |
+| `components.AudioSource.impact` | boolean |  |  |  |  | play on physics impacts of this entity instead of autoplay |
+| `components.AudioSource.impact_impulse` | number | N*s | 0.001 .. 1000000.0 |  |  | impulse for full volume |
+| `components.AudioSource.loop` | boolean |  |  |  |  | repeat |
+| `components.AudioSource.max_distance` | number | m | 0.0 .. 100000.0 |  |  | silent beyond |
+| `components.AudioSource.min_distance` | number | m | 0.0 .. 100000.0 |  |  | full volume inside |
+| `components.AudioSource.pitch` | number |  | 0.05 .. 8.0 |  |  | playback rate |
+| `components.AudioSource.priority` | integer |  | 0.0 .. 255.0 |  |  | higher wins when voices run out |
+| `components.AudioSource.spatial` | boolean |  |  |  |  | positioned at the entity (pan, distance, air, delay) |
+| `components.AudioSource.stream` | boolean |  |  |  |  | decode progressively (long Ogg Vorbis music) |
+| `components.AudioSource.volume` | number |  | 0.0 .. 4.0 |  |  | amplitude |
+| `components.AudioZone` | object or null |  |  |  |  | Reverb zone: the room the listener hears while inside the box. |
+| `components.AudioZone.half` | number[2] | m | 0.0 .. 1000000.0 |  |  | box half extents around the entity |
+| `components.AudioZone.preset` | `"small_room"` \| `"none"` \| `"hall"` \| `"cave"` \| `"outdoor"` |  |  |  |  | room preset |
+| `components.AudioZone.wet` | number |  | 0.0 .. 2.0 |  |  | reverb send scale |
 | `components.Camera2D` | object or null |  |  |  |  | 2D orthographic camera. |
 | `components.Camera2D.view_height` | number | m | 0.001 .. 1000000.0 |  |  | world height visible at zoom 1 |
 | `components.Camera2D.zoom` | number |  | 0.001 .. 1000.0 |  |  | zoom factor (2 = things look twice as big) |

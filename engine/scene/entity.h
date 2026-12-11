@@ -36,6 +36,9 @@ struct Entity {
   std::optional<UiText> ui_text;
   std::optional<UiButton> ui_button;
   std::optional<UiLayout> ui_layout;
+  std::optional<AudioSource> audio_source;
+  std::optional<AudioListener> audio_listener;
+  std::optional<AudioZone> audio_zone;
 
   bool has_tag(std::string_view tag) const;
 };

@@ -43,7 +43,7 @@ if(KINEX_BUILD_TESTS)
   set(CMAKE_POLICY_VERSION_MINIMUM "${_kinex_saved_pvm}")
 endif()
 
-# stb (public domain / MIT): stb_truetype for text (engine/text). Header-only, pinned by
+# stb (public domain / MIT): stb_truetype for text (engine/text), stb_vorbis for Ogg (engine/audio). Header-only, pinned by
 # commit (stb has no release tags); local mirror: FETCHCONTENT_SOURCE_DIR_STB.
 FetchContent_Declare(stb
   GIT_REPOSITORY https://github.com/nothings/stb.git

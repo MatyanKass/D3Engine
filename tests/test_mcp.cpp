@@ -716,7 +716,7 @@ TEST_CASE("mcp_simulation_starts_only_for_tools_that_need_it") {
   // The classification the server uses.
   for (const CommandDesc* d : f.server.registry().list()) {
     CAPTURE(d->name);
-    CHECK(command_needs_simulation(*d) == (d->group == "physics" || d->group == "cells" || d->group == "input"));
+    CHECK(command_needs_simulation(*d) == (d->group == "physics" || d->group == "cells" || d->group == "input" || d->group == "audio"));
   }
 }
 

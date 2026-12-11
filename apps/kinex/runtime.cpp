@@ -13,6 +13,7 @@
 
 #include "core/clock.h"
 #include "core/log.h"
+#include "audio/engine.h"
 #include "platform/window_sdl.h"
 #include "render2d/image_io.h"
 #include "render2d/light2d.h"
@@ -170,6 +171,7 @@ int cmd_run(int argc, char** argv) {
   int max_frames = 0;  // 0 = until closed
   bool report = false;
   bool vsync = true;
+  bool audio = true;
   int win_w = 1280, win_h = 720;
   bool no_splash = false;
   int fps_cap = 0;  // 0 = as fast as present allows (vsync)
@@ -183,6 +185,7 @@ int cmd_run(int argc, char** argv) {
     }
     else if (a == "--report") report = true;
     else if (a == "--no-vsync") vsync = false;
+    else if (a == "--no-audio") audio = false;
     else if (a == "--width" && i + 1 < argc) {
       if (!parse_int(argv[++i], win_w) || win_w < 64 || win_w > 8192)
         return std::fprintf(stderr, "kinex run: bad --width\n"), 2;
@@ -214,6 +217,7 @@ int cmd_run(int argc, char** argv) {
     std::fprintf(stderr, "kinex run: %s\n", err.c_str());
     return 1;
   }
+  if (audio && !world.audio().open_device(err)) d3::Log::warn("kinex run: no sound ({})", err);
   int restarts = 0;
   d3::Renderer2D renderer;
   if (!renderer.init_window(

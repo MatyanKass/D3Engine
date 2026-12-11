@@ -237,6 +237,39 @@ class Builder {
 
 std::vector<ComponentType> build_types() {
   std::vector<ComponentType> v;
+  v.push_back(Builder<AudioListener>("AudioListener", "Where sound is heard from (else the camera).",
+                                     &Entity::audio_listener)
+                  .f(&AudioListener::propagation_delay, "propagation_delay", "sound arrives at the speed of sound")
+                  .f(&AudioListener::physics_sounds, "physics_sounds",
+                     "synthesize impact sounds for physics contacts without an impact clip")
+                  .f(&AudioListener::pan_depth, "pan_depth", "listener distance in front of the plane (pan width)",
+                     "m", 0.01, 1e4)
+                  .done());
+  v.push_back(Builder<AudioSource>("AudioSource", "A sound on this entity (D3 Sound: pan, distance, air, reverb).",
+                                   &Entity::audio_source)
+                  .f(&AudioSource::clip, "clip", "project-relative .wav or .ogg")
+                  .f(&AudioSource::volume, "volume", "amplitude", nullptr, 0.0, 4.0)
+                  .f(&AudioSource::pitch, "pitch", "playback rate", nullptr, 0.05, 8.0)
+                  .f(&AudioSource::loop, "loop", "repeat")
+                  .f(&AudioSource::spatial, "spatial", "positioned at the entity (pan, distance, air, delay)")
+                  .f(&AudioSource::min_distance, "min_distance", "full volume inside", "m", 0.0, 1e5)
+                  .f(&AudioSource::max_distance, "max_distance", "silent beyond", "m", 0.0, 1e5)
+                  .e(&AudioSource::bus, "bus", "mixer bus",
+                     {{"sfx", AudioBus::Sfx}, {"music", AudioBus::Music}, {"ui", AudioBus::Ui}})
+                  .f(&AudioSource::priority, "priority", "higher wins when voices run out", nullptr, 0.0, 255.0)
+                  .f(&AudioSource::autoplay, "autoplay", "start when the world runs")
+                  .f(&AudioSource::stream, "stream", "decode progressively (long Ogg Vorbis music)")
+                  .f(&AudioSource::impact, "impact", "play on physics impacts of this entity instead of autoplay")
+                  .f(&AudioSource::impact_impulse, "impact_impulse", "impulse for full volume", "N*s", 0.001, 1e6)
+                  .done());
+  v.push_back(Builder<AudioZone>("AudioZone", "Reverb zone: the room the listener hears while inside the box.",
+                                 &Entity::audio_zone)
+                  .e(&AudioZone::preset, "preset", "room preset",
+                     {{"small_room", ReverbPreset::SmallRoom}, {"none", ReverbPreset::None},
+                      {"hall", ReverbPreset::Hall}, {"cave", ReverbPreset::Cave}, {"outdoor", ReverbPreset::Outdoor}})
+                  .f(&AudioZone::half, "half", "box half extents around the entity", "m", 0.0, 1e6)
+                  .f(&AudioZone::wet, "wet", "reverb send scale", nullptr, 0.0, 2.0)
+                  .done());
   v.push_back(Builder<Camera2D>("Camera2D", "2D orthographic camera.", &Entity::camera)
                   .f(&Camera2D::zoom, "zoom", "zoom factor (2 = things look twice as big)", nullptr, 0.001, 1000.0)
                   .f(&Camera2D::view_height, "view_height", "world height visible at zoom 1", "m", 0.001, 1e6)

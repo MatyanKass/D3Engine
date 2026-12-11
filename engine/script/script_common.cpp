@@ -55,12 +55,12 @@ bool split_file_line(const std::string& raw, std::string& file, int& line, std::
 // ---- effects ------------------------------------------------------------------
 
 const std::set<std::string>& default_script_effects() {
-  static const std::set<std::string> s{"input.write", "physics.write", "scene.write"};
+  static const std::set<std::string> s{"audio.write", "input.write", "physics.write", "scene.write"};
   return s;
 }
 
 const std::set<std::string>& script_effects_ceiling() {
-  static const std::set<std::string> s{"input.write", "journal.write", "physics.write", "scene.write"};
+  static const std::set<std::string> s{"audio.write", "input.write", "journal.write", "physics.write", "scene.write"};
   return s;
 }
 

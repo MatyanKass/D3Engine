@@ -28,6 +28,11 @@ void register_layer_commands(Registry& reg);
 // playtest.step/predict/reset, logs.read, render.screenshot (need Context::runtime).
 void register_playtest_commands(Registry& reg);
 
+// audio.play/play_at/stop/set_volume/set_bus_volume/set_reverb/list_voices (need Context::audio).
+void register_audio_commands(Registry& reg);
+// SoundEnded on the shared script event bus (Luau + JavaScript). Idempotent.
+void register_audio_script_events();
+
 void register_builtin_commands(Registry& reg);
 
 }  // namespace d3

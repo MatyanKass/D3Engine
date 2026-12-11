@@ -12,6 +12,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "audio/contact_sound.h"
 #include "core/ids.h"
 #include "core/vec.h"
 
@@ -111,6 +112,12 @@ class IPhysics2D {
   // World-space segments of things that are not entities (ropes, soft bodies) for drawing.
   virtual void extra_lines(std::vector<std::pair<vec2, vec2>>& out) const { (void)out; }
 
+  // Sound hook (audio/contact_sound.h): a backend that knows real impulses and
+  // materials (D3 Physics: emitSoundEvents) reports impacts/slides to `sink` during
+  // step() and returns true from emits_contact_sounds(). Others are approximated by
+  // Sim from begin contacts. sink may be null (no sound).
+  virtual void set_contact_sound_sink(IContactSoundSink* sink) { (void)sink; }
+  virtual bool emits_contact_sounds() const { return false; }
   // Pose and velocity of a body; false if the entity has no body.
   virtual bool body_state(EntityId id, vec2& pos, float& rot, vec2& vel) const = 0;
   // Live linear (m/s) and angular (rad/s) velocity; set_motion overrides them

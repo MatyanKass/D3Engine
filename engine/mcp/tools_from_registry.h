@@ -65,7 +65,7 @@ std::string alias_for_command(std::string_view command);
 // MCP protocol versions are dates ("2025-06-18"): true when `negotiated` is `since` or newer.
 bool protocol_at_least(std::string_view negotiated, std::string_view since);
 
-// True for commands that act on the live simulation (group "physics" or "cells", or the
+// True for commands that act on the live simulation (groups "physics", "cells", "input", "audio", or the
 // effect physics.write): the server asks the runtime to start it before them.
 bool command_needs_simulation(const CommandDesc& d);
 

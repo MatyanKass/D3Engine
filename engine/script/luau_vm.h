@@ -14,6 +14,7 @@
 //   kinex.scene.set({...}), kinex.physics.apply_impulse({...}) ...  -- same, per command
 //   kinex.commands()                    -- sorted list of command names
 //   kinex.Heartbeat:Connect(function(dt) end)   -- every fixed step, dt in seconds
+//   kinex.SoundEnded:Connect(function(voiceId, entityId, reason) end)  -- a voice finished (audio.*)
 //   script.Id, script.Name, script.Touched:Connect(function(otherId, isSensor) end)
 //   ... and every other event of the shared bus (script_common.h): Global events
 //   are kinex.<Name>, Entity events script.<Name>.

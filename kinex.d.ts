@@ -25,6 +25,133 @@ interface KinexCommandError extends Error {
   code: string;
 }
 
+/** Parameters of `audio.list_voices`. */
+type AudioListVoicesParams = Record<string, unknown>;
+/** Result of `audio.list_voices`. */
+type AudioListVoicesResult = {
+  buses: Record<string, any>;
+  device: boolean;
+  /** Integer. */
+  max_voices: number;
+  reverb: string;
+  voices: any[];
+};
+
+/** Parameters of `audio.play`. */
+type AudioPlayParams = {
+  /** mixer bus, default sfx (music for streamed music). */
+  bus?: "music" | "sfx" | "ui";
+  /** project-relative .wav (PCM 8/16/24/32, float) or .ogg (Vorbis). */
+  clip: string;
+  /** owner entity (for audio.stop and SoundEnded); not positioned. Range: 1 .. inf. Integer. */
+  entity?: number;
+  /** repeat until stopped. */
+  loop?: boolean;
+  /** playback rate, default 1. Range: 0.05 .. 8.0. */
+  pitch?: number;
+  /** 0..255, default 128: higher steals lower when voices run out. Range: 0 .. 255. Integer. */
+  priority?: number;
+  /** decode an .ogg progressively (long music). */
+  stream?: boolean;
+  /** amplitude, default 1. Range: 0.0 .. 4.0. */
+  volume?: number;
+};
+/** Result of `audio.play`. */
+type AudioPlayResult = {
+  /** Integer. */
+  voice: number;
+};
+
+/** Parameters of `audio.play_at`. */
+type AudioPlayAtParams = {
+  /** mixer bus, default sfx (music for streamed music). */
+  bus?: "music" | "sfx" | "ui";
+  /** project-relative .wav (PCM 8/16/24/32, float) or .ogg (Vorbis). */
+  clip: string;
+  /** owner entity: the voice follows it. Range: 1 .. inf. Integer. */
+  entity?: number;
+  /** repeat until stopped. */
+  loop?: boolean;
+  /** silent beyond, default 50. Units: m. Range: 0.0 .. 100000.0. */
+  max_distance?: number;
+  /** full volume inside, default 1. Units: m. Range: 0.0 .. 100000.0. */
+  min_distance?: number;
+  /** playback rate, default 1. Range: 0.05 .. 8.0. */
+  pitch?: number;
+  /** world position (absent = the entity's position). Units: m. */
+  pos?: [number, number];
+  /** 0..255, default 128: higher steals lower when voices run out. Range: 0 .. 255. Integer. */
+  priority?: number;
+  /** decode an .ogg progressively (long music). */
+  stream?: boolean;
+  /** amplitude, default 1. Range: 0.0 .. 4.0. */
+  volume?: number;
+};
+/** Result of `audio.play_at`. */
+type AudioPlayAtResult = {
+  /** Integer. */
+  voice: number;
+};
+
+/** Parameters of `audio.set_bus_volume`. */
+type AudioSetBusVolumeParams = {
+  /** bus. */
+  bus: "master" | "music" | "sfx" | "ui";
+  /** amplitude, 1 = 0 dB. Range: 0.0 .. 4.0. */
+  volume: number;
+};
+/** Result of `audio.set_bus_volume`. */
+type AudioSetBusVolumeResult = {
+  bus: string;
+  previous: number;
+  volume: number;
+};
+
+/** Parameters of `audio.set_reverb`. */
+type AudioSetReverbParams = {
+  /** room preset. */
+  preset: "none" | "small_room" | "hall" | "cave" | "outdoor";
+  /** send scale, default 1. Range: 0.0 .. 2.0. */
+  wet?: number;
+};
+/** Result of `audio.set_reverb`. */
+type AudioSetReverbResult = {
+  active: string;
+  preset: string;
+};
+
+/** Parameters of `audio.set_volume`. */
+type AudioSetVolumeParams = {
+  /** playback rate. Range: 0.05 .. 8.0. */
+  pitch?: number;
+  /** voice id. Range: 1 .. inf. Integer. */
+  voice: number;
+  /** amplitude. Range: 0.0 .. 4.0. */
+  volume: number;
+};
+/** Result of `audio.set_volume`. */
+type AudioSetVolumeResult = {
+  /** Integer. */
+  voice: number;
+};
+
+/** Parameters of `audio.stop`. */
+type AudioStopParams = {
+  /** stop every voice. */
+  all?: boolean;
+  /** stop this entity's voices. Range: 1 .. inf. Integer. */
+  entity?: number;
+  /** fade-out, default 0.05. Units: s. Range: 0.0 .. 30.0. */
+  fade?: number;
+  /** voice id from audio.play. Range: 1 .. inf. Integer. */
+  voice?: number;
+};
+/** Result of `audio.stop`. */
+type AudioStopResult = {
+  /** Integer. */
+  stopped: number;
+};
+
 /** Parameters of `cells.erase`. */
 type CellsEraseParams = {
   /** brush center. */
@@ -789,6 +916,53 @@ type RenderScreenshotResult = {
 type SceneCreateEntityParams = {
   /** components by name; a field object merges into the component, null removes it. */
   components?: {
+    /** Where sound is heard from (else the camera). */
+    AudioListener?: {
+      /** listener distance in front of the plane (pan width). Units: m. Range: 0.01 .. 10000.0. */
+      pan_depth?: number;
+      /** synthesize impact sounds for physics contacts without an impact clip. */
+      physics_sounds?: boolean;
+      /** sound arrives at the speed of sound. */
+      propagation_delay?: boolean;
+    } | null;
+    /** A sound on this entity (D3 Sound: pan, distance, air, reverb). */
+    AudioSource?: {
+      /** start when the world runs. */
+      autoplay?: boolean;
+      /** mixer bus. */
+      bus?: "sfx" | "music" | "ui";
+      /** project-relative .wav or .ogg. */
+      clip?: string;
+      /** play on physics impacts of this entity instead of autoplay. */
+      impact?: boolean;
+      /** impulse for full volume. Units: N*s. Range: 0.001 .. 1000000.0. */
+      impact_impulse?: number;
+      /** repeat. */
+      loop?: boolean;
+      /** silent beyond. Units: m. Range: 0.0 .. 100000.0. */
+      max_distance?: number;
+      /** full volume inside. Units: m. Range: 0.0 .. 100000.0. */
+      min_distance?: number;
+      /** playback rate. Range: 0.05 .. 8.0. */
+      pitch?: number;
+      /** higher wins when voices run out. Range: 0.0 .. 255.0. Integer. */
+      priority?: number;
+      /** positioned at the entity (pan, distance, air, delay). */
+      spatial?: boolean;
+      /** decode progressively (long Ogg Vorbis music). */
+      stream?: boolean;
+      /** amplitude. Range: 0.0 .. 4.0. */
+      volume?: number;
+    } | null;
+    /** Reverb zone: the room the listener hears while inside the box. */
+    AudioZone?: {
+      /** box half extents around the entity. Units: m. Range: 0.0 .. 1000000.0. */
+      half?: [number, number];
+      /** room preset. */
+      preset?: "small_room" | "none" | "hall" | "cave" | "outdoor";
+      /** reverb send scale. Range: 0.0 .. 2.0. */
+      wet?: number;
+    } | null;
     /** 2D orthographic camera. */
     Camera2D?: {
       /** world height visible at zoom 1. Units: m. Range: 0.001 .. 1000000.0. */
@@ -1098,7 +1272,7 @@ type SceneGetResult = {
 
 /** Parameters of `scene.query`. */
 type SceneQueryParams = {
-  component?: "Camera2D" | "CellWorld2D" | "Collider2D" | "Glass2D" | "Light2D" | "LightMap2D" | "Mirror2D" | "RigidBody2D" | "Script" | "Sprite" | "Text" | "Transform2D" | "UiButton" | "UiLayout" | "UiPanel" | "UiRect" | "UiText";
+  component?: "AudioListener" | "AudioSource" | "AudioZone" | "Camera2D" | "CellWorld2D" | "Collider2D" | "Glass2D" | "Light2D" | "LightMap2D" | "Mirror2D" | "RigidBody2D" | "Script" | "Sprite" | "Text" | "Transform2D" | "UiButton" | "UiLayout" | "UiPanel" | "UiRect" | "UiText";
   /** default 1000. Range: 1 .. 10000. Integer. */
   limit?: number;
   name?: string;
@@ -1124,6 +1298,53 @@ type SceneQueryResult = {
 type SceneSetParams = {
   /** components by name; a field object merges into the component, null removes it. */
   components?: {
+    /** Where sound is heard from (else the camera). */
+    AudioListener?: {
+      /** listener distance in front of the plane (pan width). Units: m. Range: 0.01 .. 10000.0. */
+      pan_depth?: number;
+      /** synthesize impact sounds for physics contacts without an impact clip. */
+      physics_sounds?: boolean;
+      /** sound arrives at the speed of sound. */
+      propagation_delay?: boolean;
+    } | null;
+    /** A sound on this entity (D3 Sound: pan, distance, air, reverb). */
+    AudioSource?: {
+      /** start when the world runs. */
+      autoplay?: boolean;
+      /** mixer bus. */
+      bus?: "sfx" | "music" | "ui";
+      /** project-relative .wav or .ogg. */
+      clip?: string;
+      /** play on physics impacts of this entity instead of autoplay. */
+      impact?: boolean;
+      /** impulse for full volume. Units: N*s. Range: 0.001 .. 1000000.0. */
+      impact_impulse?: number;
+      /** repeat. */
+      loop?: boolean;
+      /** silent beyond. Units: m. Range: 0.0 .. 100000.0. */
+      max_distance?: number;
+      /** full volume inside. Units: m. Range: 0.0 .. 100000.0. */
+      min_distance?: number;
+      /** playback rate. Range: 0.05 .. 8.0. */
+      pitch?: number;
+      /** higher wins when voices run out. Range: 0.0 .. 255.0. Integer. */
+      priority?: number;
+      /** positioned at the entity (pan, distance, air, delay). */
+      spatial?: boolean;
+      /** decode progressively (long Ogg Vorbis music). */
+      stream?: boolean;
+      /** amplitude. Range: 0.0 .. 4.0. */
+      volume?: number;
+    } | null;
+    /** Reverb zone: the room the listener hears while inside the box. */
+    AudioZone?: {
+      /** box half extents around the entity. Units: m. Range: 0.0 .. 1000000.0. */
+      half?: [number, number];
+      /** room preset. */
+      preset?: "small_room" | "none" | "hall" | "cave" | "outdoor";
+      /** reverb send scale. Range: 0.0 .. 2.0. */
+      wet?: number;
+    } | null;
     /** 2D orthographic camera. */
     Camera2D?: {
       /** world height visible at zoom 1. Units: m. Range: 0.001 .. 1000000.0. */
@@ -1559,6 +1780,13 @@ type UiMeasureTextResult = Record<string, any>;
 
 /** Every command: name -> parameter and result types (for `kinex.call`). */
 interface KinexCommands {
+  "audio.list_voices": { params: AudioListVoicesParams; result: AudioListVoicesResult };
+  "audio.play": { params: AudioPlayParams; result: AudioPlayResult };
+  "audio.play_at": { params: AudioPlayAtParams; result: AudioPlayAtResult };
+  "audio.set_bus_volume": { params: AudioSetBusVolumeParams; result: AudioSetBusVolumeResult };
+  "audio.set_reverb": { params: AudioSetReverbParams; result: AudioSetReverbResult };
+  "audio.set_volume": { params: AudioSetVolumeParams; result: AudioSetVolumeResult };
+  "audio.stop": { params: AudioStopParams; result: AudioStopResult };
   "cells.erase": { params: CellsEraseParams; result: CellsEraseResult };
   "cells.fill": { params: CellsFillParams; result: CellsFillResult };
   "cells.info": { params: CellsInfoParams; result: CellsInfoResult };
@@ -1680,6 +1908,13 @@ declare namespace kinex {
    */
   const MouseUp: KinexSignal<[button: string, x: number, y: number]>;
   /**
+   * A voice started with audio.play / audio.play_at (or an AudioSource) finished; after Heartbeat of the step.
+   * @param voice voice id returned by audio.play / audio.play_at
+   * @param entity owner entity, 0 when the voice has none
+   * @param reason ended | stopped | stolen (a higher-priority voice took its slot)
+   */
+  const SoundEnded: KinexSignal<[voice: number, entity: number, reason: string]>;
+  /**
    * A finger touched, moved or lifted. Input events come at the start of a step, before physics, Touched and Heartbeat.
    * @param id finger id
    * @param phase began | moved | ended
@@ -1699,6 +1934,58 @@ declare namespace kinex {
    * @param dy vertical notches (up > 0)
    */
   const Wheel: KinexSignal<[dx: number, dy: number]>;
+  /** `audio.*` commands (docs/api/audio.md). */
+  const audio: {
+    /**
+     * Playing voices (id, clip, bus, entity, position, distance), buses and the room.
+     *
+     * Effects: none (read-only). Undoable: no.
+     * @throws {KinexCommandError} see docs/api/audio.md
+     */
+    list_voices(params?: AudioListVoicesParams): AudioListVoicesResult;
+    /**
+     * Play a clip without position (music, UI, ambience). Returns the voice id; script event kinex.SoundEnded(voice, entity, reason) fires when it ends.
+     *
+     * Effects: audio.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/audio.md
+     */
+    play(params: AudioPlayParams): AudioPlayResult;
+    /**
+     * Play a clip at a world position or on an entity (D3 Sound 2D: equal-power pan, inverse distance, ISO 9613 air absorption, propagation delay, reverb send). Returns the voice id.
+     *
+     * Effects: audio.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/audio.md
+     */
+    play_at(params: AudioPlayAtParams): AudioPlayAtResult;
+    /**
+     * Volume of a mixer bus: master (after the limiter input), music, sfx, ui.
+     *
+     * Effects: audio.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/audio.md
+     */
+    set_bus_volume(params: AudioSetBusVolumeParams): AudioSetBusVolumeResult;
+    /**
+     * Room reverb outside every AudioZone (D3 Sound FDN with octave RT60): none, small_room, hall, cave, outdoor. Inside an AudioZone the zone's preset wins.
+     *
+     * Effects: audio.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/audio.md
+     */
+    set_reverb(params: AudioSetReverbParams): AudioSetReverbResult;
+    /**
+     * Change the volume (and optionally the pitch) of a playing voice; glides in 4 ms.
+     *
+     * Effects: audio.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/audio.md
+     */
+    set_volume(params: AudioSetVolumeParams): AudioSetVolumeResult;
+    /**
+     * Stop one voice, every voice of an entity, or everything (with a fade).
+     *
+     * Effects: audio.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/audio.md
+     */
+    stop(params?: AudioStopParams): AudioStopResult;
+  };
   /** `cells.*` commands (docs/api/cells.md). */
   const cells: {
     /**

@@ -8,6 +8,7 @@ namespace d3 {
 void register_builtin_commands(Registry& reg) {
   register_cells_commands(reg);
   register_input_commands(reg);  // engine/input
+  register_audio_commands(reg);
   register_journal_commands(reg);
   register_layer_commands(reg);
   register_physics_commands(reg);

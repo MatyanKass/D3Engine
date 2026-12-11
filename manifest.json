@@ -1,6 +1,388 @@
 {
   "commands": [
     {
+      "doc": "Playing voices (id, clip, bus, entity, position, distance), buses and the room.",
+      "effects": [],
+      "group": "audio",
+      "name": "audio.list_voices",
+      "params": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "buses": {
+            "type": "object"
+          },
+          "device": {
+            "type": "boolean"
+          },
+          "max_voices": {
+            "type": "integer"
+          },
+          "reverb": {
+            "type": "string"
+          },
+          "voices": {
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Play a clip without position (music, UI, ambience). Returns the voice id; script event kinex.SoundEnded(voice, entity, reason) fires when it ends.",
+      "effects": [
+        "audio.write"
+      ],
+      "group": "audio",
+      "name": "audio.play",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "bus": {
+            "description": "mixer bus, default sfx (music for streamed music)",
+            "enum": [
+              "music",
+              "sfx",
+              "ui"
+            ],
+            "type": "string"
+          },
+          "clip": {
+            "description": "project-relative .wav (PCM 8/16/24/32, float) or .ogg (Vorbis)",
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "entity": {
+            "description": "owner entity (for audio.stop and SoundEnded); not positioned",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "loop": {
+            "description": "repeat until stopped",
+            "type": "boolean"
+          },
+          "pitch": {
+            "description": "playback rate, default 1",
+            "maximum": 8.0,
+            "minimum": 0.05,
+            "type": "number"
+          },
+          "priority": {
+            "description": "0..255, default 128: higher steals lower when voices run out",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "stream": {
+            "description": "decode an .ogg progressively (long music)",
+            "type": "boolean"
+          },
+          "volume": {
+            "description": "amplitude, default 1",
+            "maximum": 4.0,
+            "minimum": 0.0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "clip"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "voice": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Play a clip at a world position or on an entity (D3 Sound 2D: equal-power pan, inverse distance, ISO 9613 air absorption, propagation delay, reverb send). Returns the voice id.",
+      "effects": [
+        "audio.write"
+      ],
+      "group": "audio",
+      "name": "audio.play_at",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "bus": {
+            "description": "mixer bus, default sfx (music for streamed music)",
+            "enum": [
+              "music",
+              "sfx",
+              "ui"
+            ],
+            "type": "string"
+          },
+          "clip": {
+            "description": "project-relative .wav (PCM 8/16/24/32, float) or .ogg (Vorbis)",
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "entity": {
+            "description": "owner entity: the voice follows it",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "loop": {
+            "description": "repeat until stopped",
+            "type": "boolean"
+          },
+          "max_distance": {
+            "description": "silent beyond, default 50",
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "type": "number",
+            "x-units": "m"
+          },
+          "min_distance": {
+            "description": "full volume inside, default 1",
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "type": "number",
+            "x-units": "m"
+          },
+          "pitch": {
+            "description": "playback rate, default 1",
+            "maximum": 8.0,
+            "minimum": 0.05,
+            "type": "number"
+          },
+          "pos": {
+            "description": "world position (absent = the entity's position)",
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array",
+            "x-units": "m"
+          },
+          "priority": {
+            "description": "0..255, default 128: higher steals lower when voices run out",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "stream": {
+            "description": "decode an .ogg progressively (long music)",
+            "type": "boolean"
+          },
+          "volume": {
+            "description": "amplitude, default 1",
+            "maximum": 4.0,
+            "minimum": 0.0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "clip"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "voice": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Volume of a mixer bus: master (after the limiter input), music, sfx, ui.",
+      "effects": [
+        "audio.write"
+      ],
+      "group": "audio",
+      "name": "audio.set_bus_volume",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "bus": {
+            "description": "bus",
+            "enum": [
+              "master",
+              "music",
+              "sfx",
+              "ui"
+            ],
+            "type": "string"
+          },
+          "volume": {
+            "description": "amplitude, 1 = 0 dB",
+            "maximum": 4.0,
+            "minimum": 0.0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "bus",
+          "volume"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "bus": {
+            "type": "string"
+          },
+          "previous": {
+            "type": "number"
+          },
+          "volume": {
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Room reverb outside every AudioZone (D3 Sound FDN with octave RT60): none, small_room, hall, cave, outdoor. Inside an AudioZone the zone's preset wins.",
+      "effects": [
+        "audio.write"
+      ],
+      "group": "audio",
+      "name": "audio.set_reverb",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "preset": {
+            "description": "room preset",
+            "enum": [
+              "none",
+              "small_room",
+              "hall",
+              "cave",
+              "outdoor"
+            ],
+            "type": "string"
+          },
+          "wet": {
+            "description": "send scale, default 1",
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "preset"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "active": {
+            "type": "string"
+          },
+          "preset": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Change the volume (and optionally the pitch) of a playing voice; glides in 4 ms.",
+      "effects": [
+        "audio.write"
+      ],
+      "group": "audio",
+      "name": "audio.set_volume",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "pitch": {
+            "description": "playback rate",
+            "maximum": 8.0,
+            "minimum": 0.05,
+            "type": "number"
+          },
+          "voice": {
+            "description": "voice id",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "volume": {
+            "description": "amplitude",
+            "maximum": 4.0,
+            "minimum": 0.0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "voice",
+          "volume"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "voice": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Stop one voice, every voice of an entity, or everything (with a fade).",
+      "effects": [
+        "audio.write"
+      ],
+      "group": "audio",
+      "name": "audio.stop",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "all": {
+            "description": "stop every voice",
+            "type": "boolean"
+          },
+          "entity": {
+            "description": "stop this entity's voices",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "fade": {
+            "description": "fade-out, default 0.05",
+            "maximum": 30.0,
+            "minimum": 0.0,
+            "type": "number",
+            "x-units": "s"
+          },
+          "voice": {
+            "description": "voice id from audio.play",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "stopped": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
       "doc": "Erase cells (make them air) with a round brush at a cell or a world point. Not undoable.",
       "effects": [
         "physics.write"
@@ -2467,6 +2849,153 @@
             "additionalProperties": false,
             "description": "components by name; a field object merges into the component, null removes it",
             "properties": {
+              "AudioListener": {
+                "additionalProperties": false,
+                "description": "Where sound is heard from (else the camera).",
+                "properties": {
+                  "pan_depth": {
+                    "description": "listener distance in front of the plane (pan width)",
+                    "maximum": 10000.0,
+                    "minimum": 0.01,
+                    "type": "number",
+                    "x-units": "m"
+                  },
+                  "physics_sounds": {
+                    "description": "synthesize impact sounds for physics contacts without an impact clip",
+                    "type": "boolean"
+                  },
+                  "propagation_delay": {
+                    "description": "sound arrives at the speed of sound",
+                    "type": "boolean"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "AudioSource": {
+                "additionalProperties": false,
+                "description": "A sound on this entity (D3 Sound: pan, distance, air, reverb).",
+                "properties": {
+                  "autoplay": {
+                    "description": "start when the world runs",
+                    "type": "boolean"
+                  },
+                  "bus": {
+                    "description": "mixer bus",
+                    "enum": [
+                      "sfx",
+                      "music",
+                      "ui"
+                    ],
+                    "type": "string"
+                  },
+                  "clip": {
+                    "description": "project-relative .wav or .ogg",
+                    "maxLength": 1024,
+                    "type": "string"
+                  },
+                  "impact": {
+                    "description": "play on physics impacts of this entity instead of autoplay",
+                    "type": "boolean"
+                  },
+                  "impact_impulse": {
+                    "description": "impulse for full volume",
+                    "maximum": 1000000.0,
+                    "minimum": 0.001,
+                    "type": "number",
+                    "x-units": "N*s"
+                  },
+                  "loop": {
+                    "description": "repeat",
+                    "type": "boolean"
+                  },
+                  "max_distance": {
+                    "description": "silent beyond",
+                    "maximum": 100000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "m"
+                  },
+                  "min_distance": {
+                    "description": "full volume inside",
+                    "maximum": 100000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "m"
+                  },
+                  "pitch": {
+                    "description": "playback rate",
+                    "maximum": 8.0,
+                    "minimum": 0.05,
+                    "type": "number"
+                  },
+                  "priority": {
+                    "description": "higher wins when voices run out",
+                    "maximum": 255.0,
+                    "minimum": 0.0,
+                    "type": "integer"
+                  },
+                  "spatial": {
+                    "description": "positioned at the entity (pan, distance, air, delay)",
+                    "type": "boolean"
+                  },
+                  "stream": {
+                    "description": "decode progressively (long Ogg Vorbis music)",
+                    "type": "boolean"
+                  },
+                  "volume": {
+                    "description": "amplitude",
+                    "maximum": 4.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "AudioZone": {
+                "additionalProperties": false,
+                "description": "Reverb zone: the room the listener hears while inside the box.",
+                "properties": {
+                  "half": {
+                    "description": "box half extents around the entity",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array",
+                    "x-units": "m"
+                  },
+                  "preset": {
+                    "description": "room preset",
+                    "enum": [
+                      "small_room",
+                      "none",
+                      "hall",
+                      "cave",
+                      "outdoor"
+                    ],
+                    "type": "string"
+                  },
+                  "wet": {
+                    "description": "reverb send scale",
+                    "maximum": 2.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
               "Camera2D": {
                 "additionalProperties": false,
                 "description": "2D orthographic camera.",
@@ -3594,6 +4123,9 @@
         "properties": {
           "component": {
             "enum": [
+              "AudioListener",
+              "AudioSource",
+              "AudioZone",
               "Camera2D",
               "CellWorld2D",
               "Collider2D",
@@ -3693,6 +4225,153 @@
             "additionalProperties": false,
             "description": "components by name; a field object merges into the component, null removes it",
             "properties": {
+              "AudioListener": {
+                "additionalProperties": false,
+                "description": "Where sound is heard from (else the camera).",
+                "properties": {
+                  "pan_depth": {
+                    "description": "listener distance in front of the plane (pan width)",
+                    "maximum": 10000.0,
+                    "minimum": 0.01,
+                    "type": "number",
+                    "x-units": "m"
+                  },
+                  "physics_sounds": {
+                    "description": "synthesize impact sounds for physics contacts without an impact clip",
+                    "type": "boolean"
+                  },
+                  "propagation_delay": {
+                    "description": "sound arrives at the speed of sound",
+                    "type": "boolean"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "AudioSource": {
+                "additionalProperties": false,
+                "description": "A sound on this entity (D3 Sound: pan, distance, air, reverb).",
+                "properties": {
+                  "autoplay": {
+                    "description": "start when the world runs",
+                    "type": "boolean"
+                  },
+                  "bus": {
+                    "description": "mixer bus",
+                    "enum": [
+                      "sfx",
+                      "music",
+                      "ui"
+                    ],
+                    "type": "string"
+                  },
+                  "clip": {
+                    "description": "project-relative .wav or .ogg",
+                    "maxLength": 1024,
+                    "type": "string"
+                  },
+                  "impact": {
+                    "description": "play on physics impacts of this entity instead of autoplay",
+                    "type": "boolean"
+                  },
+                  "impact_impulse": {
+                    "description": "impulse for full volume",
+                    "maximum": 1000000.0,
+                    "minimum": 0.001,
+                    "type": "number",
+                    "x-units": "N*s"
+                  },
+                  "loop": {
+                    "description": "repeat",
+                    "type": "boolean"
+                  },
+                  "max_distance": {
+                    "description": "silent beyond",
+                    "maximum": 100000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "m"
+                  },
+                  "min_distance": {
+                    "description": "full volume inside",
+                    "maximum": 100000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "m"
+                  },
+                  "pitch": {
+                    "description": "playback rate",
+                    "maximum": 8.0,
+                    "minimum": 0.05,
+                    "type": "number"
+                  },
+                  "priority": {
+                    "description": "higher wins when voices run out",
+                    "maximum": 255.0,
+                    "minimum": 0.0,
+                    "type": "integer"
+                  },
+                  "spatial": {
+                    "description": "positioned at the entity (pan, distance, air, delay)",
+                    "type": "boolean"
+                  },
+                  "stream": {
+                    "description": "decode progressively (long Ogg Vorbis music)",
+                    "type": "boolean"
+                  },
+                  "volume": {
+                    "description": "amplitude",
+                    "maximum": 4.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "AudioZone": {
+                "additionalProperties": false,
+                "description": "Reverb zone: the room the listener hears while inside the box.",
+                "properties": {
+                  "half": {
+                    "description": "box half extents around the entity",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array",
+                    "x-units": "m"
+                  },
+                  "preset": {
+                    "description": "room preset",
+                    "enum": [
+                      "small_room",
+                      "none",
+                      "hall",
+                      "cave",
+                      "outdoor"
+                    ],
+                    "type": "string"
+                  },
+                  "wet": {
+                    "description": "reverb send scale",
+                    "maximum": 2.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
               "Camera2D": {
                 "additionalProperties": false,
                 "description": "2D orthographic camera.",

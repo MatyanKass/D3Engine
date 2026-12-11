@@ -194,6 +194,34 @@ end)
 -- later: c.Disconnect()
 ```
 
+## `SoundEnded`
+
+A voice started with audio.play / audio.play_at (or an AudioSource) finished; after Heartbeat of the step.
+
+- Scope: global (`kinex.SoundEnded`)
+
+| Argument | Type | Units | Description |
+|---|---|---|---|
+| `voice` | integer |  | voice id returned by audio.play / audio.play_at |
+| `entity` | integer |  | owner entity, 0 when the voice has none |
+| `reason` | string |  | ended \| stopped \| stolen (a higher-priority voice took its slot) |
+
+```js
+// JavaScript
+const c = kinex.SoundEnded.connect((voice, entity, reason) => {
+  print("SoundEnded", voice, entity, reason);
+});
+// later: c.disconnect();
+```
+
+```lua
+-- Luau
+local c = kinex.SoundEnded:Connect(function(voice, entity, reason)
+  print("SoundEnded", voice, entity, reason)
+end)
+-- later: c.Disconnect()
+```
+
 ## `Touch`
 
 A finger touched, moved or lifted. Input events come at the start of a step, before physics, Touched and Heartbeat.

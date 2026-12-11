@@ -9,7 +9,8 @@ kinex_embed_guides(${CMAKE_CURRENT_BINARY_DIR}/kinex_guides_embedded.cpp
   ui             ${PROJECT_SOURCE_DIR}/docs/ui.md
   splash         ${PROJECT_SOURCE_DIR}/docs/splash.md
   scripting      ${PROJECT_SOURCE_DIR}/skills/d3-scripting/SKILL.md
-  scripting-guide ${PROJECT_SOURCE_DIR}/docs/scripting.md)
+  scripting-guide ${PROJECT_SOURCE_DIR}/docs/scripting.md
+  audio          ${PROJECT_SOURCE_DIR}/docs/audio.md)
 
 add_library(d3engine STATIC
   core/log.cpp
@@ -28,6 +29,7 @@ add_library(d3engine STATIC
   commands/builtin_physics_extra.cpp
   cells/cell_sim.cpp
   cells/builtin_cells.cpp
+  audio/audio_commands.cpp
   commands/builtin_layers.cpp
   commands/builtin_playtest.cpp
   script/script_common.cpp
@@ -192,9 +194,30 @@ if(KINEX_WITH_SDL3 AND KINEX_WITH_RENDER)
   d3_engine_flags(d3platform)
 endif()
 
+# ---- Audio (D3 Sound core port) -------------------------------------------------
+# Not simulation: compiled with /fp:precise (the deterministic offline render only
+# needs the same binary to give the same bits), no allocation on the audio thread.
+add_library(d3audio STATIC audio/dsp.cpp audio/fdn.cpp audio/output_stage.cpp audio/clip.cpp audio/mixer.cpp
+            audio/engine.cpp audio/stb_vorbis_impl.c)
+target_link_libraries(d3audio PUBLIC d3engine)
+target_include_directories(d3audio PRIVATE ${KINEX_STB_DIR})
+if(MSVC)
+  target_compile_options(d3audio PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:/W4;/permissive-;/utf-8;/Zc:__cplusplus;/EHsc>"
+                                         /fp:precise)
+  target_compile_definitions(d3audio PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)
+  set_source_files_properties(audio/stb_vorbis_impl.c PROPERTIES COMPILE_OPTIONS "/W0")
+else()
+  target_compile_options(d3audio PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra>")
+  set_source_files_properties(audio/stb_vorbis_impl.c PROPERTIES COMPILE_OPTIONS "-w")
+endif()
+if(KINEX_WITH_SDL3)
+  target_link_libraries(d3audio PRIVATE SDL3::SDL3-static)
+  target_compile_definitions(d3audio PRIVATE KINEX_AUDIO_SDL)
+endif()
+
 if(KINEX_WITH_LUAU AND KINEX_WITH_RENDER)
   add_library(d3runtime STATIC ui/ui_draw.cpp splash/splash_draw.cpp runtime/sim.cpp runtime/world.cpp runtime/shot.cpp runtime/mcp_runtime.cpp)
-  target_link_libraries(d3runtime PUBLIC d3engine d3physics2d d3script d3render2d)
+  target_link_libraries(d3runtime PUBLIC d3engine d3physics2d d3script d3render2d d3audio)
   d3_engine_flags(d3runtime)
 endif()
 

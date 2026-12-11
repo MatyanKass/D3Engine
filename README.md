@@ -15,7 +15,7 @@ playtest and predict tools.
 
 Requirements: MSVC Build Tools (2026 / v18), CMake ≥ 3.25, Ninja, Vulkan SDK (glslangValidator, validation
 layers). Dependencies are fetched by CMake (FetchContent, exact tags: SDL 3.2.28, Box2D v3.1.1, Luau 0.748,
-nlohmann/json 3.11.3, doctest 2.4.11, stb at a pinned commit, QuickJS-ng v0.18.0); `build.cmd` uses a local mirror in `D:\Projects\_deps` when it exists.
+nlohmann/json 3.11.3, doctest 2.4.11, stb at a pinned commit (stb_truetype, stb_vorbis 1.25), QuickJS-ng v0.18.0); `build.cmd` uses a local mirror in `D:\Projects\_deps` when it exists.
 D3Graphics (Vulkan context, VMA, stb) is a git submodule:
 
 ```bat
@@ -83,6 +83,7 @@ engine/scene      entity tree, components, scene, JSON folder (de)serialization,
 engine/script     ScriptHost: Luau + JavaScript (QuickJS-ng) VMs, shared event bus, effect policy, generated docs/d.ts
 engine/physics2d  IPhysics2D, backend list by name, D3 Physics and Box2D v3 backends (fixed 60 Hz, state hash)
 engine/cells      CellWorld2D cell world (ICellSim; D3 Physics implementation), cells.* commands
+engine/audio      D3 Sound core: 2D voices, FDN reverb, limiter, SDL3 output, audio.* (docs/audio.md)
 engine/render2d   Vulkan sprite renderer, ILight2DBackend (d3graphics2d via g2d_bridge, CPU ray-path fallback), PNG I/O
 engine/light2p    2D+ light CPU reference (layers as slabs, light maps), scene bridge
 engine/platform   SDL3 window and input

@@ -75,6 +75,7 @@ class World {
   ScriptHost& scripts() { return sim_.scripts(); }
   ICellSim* sim_cells() { return sim_.cells(); }
   InputSystem& input() { return sim_.input(); }
+  audio::AudioEngine& audio() { return sim_.audio(); }  // open_device() for real output
 
  private:
   Registry registry_;

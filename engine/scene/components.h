@@ -193,6 +193,45 @@ struct CellWorld2D {
   bool couple_bodies = true;   // solid/powder cells hold bodies, liquids float them, gas pushes them (D3 Physics)
 };
 
+// ---- Audio (engine/audio, D3 Sound core) ----
+enum class AudioBus { Music, Sfx, Ui };
+
+// A sound attached to the entity. autoplay: starts when the world runs; impact: plays
+// on every physics impact of this entity instead (volume ~ impulse / impact_impulse).
+struct AudioSource {
+  std::string clip;  // project-relative .wav / .ogg
+  float volume = 1.0f;
+  float pitch = 1.0f;
+  bool loop = false;
+  bool spatial = true;
+  float min_distance = 1.0f;   // m, full volume inside
+  float max_distance = 50.0f;  // m, silent beyond
+  AudioBus bus = AudioBus::Sfx;
+  int priority = 128;
+  bool autoplay = true;
+  bool stream = false;  // decode progressively (long Ogg Vorbis music)
+  bool impact = false;
+  float impact_impulse = 2.0f;  // N*s for full volume
+};
+
+// Where the player hears from (one per scene; else the camera). physics_sounds:
+// synthesize impact sounds (D3 Physics modal model) for contacts without clips.
+struct AudioListener {
+  bool propagation_delay = true;  // sound travels at the speed of sound
+  bool physics_sounds = false;
+  float pan_depth = 2.0f;  // m: listener distance in front of the 2D plane (pan width)
+};
+
+enum class ReverbPreset { None, SmallRoom, Hall, Cave, Outdoor };
+
+// Reverb zone: while the listener is inside this box (entity position +- half), the
+// room tail uses the preset; the smallest containing zone wins.
+struct AudioZone {
+  ReverbPreset preset = ReverbPreset::SmallRoom;
+  vec2 half{5.0f, 5.0f};  // m
+  float wet = 1.0f;       // send scale 0..2
+};
+
 // Component names as used in JSON / commands, sorted.
 const std::vector<std::string>& component_names();
 

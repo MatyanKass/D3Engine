@@ -593,7 +593,7 @@ void LuauVM::bind(Context* ctx, fs::path project_root) {
       const auto dot = c->name.find('.');
       if (dot == std::string::npos) continue;
       const std::string group = c->name.substr(0, dot), action = c->name.substr(dot + 1);
-      if (group == "call" || group == "commands" || group == "Heartbeat") continue;
+      if (group == "call" || group == "commands" || group == "Heartbeat" || group == "SoundEnded") continue;
       lua_getfield(L_, -1, group.c_str());
       if (lua_isnil(L_, -1)) {
         lua_pop(L_, 1);

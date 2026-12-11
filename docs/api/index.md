@@ -6,6 +6,7 @@ out of date. The guide is [`docs/scripting.md`](../scripting.md); TypeScript/Jav
 
 | Group | Commands |
 |---|---|
+| [`audio`](audio.md) | `list_voices`, `play`, `play_at`, `set_bus_volume`, `set_reverb`, `set_volume`, `stop` |
 | [`cells`](cells.md) | `erase`, `fill`, `info`, `paint`, `read`, `set_phases`, `set_temperature`, `stats`, `step` |
 | [`input`](input.md) | `action`, `bind`, `bindings`, `gamepad`, `inject`, `key`, `keys`, `mouse`, `record`, `state`, `touches` |
 | [`journal`](journal.md) | `read`, `redo`, `undo`, `why` |
@@ -20,7 +21,7 @@ out of date. The guide is [`docs/scripting.md`](../scripting.md); TypeScript/Jav
 | [`splash`](splash.md) | `get`, `list`, `set` |
 | [`ui`](ui.md) | `add`, `click`, `hit`, `layout`, `measure_text` |
 
-Events: [events.md](events.md) (`Action`, `Heartbeat`, `KeyDown`, `KeyUp`, `MouseDown`, `MouseMove`, `MouseUp`, `Touch`, `Touched`, `UiClick`, `Wheel`).
+Events: [events.md](events.md) (`Action`, `Heartbeat`, `KeyDown`, `KeyUp`, `MouseDown`, `MouseMove`, `MouseUp`, `SoundEnded`, `Touch`, `Touched`, `UiClick`, `Wheel`).
 
 "From scripts" on each command: *yes* = allowed by default (effects `scene.write`, `physics.write` or
 none); *only if the project allows it* = add the effect to `.d3/policy.json` `{"script_effects": [...]}`

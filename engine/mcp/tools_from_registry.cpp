@@ -70,7 +70,7 @@ ToolDef meta_tool(std::string name, std::string description, json schema, bool r
 bool protocol_at_least(std::string_view negotiated, std::string_view since) { return negotiated >= since; }
 
 bool command_needs_simulation(const CommandDesc& d) {
-  return d.group == "physics" || d.group == "cells" || d.group == "input" || std::find(d.effects.begin(), d.effects.end(), "physics.write") != d.effects.end();
+  return d.group == "physics" || d.group == "cells" || d.group == "input" || d.group == "audio" || std::find(d.effects.begin(), d.effects.end(), "physics.write") != d.effects.end();
 }
 
 json ToolDef::to_mcp(std::string_view protocol) const {
