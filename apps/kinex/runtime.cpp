@@ -159,6 +159,18 @@ int cmd_run(int argc, char** argv) {
   for (int n = 0; max_frames == 0 || n < max_frames; ++n) {
     const auto t0 = clk::now();
     if (window.poll().quit) break;
+    {  // Player input -> the world's input queue (applied at the next fixed step).
+      int vw = 0, vh = 0;
+      window.drawable_size(vw, vh);
+      if (vw > 0 && vh > 0 && (vw != world.input().viewport_width() || vh != world.input().viewport_height())) {
+        d3::InputEvent ve;
+        ve.type = d3::InputEvent::Type::Viewport;
+        ve.x = float(vw);
+        ve.y = float(vh);
+        world.input().push_live(ve);
+      }
+      for (const d3::InputEvent& ie : window.take_input_events()) world.input().push_live(ie);
+    }
     const auto now = std::chrono::steady_clock::now();
     const double dt = std::chrono::duration<double>(now - last).count();
     last = now;

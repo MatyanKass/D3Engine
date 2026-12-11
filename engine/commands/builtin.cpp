@@ -1,8 +1,10 @@
 #include "commands/builtin.h"
+#include "input/input_commands.h"
 
 namespace d3 {
 
 void register_builtin_commands(Registry& reg) {
+  register_input_commands(reg);  // engine/input
   register_journal_commands(reg);
   register_layer_commands(reg);
   register_physics_commands(reg);

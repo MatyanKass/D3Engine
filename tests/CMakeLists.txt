@@ -59,3 +59,9 @@ kinex_add_test(test_fuzz test_fuzz.cpp)
 kinex_add_test(test_light2p test_light2p.cpp)
 target_link_libraries(test_light2p PRIVATE d3light2p)
 kinex_add_test(test_layers test_layers.cpp)
+
+# ---- Input (engine/input) -----------------------------------------------------
+if(TARGET d3runtime)
+  kinex_add_test(test_input test_input.cpp)
+  target_link_libraries(test_input PRIVATE d3runtime)
+endif()

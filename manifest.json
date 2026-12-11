@@ -1,6 +1,377 @@
 {
   "commands": [
     {
+      "doc": "A named action (input.bind): value 0..1 (max of its sources), down (value >= 0.5), pressed/released during this step.",
+      "effects": [],
+      "group": "input",
+      "name": "input.action",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "action name",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "down": {
+            "type": "boolean"
+          },
+          "pressed": {
+            "type": "boolean"
+          },
+          "released": {
+            "type": "boolean"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Bind an action to input sources (replaces its sources; an empty list removes the action). Sources: key:<Key>, mouse:left|right|middle|x1|x2, gamepad:<button> (a b x y back guide start leftstick rightstick leftshoulder rightshoulder dpup dpdown dpleft dpright), gamepad:<axis>+ or - (leftx lefty rightx righty lefttrigger righttrigger), touch:any. Project defaults load from input.json {\"actions\": {...}}.",
+      "effects": [
+        "input.write"
+      ],
+      "group": "input",
+      "name": "input.bind",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "action name",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "description": "source",
+              "maxLength": 64,
+              "type": "string"
+            },
+            "maxItems": 16,
+            "type": "array"
+          }
+        },
+        "required": [
+          "action",
+          "sources"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "All actions and their sources.",
+      "effects": [],
+      "group": "input",
+      "name": "input.bindings",
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Gamepad state: buttons held and axes (-1..1; triggers 0..1). pad = slot 0..3.",
+      "effects": [],
+      "group": "input",
+      "name": "input.gamepad",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "pad": {
+            "maximum": 3,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Schedule input events as if a player made them (tests, MCP playtests, replays). Each event has a step offset `at` (0 = the next step). Events are applied at the start of their step, in list order, exactly like real input, so the same list replays the same game. Types: key, tap, mouse_move, mouse_button, click, wheel, touch, pad_button, pad_axis, viewport. Example: [{\"type\":\"tap\",\"key\":\"Space\"}, {\"type\":\"click\",\"x\":640,\"y\":360,\"at\":10}].",
+      "effects": [
+        "input.inject"
+      ],
+      "group": "input",
+      "name": "input.inject",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "events": {
+            "items": {
+              "additionalProperties": false,
+              "description": "one input event. type: key {key, down} | tap {key} (down, up next step) | mouse_move {x, y} | mouse_button {button, down, x?, y?} | click {x, y, button?} (move + down, up next step) | wheel {dx, dy} | touch {id, phase, x, y} | pad_button {pad?, button, down} | pad_axis {pad?, axis, value} | viewport {width, height}. at = step offset (0 = the next step). Pixels, origin top-left, Y down.",
+              "properties": {
+                "at": {
+                  "maximum": 1000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "axis": {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                "button": {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                "down": {
+                  "type": "boolean"
+                },
+                "dx": {
+                  "maximum": 1000000.0,
+                  "minimum": -1000000.0,
+                  "type": "number"
+                },
+                "dy": {
+                  "maximum": 1000000.0,
+                  "minimum": -1000000.0,
+                  "type": "number"
+                },
+                "height": {
+                  "maximum": 16384,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "id": {
+                  "maximum": 1000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "key": {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                "pad": {
+                  "maximum": 3,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "phase": {
+                  "enum": [
+                    "began",
+                    "moved",
+                    "ended"
+                  ],
+                  "type": "string"
+                },
+                "step": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": {
+                  "enum": [
+                    "key",
+                    "tap",
+                    "mouse_move",
+                    "mouse_button",
+                    "click",
+                    "wheel",
+                    "touch",
+                    "pad_button",
+                    "pad_axis",
+                    "viewport"
+                  ],
+                  "type": "string"
+                },
+                "value": {
+                  "maximum": 1,
+                  "minimum": -1,
+                  "type": "number"
+                },
+                "width": {
+                  "maximum": 16384,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "x": {
+                  "maximum": 1000000.0,
+                  "minimum": -1000000.0,
+                  "type": "number"
+                },
+                "y": {
+                  "maximum": 1000000.0,
+                  "minimum": -1000000.0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "type": "object"
+            },
+            "maxItems": 10000,
+            "type": "array"
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "first_step": {
+            "type": "integer"
+          },
+          "last_step": {
+            "type": "integer"
+          },
+          "scheduled": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "A key in this step: down = held now, pressed/released = went down/up during this step (a tap inside one step is both).",
+      "effects": [],
+      "group": "input",
+      "name": "input.key",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "description": "key name: Space, A..Z, 0..9, Left, Right, Up, Down, Enter, Escape, LeftShift, F1..F12 ... (input.keys)",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "down": {
+            "type": "boolean"
+          },
+          "pressed": {
+            "type": "boolean"
+          },
+          "released": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "All key names input.* accepts (USB HID order).",
+      "effects": [],
+      "group": "input",
+      "name": "input.keys",
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Mouse in this step: screen position (pixels, origin top-left, Y down), world position under the scene's first camera (m), buttons (down/pressed/released) and the wheel of this step.",
+      "effects": [],
+      "group": "input",
+      "name": "input.mouse",
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Record input: start = keep every input event applied from now on (with its step); stop = end and return the events [{step, type, ...}]. Scheduling them at the same steps (input.inject with at = step - current step - 1, or InputSystem::schedule) replays the run.",
+      "effects": [
+        "input.write"
+      ],
+      "group": "input",
+      "name": "input.record",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "start",
+              "stop"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Everything input knows in this step: keys held, mouse, touches, gamepads, viewport, step.",
+      "effects": [],
+      "group": "input",
+      "name": "input.state",
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Fingers on the screen in this step: id, position (pixels) and phase (began, moved, ended; an ended finger is listed for the step it lifted).",
+      "effects": [],
+      "group": "input",
+      "name": "input.touches",
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
       "doc": "Read the command journal (newest last): who (human/agent/script/file) ran what, with params and results.",
       "effects": [],
       "group": "journal",
@@ -773,7 +1144,7 @@
       "undoable": false
     },
     {
-      "doc": "Advance the playtest simulation by N fixed steps (physics, Touched, Heartbeat). The first call starts the simulation and runs the project's scripts. Bodies move in the scene itself; playtest.reset puts them back.",
+      "doc": "Advance the playtest simulation by N fixed steps (input, physics, Touched, Heartbeat), optionally playing `input` events (input.inject format) during them. The first call starts the simulation and runs the project's scripts. Bodies move in the scene itself; playtest.reset puts them back.",
       "effects": [
         "sim.control"
       ],
@@ -782,6 +1153,113 @@
       "params": {
         "additionalProperties": false,
         "properties": {
+          "input": {
+            "description": "input events to play during these steps (input.inject format; at = step offset, 0 = the first step of this call)",
+            "items": {
+              "additionalProperties": false,
+              "description": "one input event. type: key {key, down} | tap {key} (down, up next step) | mouse_move {x, y} | mouse_button {button, down, x?, y?} | click {x, y, button?} (move + down, up next step) | wheel {dx, dy} | touch {id, phase, x, y} | pad_button {pad?, button, down} | pad_axis {pad?, axis, value} | viewport {width, height}. at = step offset (0 = the next step). Pixels, origin top-left, Y down.",
+              "properties": {
+                "at": {
+                  "maximum": 1000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "axis": {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                "button": {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                "down": {
+                  "type": "boolean"
+                },
+                "dx": {
+                  "maximum": 1000000.0,
+                  "minimum": -1000000.0,
+                  "type": "number"
+                },
+                "dy": {
+                  "maximum": 1000000.0,
+                  "minimum": -1000000.0,
+                  "type": "number"
+                },
+                "height": {
+                  "maximum": 16384,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "id": {
+                  "maximum": 1000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "key": {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                "pad": {
+                  "maximum": 3,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "phase": {
+                  "enum": [
+                    "began",
+                    "moved",
+                    "ended"
+                  ],
+                  "type": "string"
+                },
+                "step": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": {
+                  "enum": [
+                    "key",
+                    "tap",
+                    "mouse_move",
+                    "mouse_button",
+                    "click",
+                    "wheel",
+                    "touch",
+                    "pad_button",
+                    "pad_axis",
+                    "viewport"
+                  ],
+                  "type": "string"
+                },
+                "value": {
+                  "maximum": 1,
+                  "minimum": -1,
+                  "type": "number"
+                },
+                "width": {
+                  "maximum": 16384,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "x": {
+                  "maximum": 1000000.0,
+                  "minimum": -1000000.0,
+                  "type": "number"
+                },
+                "y": {
+                  "maximum": 1000000.0,
+                  "minimum": -1000000.0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "type": "object"
+            },
+            "maxItems": 10000,
+            "type": "array"
+          },
           "steps": {
             "description": "fixed 60 Hz steps; default 1",
             "maximum": 36000,

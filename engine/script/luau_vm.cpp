@@ -408,6 +408,11 @@ void set_kinex_env(lua_State* L, LuauVM::Impl* im, lua_State* T, bool with_event
     lua_getref(T, im->signal_new_ref);
     lua_call(T, 0, 1);
     lua_setfield(T, -2, "Heartbeat");
+    for (const std::string& ev : LuauVM::event_names()) {
+      lua_getref(T, im->signal_new_ref);
+      lua_call(T, 0, 1);
+      lua_setfield(T, -2, ev.c_str());
+    }
   }
   lua_newtable(T);
   lua_getref(T, im->api_ref);
@@ -663,12 +668,12 @@ std::size_t LuauVM::memory_used_bytes() const { return impl_->mem_used; }
 void LuauVM::set_allowed_effects(std::set<std::string> effects) { impl_->allowed_effects = std::move(effects); }
 
 const std::set<std::string>& default_script_effects() {
-  static const std::set<std::string> s{"physics.write", "scene.write"};
+  static const std::set<std::string> s{"input.write", "physics.write", "scene.write"};
   return s;
 }
 
 const std::set<std::string>& script_effects_ceiling() {
-  static const std::set<std::string> s{"journal.write", "physics.write", "scene.write"};
+  static const std::set<std::string> s{"input.write", "journal.write", "physics.write", "scene.write"};
   return s;
 }
 
@@ -754,7 +759,13 @@ bool LuauVM::run_chunk(ScriptInst& inst, const std::string& chunk_name, const st
   lua_getfield(T, LUA_GLOBALSINDEX, "kinex");
   lua_rawgetfield(T, -1, "Heartbeat");
   inst.heartbeat_ref = lua_ref(T, -1);
-  lua_pop(T, 2);
+  lua_pop(T, 1);
+  for (const std::string& ev : event_names()) {
+    lua_rawgetfield(T, -1, ev.c_str());
+    inst.event_refs.push_back(lua_ref(T, -1));
+    lua_pop(T, 1);
+  }
+  lua_pop(T, 1);
   lua_pushvalue(T, LUA_GLOBALSINDEX);
   inst.env_ref = lua_ref(T, -1);
   lua_pop(T, 1);
@@ -828,6 +839,8 @@ std::size_t LuauVM::unload_script(EntityId entity) {
     if (it->env_ref) lua_unref(L_, it->env_ref);
     if (it->touched_ref) lua_unref(L_, it->touched_ref);
     if (it->heartbeat_ref) lua_unref(L_, it->heartbeat_ref);
+    for (int r : it->event_refs)
+      if (r) lua_unref(L_, r);
     it = scripts_.erase(it);
     ++removed;
   }
@@ -892,6 +905,31 @@ void LuauVM::fire(const ScriptInst& inst, int signal_ref, int (*push_args)(lua_S
 
 void LuauVM::heartbeat(double dt) {
   for (std::size_t i = 0; i < scripts_.size(); ++i) fire(scripts_[i], scripts_[i].heartbeat_ref, push_dt, &dt);
+}
+
+const std::vector<std::string>& LuauVM::event_names() {
+  static const std::vector<std::string> v{"Action",    "KeyDown", "KeyUp", "MouseDown", "MouseMove",
+                                          "MouseUp",   "Touch",   "UiClick", "Wheel"};
+  return v;
+}
+
+namespace {
+int push_json_args(lua_State* L, const void* p) {
+  const auto& args = *static_cast<const json*>(p);
+  if (!args.is_array()) return 0;
+  lua_checkstack(L, int(args.size()) + 4);
+  for (const json& a : args) push_json(L, a);
+  return int(args.size());
+}
+}  // namespace
+
+void LuauVM::fire_event(const std::string& name, const json& args) {
+  const auto& names = event_names();
+  const auto it = std::find(names.begin(), names.end(), name);
+  if (it == names.end()) return;
+  const std::size_t k = std::size_t(it - names.begin());
+  for (std::size_t i = 0; i < scripts_.size(); ++i)
+    if (k < scripts_[i].event_refs.size()) fire(scripts_[i], scripts_[i].event_refs[k], push_json_args, &args);
 }
 
 void LuauVM::touched(EntityId a, EntityId b, bool sensor) {

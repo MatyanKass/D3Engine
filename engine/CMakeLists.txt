@@ -37,6 +37,8 @@ add_library(d3engine STATIC
   mcp/server_stdio.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/kinex_guides_embedded.cpp
 )
+# ---- Input (keys, mouse, touch, gamepad, actions; input.* commands) ----
+target_sources(d3engine PRIVATE input/input.cpp input/commands_input.cpp)
 target_include_directories(d3engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(d3engine PUBLIC nlohmann_json::nlohmann_json d3light2p)
 d3_engine_flags(d3engine)

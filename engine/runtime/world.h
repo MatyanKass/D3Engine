@@ -65,6 +65,7 @@ class World {
   const Project& project() const { return project_; }
   IPhysics2D& physics() { return sim_.physics(); }
   LuauVM& scripts() { return sim_.scripts(); }
+  InputSystem& input() { return sim_.input(); }
 
  private:
   Registry registry_;

@@ -3,11 +3,13 @@
 #pragma once
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <vulkan/vulkan.h>
 
 #include "core/vec.h"
+#include "input/input.h"
 
 struct SDL_Window;
 
@@ -47,12 +49,18 @@ class WindowSDL {
   VkSurfaceKHR create_surface(VkInstance instance) const;
 
   const InputState& input() const { return input_; }
+  // Engine input events collected by poll() since the last call (keys, mouse in drawable
+  // pixels, wheel, touch, gamepads). Feed them to InputSystem::push_live.
+  std::vector<InputEvent> take_input_events() { return std::exchange(events_, {}); }
   SDL_Window* handle() const { return window_; }
 
  private:
   SDL_Window* window_ = nullptr;
   bool sdl_inited_ = false;
   InputState input_;
+  std::vector<InputEvent> events_;
+  std::vector<std::pair<unsigned, int>> pads_;  // SDL joystick id -> slot
+  void* pad_handles_[4] = {};
 };
 
 }  // namespace d3

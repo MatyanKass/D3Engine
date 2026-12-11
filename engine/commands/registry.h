@@ -22,6 +22,7 @@ class Journal;
 class Scene;
 struct Project;
 class IPhysics2D;
+class InputSystem;  // engine/input
 namespace mcp {
 class IMcpRuntime;
 }
@@ -52,6 +53,8 @@ struct Context {
   // The running game behind this session (playtest, predict, screenshots); null when the
   // session has none. playtest.* / render.* commands answer NotAvailable then.
   mcp::IMcpRuntime* runtime = nullptr;
+  // Input of the running world (keys, mouse, touch, gamepad, actions); null without one.
+  InputSystem* input = nullptr;
   // Bumped whenever the whole scene object is replaced (project.open/create), so
   // runtimes holding per-scene state (scripts, simulation) know to rebuild.
   std::uint64_t scene_epoch = 0;

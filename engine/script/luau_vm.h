@@ -31,6 +31,8 @@
 #include <string>
 #include <vector>
 
+#include <nlohmann/json.hpp>
+
 #include "core/ids.h"
 
 struct lua_State;
@@ -89,6 +91,12 @@ class LuauVM {
   void heartbeat(double dt);
   // Fires script.Touched of a (with b) and of b (with a).
   void touched(EntityId a, EntityId b, bool sensor);
+  // Engine events every script can connect to as kinex.<Name>:Connect(fn(...)):
+  // input (KeyDown KeyUp MouseDown MouseUp MouseMove Wheel Touch Action) and UI (UiClick).
+  static const std::vector<std::string>& event_names();
+  // Fires kinex.<name> in every script (entity id order) with the array `args` as arguments.
+  // Unknown names are ignored.
+  void fire_event(const std::string& name, const nlohmann::json& args);
 
   // The newest kMaxErrors errors, oldest first. errors_total() counts every error
   // since the VM started (it only grows), so "errors since X" survives the cap.
@@ -123,6 +131,7 @@ class LuauVM {
     EntityId entity = kNoEntity;
     std::string name, file;
     int env_ref = 0, touched_ref = 0, heartbeat_ref = 0;  // lua_ref handles
+    std::vector<int> event_refs;                          // per event_names()
   };
   bool run_chunk(ScriptInst& inst, const std::string& chunk_name, const std::string& source);
   void add_instance(ScriptInst inst);
