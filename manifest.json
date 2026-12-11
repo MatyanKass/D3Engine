@@ -1965,6 +1965,16 @@
       "params": {
         "additionalProperties": false,
         "properties": {
+          "attach_first": {
+            "description": "glue the first end to this entity's body (it follows the body and pulls on it); excludes pin_first",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "attach_last": {
+            "description": "glue the last end to this entity's body; excludes pin_last",
+            "minimum": 1,
+            "type": "integer"
+          },
           "compliance": {
             "description": "0 = inextensible; larger = stretchier (1/stiffness)",
             "maximum": 1.0,
@@ -1990,7 +2000,7 @@
             "x-units": "kg"
           },
           "pin_first": {
-            "description": "hold the first end in place (default true)",
+            "description": "hold the first end in place (default true unless attach_first)",
             "type": "boolean"
           },
           "pin_last": {
@@ -2017,6 +2027,42 @@
         "required": [
           "from",
           "to"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Unglue the ends of a rope from the bodies they were attached to (physics.rope_add attach_first / attach_last): they hang free. Pinned ends stay pinned. D3 Physics backend only (other backends answer Unsupported). Not undoable (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics",
+      "name": "physics.rope_detach",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "description": "which end (default both)",
+            "enum": [
+              "first",
+              "last",
+              "both"
+            ],
+            "type": "string"
+          },
+          "rope": {
+            "description": "rope handle from physics.rope_add",
+            "maximum": 2147483648,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rope"
         ],
         "type": "object"
       },

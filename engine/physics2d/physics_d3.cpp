@@ -13,10 +13,13 @@
 #include <utility>
 #include <vector>
 
+#include "d3/core/material.h"
 #include "d3/physics/d2/particles.h"
 #include "d3/physics/d2/wind.h"
 #include "d3/physics/d2/world.h"
+#include "d3/physics/sound.h"
 
+#include "audio/d3physics_sound_bridge.h"
 #include "core/detmath.h"
 #include "core/hash.h"
 #include "core/log.h"
@@ -61,7 +64,8 @@ class PhysicsD3 final : public IPhysics2D {
             {"d3.snapshot", "0.1", "exact copy of the world with the solver state (clone)", nlohmann::json::object()},
             {"d3.joints", "0.1", "revolute (motor, limits), weld, distance, rope joints: physics.joint_add/joint_remove",
              nlohmann::json::object()},
-            {"d3.ropes", "0.1", "XPBD ropes and soft bodies (ball, sheet) that collide with bodies: physics.rope_add/soft_add",
+            {"d3.ropes", "0.1", "XPBD ropes (glued to bodies or pinned; physics.rope_detach) and soft bodies (ball, sheet) that collide "
+             "with bodies: physics.rope_add/soft_add",
              nlohmann::json::object()},
             {"d3.wind", "0.1", "steady wind with gusts and quadratic air drag on bodies and ropes: physics.wind_set",
              nlohmann::json::object()},
@@ -69,7 +73,15 @@ class PhysicsD3 final : public IPhysics2D {
              nlohmann::json::object()}};
   }
 
-  std::unique_ptr<IPhysics2D> clone() const override { return std::make_unique<PhysicsD3>(*this); }
+  std::unique_ptr<IPhysics2D> clone() const override {
+    auto copy = std::make_unique<PhysicsD3>(*this);
+    copy->sound_sink_ = nullptr;  // a prediction (predict) must not make sound
+    return copy;
+  }
+
+  // Exact impact/slide events from D3 Physics (emitSoundEvents), see emit_sounds().
+  void set_contact_sound_sink(IContactSoundSink* sink) override { sound_sink_ = sink; }
+  bool emits_contact_sounds() const override { return true; }
 
   bool build(const Scene& scene, std::string& error) override {
     destroy();
@@ -84,6 +96,7 @@ class PhysicsD3 final : public IPhysics2D {
       }
     }
     refresh_joints();
+    refresh_ropes();
     return true;
   }
 
@@ -152,6 +165,7 @@ class PhysicsD3 final : public IPhysics2D {
       if (!create_body(scene, id, *e, carry, err)) Log::warn("physics: {}", err);
     }
     refresh_joints();
+    refresh_ropes();
   }
 
   void step(double dt) override {
@@ -164,6 +178,7 @@ class PhysicsD3 final : public IPhysics2D {
       particles_.step(h, &world_);
     }
     collect_events();
+    emit_sounds();
   }
 
   void write_back(Scene& scene) const override {
@@ -559,6 +574,64 @@ class PhysicsD3 final : public IPhysics2D {
     }
   }
 
+  // Exact contact sounds: D3 Physics' own emitSoundEvents over this step's contact events,
+  // converted by D3PhysicsSoundBridge. Read-only on the world, so the state hash is the
+  // same with or without a listener. Only when somebody listens; never in a clone().
+  void emit_sounds() const {
+    if (!sound_sink_ || !sound_sink_->wants_contact_sounds()) return;
+    // emitSoundEvents walks world_.contactEvents() in order; the relay finds the event each
+    // sound came from, so the entities are those of the touching *shapes* (a collider-only
+    // child of a compound body, like Contact2), sensors are skipped, and shapes that are no
+    // entity's (the cell terrain) give kNoEntity.
+    struct Relay final : ISoundSink {
+      const PhysicsD3& self;
+      const std::vector<p2::ContactEvent>& events;
+      D3PhysicsSoundBridge bridge;
+      std::size_t next = 0;
+      const p2::ContactEvent* cur = nullptr;
+      Relay(const PhysicsD3& s, const std::vector<p2::ContactEvent>& ev) : self(s), events(ev) {}
+      void onSoundEvent(const SoundEvent& e) override {
+        cur = nullptr;
+        for (std::size_t k = next; k < events.size(); ++k) {
+          const p2::ContactEvent& c = events[k];
+          if (c.bodyA == e.bodyA && c.bodyB == e.bodyB && c.point.x == e.x && c.point.y == e.y) {
+            cur = &c;
+            next = k + 1;
+            break;
+          }
+        }
+        if (cur && cur->sensor) return;
+        bridge.onSoundEvent(e);
+      }
+      EntityId entity_of(int body) const {
+        if (cur && body == cur->bodyA) return self.shape_entity(cur->shapeA);
+        if (cur && body == cur->bodyB) return self.shape_entity(cur->shapeB);
+        return self.body_entity(body);
+      }
+    };
+    Relay relay(*this, world_.contactEvents());
+    relay.bridge.target = sound_sink_;
+    relay.bridge.entity_of = [&relay](int body) { return relay.entity_of(body); };
+    phys::emitSoundEvents(world_, builtinMaterials(), kBuiltinMaterialCount, relay);
+  }
+
+  // The entity whose own body is world body `body`; kNoEntity for bodies that are no
+  // entity's (cell terrain) or not alive.
+  EntityId body_entity(int body) const {
+    if (body < 0 || !world_.isAlive(body)) return kNoEntity;
+    for (const auto& [id, b] : bodies_)
+      if (b.id == body) return id;
+    return kNoEntity;
+  }
+
+  // World point -> the frame of world body `body` (origin + angle), as Particles::attach wants.
+  p2::Vec2 to_local(int body, vec2 w) const {
+    const p2::Vec2 o = world_.position(body);
+    const double c = detmath::cos(world_.angle(body)), s = detmath::sin(world_.angle(body));
+    const double dx = double(w.x) - o.x, dy = double(w.y) - o.y;
+    return p2::Vec2{float(c * dx + s * dy), float(-s * dx + c * dy)};
+  }
+
   // Shape slots are reused by the world, also for bodies that are no entity's (cell
   // terrain): the entry counts only while the shape still belongs to the recorded body.
   EntityId shape_entity(int shape) const {
@@ -620,9 +693,40 @@ class PhysicsD3 final : public IPhysics2D {
     }
   }
 
+  // A rope end glued to an entity's body (physics.rope_add attach_first/attach_last).
+  struct RopeEnd {
+    int particle = -1;
+    EntityId entity = kNoEntity;  // kNoEntity = not glued (free or pinned)
+    p2::Vec2 local{};             // in the body's frame
+    std::uint64_t serial = 0;     // the body it is glued to; a recreated body gets it again
+  };
+  struct RopeSpec {
+    RopeEnd end[2];  // first, last
+  };
+
+  // After build/sync: an end whose body was recreated is glued to the new body at the same
+  // local point; an end whose body is gone hangs free (body indices are reused by the world).
+  void refresh_ropes() {
+    for (RopeSpec& r : ropes_)
+      for (RopeEnd& e : r.end) {
+        if (e.entity == kNoEntity) continue;
+        std::uint64_t serial = 0;
+        const int body = body_of(e.entity, &serial);
+        if (body >= 0 && serial == e.serial) continue;
+        if (body < 0) {
+          particles_.detach(e.particle);  // no world: a glued end never carries a world joint here
+          e.entity = kNoEntity;
+          continue;
+        }
+        particles_.attach(e.particle, body, e.local);
+        e.serial = serial;
+      }
+  }
+
   void destroy() {
     world_ = p2::World{};
     particles_ = p2::Particles{};
+    ropes_.clear();
     soft_count_ = rope_count_ = 0;
     for (auto& [handle, j] : joints_) j.live = -1;
     shape_entity_.clear();
@@ -644,6 +748,8 @@ class PhysicsD3 final : public IPhysics2D {
   std::map<EntityId, EntityId> parts_;  // collider-only descendant -> the entity whose body carries it
   std::vector<Contact2> contacts_;
   vec2 gravity_{0.0f, -9.8f};
+  std::vector<RopeSpec> ropes_;          // rope handle - 1 -> its glued ends
+  IContactSoundSink* sound_sink_ = nullptr;  // not owned; null in clones
 };
 
 constexpr int kMaxParticles = 20000;
@@ -739,10 +845,54 @@ IPhysics2D::ExtraResult PhysicsD3::extra(const std::string& verb, const nlohmann
     const float mass = p.value("mass", 0.5f), compliance = p.value("compliance", 0.0f);
     if (!finite(from) || !finite(to)) return fail("InvalidParams", "from/to must be finite and within 1e7 m");
     if (particles_.count() + segments + 1 > kMaxParticles) return fail("LimitReached", "at most 20000 rope/soft particles");
-    const int first = particles_.makeRope(to_p2(from), to_p2(to), segments, mass, compliance, p.value("pin_first", true));
-    if (p.value("pin_last", false)) particles_.pin(first + segments);
+    // Ends glued to bodies: the end follows the body and the rope pulls on it.
+    RopeSpec spec;
+    const char* attach_key[2] = {"attach_first", "attach_last"};
+    const char* pin_key[2] = {"pin_first", "pin_last"};
+    const vec2 end_at[2] = {from, to};
+    int glue_body[2] = {-1, -1};
+    for (int k = 0; k < 2; ++k) {
+      if (!p.contains(attach_key[k])) continue;
+      const EntityId id = p[attach_key[k]].get<EntityId>();
+      glue_body[k] = body_of(id, &spec.end[k].serial);
+      if (glue_body[k] < 0) return no_body(id);
+      if (p.value(pin_key[k], false))
+        return fail("InvalidParams", std::string(pin_key[k]) + " and " + attach_key[k] + " exclude each other");
+      spec.end[k].entity = id;
+      spec.end[k].local = to_local(glue_body[k], end_at[k]);
+    }
+    const bool pin_first = glue_body[0] < 0 && p.value("pin_first", true);
+    const int first = particles_.makeRope(to_p2(from), to_p2(to), segments, mass, compliance, pin_first);
+    if (glue_body[1] < 0 && p.value("pin_last", false)) particles_.pin(first + segments);
+    spec.end[0].particle = first;
+    spec.end[1].particle = first + segments;
+    for (int k = 0; k < 2; ++k)
+      if (glue_body[k] >= 0) particles_.attach(spec.end[k].particle, glue_body[k], spec.end[k].local);
+    ropes_.push_back(spec);
     ++rope_count_;
     return done(json{{"rope", rope_count_}, {"first_particle", first}, {"particles", segments + 1}});
+  }
+
+  if (verb == "rope_detach") {
+    // Unglue rope ends from their bodies (D3 Physics Particles::detach): they hang free.
+    const int handle = p.at("rope").get<int>();
+    if (handle < 1 || handle > static_cast<int>(ropes_.size())) return fail("NotFound", "no rope " + std::to_string(handle));
+    RopeSpec& r = ropes_[static_cast<std::size_t>(handle - 1)];
+    const std::string which = p.value("end", std::string("both"));
+    json detached = json::array();
+    for (int k = 0; k < 2; ++k) {
+      const char* name = k == 0 ? "first" : "last";
+      if (which != "both" && which != name) continue;
+      RopeEnd& e = r.end[k];
+      if (e.entity == kNoEntity) continue;
+      particles_.detach(e.particle, &world_);  // also drops a tether's rope joint, if it has one
+      detached.push_back(json{{"end", name}, {"entity", e.entity}});
+      e.entity = kNoEntity;
+    }
+    if (detached.empty())
+      return fail("InvalidParams", "rope " + std::to_string(handle) + ": no " + (which == "both" ? "end" : which + " end") +
+                                       " is glued to a body (pinned ends stay pinned: D3 Physics has no unpin)");
+    return done(json{{"rope", handle}, {"detached", std::move(detached)}});
   }
 
   if (verb == "soft_add") {
@@ -768,6 +918,7 @@ IPhysics2D::ExtraResult PhysicsD3::extra(const std::string& verb, const nlohmann
   if (verb == "extras_clear") {
     const int had = particles_.count();
     particles_ = p2::Particles{};
+    ropes_.clear();
     rope_count_ = soft_count_ = 0;
     return done(json{{"removed_particles", had}});
   }

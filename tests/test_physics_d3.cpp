@@ -5,6 +5,9 @@
 #include <chrono>
 #include <cstdio>
 
+#include "commands/builtin.h"
+#include "commands/journal.h"
+#include "commands/registry.h"
 #include "physics2d/backends.h"
 #include "physics2d/builtin_backends.h"
 #include "physics2d/physics_d3.h"
@@ -63,6 +66,17 @@ TEST_CASE("d3physics_pile_has_the_recorded_hash") {
   // D3 Physics is bit-exact across its own CI platforms (Linux GCC/Clang, Windows MSVC, arm64);
   // a different value here means the solver or the adapter changed.
   CHECK(ha == 0xbabf0cafdbf56fd6ull);
+
+  // Exact contact sounds (emitSoundEvents) only read the world: same hash with a listener.
+  struct Ears final : IContactSoundSink {
+    int heard = 0;
+    void on_contact_sound(const ContactSound&) override { ++heard; }
+    bool wants_contact_sounds() const override { return true; }
+  } ears;
+  auto c = make_physics_d3();
+  c->set_contact_sound_sink(&ears);
+  CHECK(run(*c, s, 300) == 0xbabf0cafdbf56fd6ull);
+  CHECK(ears.heard > 0);
 }
 
 TEST_CASE("d3physics_pile_comes_to_rest_above_the_floor") {
@@ -110,5 +124,83 @@ TEST_CASE("d3physics_speed_next_to_other_backends") {
     for (int i = 0; i < 300; ++i) p->step(1.0 / 60.0);
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     std::printf("%-10s 400 bodies, 300 steps: %.3f ms per step\n", info.name.c_str(), ms / 300.0);
+  }
+}
+
+TEST_CASE("d3physics_rope_glued_to_a_body_and_detached") {
+  using nlohmann::json;
+  register_builtin_physics_backends();
+  Scene s;
+  const EntityId hook = s.create("Hook");  // static (collider only)
+  s.find(hook)->transform = Transform2D{{0.0f, 5.0f}, 0.0f, {1, 1}, 0};
+  s.find(hook)->collider = Collider2D{};
+  s.find(hook)->collider->half = {0.1f, 0.1f};
+  const EntityId weight = s.create("Weight");
+  s.find(weight)->transform = Transform2D{{0.0f, 3.0f}, 0.0f, {1, 1}, 0};
+  s.find(weight)->body = RigidBody2D{};
+  s.find(weight)->collider = Collider2D{};
+  s.find(weight)->collider->half = {0.2f, 0.2f};
+
+  Registry reg;
+  register_builtin_commands(reg);
+  Journal journal{reg};
+  auto p = make_physics_d3();
+  std::string err;
+  REQUIRE(p->build(s, err));
+  Context ctx;
+  ctx.registry = &reg;
+  ctx.journal = &journal;
+  ctx.scene = &s;
+  ctx.physics = p.get();
+  journal.bind(ctx);
+  const auto call = [&](const char* n, json j) { return reg.call(ctx, n, j, Author::Agent); };
+
+  CHECK(call("physics.rope_add", json{{"from", {0, 4.9}}, {"to", {0, 3.2}}, {"attach_first", hook}, {"pin_first", true}})
+            .error_code == "InvalidParams");
+  Result r = call("physics.rope_add",
+                  json{{"from", {0, 4.9}}, {"to", {0, 3.2}}, {"segments", 10}, {"attach_first", hook}, {"attach_last", weight}});
+  REQUIRE_MESSAGE(r.ok, r.error_text);
+  const int rope = r.value["rope"].get<int>();
+  vec2 pos{}, vel{};
+  float rot = 0;
+  for (int i = 0; i < 120; ++i) p->step(1.0 / 60.0);
+  REQUIRE(p->body_state(weight, pos, rot, vel));
+  CHECK(pos.y > 1.0f);  // held by the rope (free fall would be at -16.6 m)
+  // An edit that recreates the body keeps the end glued to it.
+  s.find(weight)->collider->friction = 0.3f;
+  p->sync(s, {weight});
+  for (int i = 0; i < 60; ++i) p->step(1.0 / 60.0);
+  REQUIRE(p->body_state(weight, pos, rot, vel));
+  const float held = pos.y;
+  CHECK(held > 1.0f);
+
+  r = call("physics.rope_detach", json{{"rope", rope}, {"end", "last"}});
+  REQUIRE_MESSAGE(r.ok, r.error_text);
+  REQUIRE(r.value["detached"].size() == 1);
+  CHECK(r.value["detached"][0]["entity"] == weight);
+  for (int i = 0; i < 60; ++i) p->step(1.0 / 60.0);
+  REQUIRE(p->body_state(weight, pos, rot, vel));
+  CHECK(pos.y < held - 2.0f);  // falls once the rope lets go
+  // The first end is still glued; the last is not any more.
+  CHECK(call("physics.rope_detach", json{{"rope", rope}, {"end", "last"}}).error_code == "InvalidParams");
+  r = call("physics.rope_detach", json{{"rope", rope}});
+  REQUIRE(r.ok);
+  CHECK(r.value["detached"][0]["end"] == "first");
+  CHECK(call("physics.rope_detach", json{{"rope", 99}}).error_code == "NotFound");
+  CHECK(call("physics.rope_detach", json{{"rope", rope}, {"end", "middle"}}).error_code == "InvalidParams");
+  // A pinned rope has nothing to unglue.
+  r = call("physics.rope_add", json{{"from", {3, 4}}, {"to", {5, 4}}});
+  REQUIRE(r.ok);
+  CHECK(call("physics.rope_detach", json{{"rope", r.value["rope"]}}).error_code == "InvalidParams");
+
+  // Backends without it answer Unsupported.
+  std::string unused;
+  for (const PhysicsBackendInfo& b : physics_backends()) {
+    if (b.name == "d3physics") continue;
+    auto other = make_physics(b.name, unused);
+    REQUIRE(other);
+    REQUIRE(other->build(s, err));
+    ctx.physics = other.get();
+    CHECK(call("physics.rope_detach", json{{"rope", 1}}).error_code == "Unsupported");
   }
 }

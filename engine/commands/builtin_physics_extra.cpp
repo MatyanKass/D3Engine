@@ -97,9 +97,20 @@ void register_physics_extra_commands(Registry& reg) {
                     {"segments", integer("number of links", 2, 400)},
                     {"mass", num("total mass", 0.001, 1e5, "kg")},
                     {"compliance", num("0 = inextensible; larger = stretchier (1/stiffness)", 0.0, 1.0, "m/N")},
-                    {"pin_first", boolean("hold the first end in place (default true)")},
-                    {"pin_last", boolean("hold the last end in place (default false)")}},
+                    {"pin_first", boolean("hold the first end in place (default true unless attach_first)")},
+                    {"pin_last", boolean("hold the last end in place (default false)")},
+                    {"attach_first", entity("glue the first end to this entity's body (it follows the body and pulls on "
+                                            "it); excludes pin_first")},
+                    {"attach_last", entity("glue the last end to this entity's body; excludes pin_last")}},
                    {"from", "to"}),
+            true);
+  add_extra(reg, "physics.rope_detach", "rope_detach",
+            "Unglue the ends of a rope from the bodies they were attached to (physics.rope_add attach_first / "
+            "attach_last): they hang free. Pinned ends stay pinned.",
+            object({{"rope", integer("rope handle from physics.rope_add", 1, 1LL << 31)},
+                    {"end", json{{"type", "string"}, {"enum", {"first", "last", "both"}},
+                                 {"description", "which end (default both)"}}}},
+                   {"rope"}),
             true);
   add_extra(reg, "physics.soft_add", "soft_add",
             "Add a soft body of particles: a ball that keeps its area (pressure) or a jelly sheet. It collides with "

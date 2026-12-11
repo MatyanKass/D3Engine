@@ -95,7 +95,7 @@ class IPhysics2D {
   // makes them agree but resets the live solver's warm start.
   virtual std::unique_ptr<IPhysics2D> clone() const { return nullptr; }
   // Backend-specific verbs behind the `physics.*` commands that only some backends have
-  // (D3 Physics: "explain", "joint_add", "joint_remove", "rope_add", "soft_add", "extras_clear",
+  // (D3 Physics: "explain", "joint_add", "joint_remove", "rope_add", "rope_detach", "soft_add", "extras_clear",
   // "wind_set", "extras"). params are already schema-validated by the command. A backend
   // without the verb answers ok = false, code "Unsupported".
   struct ExtraResult {
