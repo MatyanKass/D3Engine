@@ -19,9 +19,30 @@ val cmakeArgs = mutableListOf(
     "-DANDROID_STL=c++_static",
     "-DKINEX_ROOT=${kinexRoot.invariantSeparatorsPath}",
 )
-mapOf("sdl3" to "SDL3", "box2d" to "BOX2D", "luau" to "LUAU", "json" to "NLOHMANN_JSON").forEach { (dir, name) ->
+// Mirror folder -> (FetchContent name, file that marks a usable checkout); same list as build.cmd.
+mapOf(
+    "sdl3" to ("SDL3" to "CMakeLists.txt"),
+    "box2d" to ("BOX2D" to "CMakeLists.txt"),
+    "luau" to ("LUAU" to "CMakeLists.txt"),
+    "json" to ("NLOHMANN_JSON" to "CMakeLists.txt"),
+    "quickjs" to ("QUICKJS" to "quickjs.c"),
+    "stb" to ("STB" to "stb_truetype.h"),
+).forEach { (dir, spec) ->
+    val (name, marker) = spec
     val d = File(depsMirror, dir)
-    if (File(d, "CMakeLists.txt").exists()) cmakeArgs += "-DFETCHCONTENT_SOURCE_DIR_$name=${d.invariantSeparatorsPath}"
+    if (File(d, marker).exists()) cmakeArgs += "-DFETCHCONTENT_SOURCE_DIR_$name=${d.invariantSeparatorsPath}"
+}
+// D3 Physics (private MatyanKass/D3Physics), detected like build.cmd: -Pkinex.d3physicsDir / KINEX_D3PHYSICS_DIR,
+// else <repo>/external/D3Physics, else D:/Projects/D3Physics-stage0. Found -> the default physics backend and the
+// cell world are in the APK; not found (or -Pkinex.d3physics=off) -> Box2D only.
+val d3physicsDir: File? = if (prop("kinex.d3physics") == "off") null else
+    listOfNotNull(prop("kinex.d3physicsDir"), System.getenv("KINEX_D3PHYSICS_DIR"))
+        .map { File(it) }
+        .plus(listOf(kinexRoot.resolve("external/D3Physics"), File("D:/Projects/D3Physics-stage0")))
+        .firstOrNull { File(it, "CMakeLists.txt").isFile }
+if (d3physicsDir != null) {
+    cmakeArgs += "-DKINEX_WITH_D3PHYSICS=ON"
+    cmakeArgs += "-DKINEX_D3PHYSICS_DIR=${d3physicsDir.invariantSeparatorsPath}"
 }
 prop("kinex.ninja")?.let { cmakeArgs += "-DCMAKE_MAKE_PROGRAM=$it" }
 

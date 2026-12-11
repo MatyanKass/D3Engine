@@ -244,7 +244,13 @@ int cmd_run(int argc, char** argv) {
   // during it only skips it. Then the game fades in from the splash background.
   const d3::splash::Settings splash_settings = project_splash(world.project());
   std::optional<d3::splash::Player> splash;
-  if (!no_splash && splash_settings.enabled) splash.emplace(splash_settings, world.project().dir);
+  if (!no_splash && splash_settings.enabled) {
+    splash.emplace(splash_settings, world.project().dir);
+    d3::Log::info("splash: '{}' ({:.2f} s, skippable after {:.1f} s)", splash_settings.style,
+                  d3::splash::duration(splash_settings), d3::splash::kSkipAfter);
+  } else {
+    d3::Log::info("splash: off ({})", no_splash ? "--no-splash" : "\"enabled\": false");
+  }
   double since_splash = splash ? 0.0 : 1e9;
   d3::Frame2D splash_frame;
   const auto period = fps_cap > 0 ? std::chrono::duration_cast<clk::duration>(std::chrono::duration<double>(1.0 / fps_cap))
@@ -274,6 +280,8 @@ int cmd_run(int argc, char** argv) {
     if (splash) {
       splash->advance(dt);
       if (splash->done()) {
+        d3::Log::info("splash: {} at {:.2f} s, the game starts", splash->skipping() ? "skipped" : "ended",
+                      splash->time());
         splash.reset();
         since_splash = 0.0;
       }

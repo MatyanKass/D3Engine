@@ -391,9 +391,14 @@ struct Renderer2D::Impl {
 
   // Loads every image the frame needs before the frame is recorded: an upload waits
   // for the GPU queue, which must not happen in the middle of building a frame.
+  // A key with a pending pre-pass (the GPU light image, "light:g2d") is not a file: the
+  // pre-pass sets it just before the sprite pass, so it is skipped here (on the first
+  // light frame it would otherwise be looked up on disk, warned about and drawn white).
   void prewarm_textures(const Frame2D& frame) {
-    for (const SpriteDraw& s : frame.sprites) texture_for(s.image);
-    for (const SpriteDraw& s : frame.ui) texture_for(s.image);
+    for (const SpriteDraw& s : frame.sprites)
+      if (!pre_passes.contains(s.image)) texture_for(s.image);
+    for (const SpriteDraw& s : frame.ui)
+      if (!pre_passes.contains(s.image)) texture_for(s.image);
   }
 
   Tex* add_texture(const std::string& key, int w, int h, const std::vector<std::uint8_t>& rgba) {
