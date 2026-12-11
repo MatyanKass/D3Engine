@@ -12,6 +12,7 @@
 #include <fstream>
 #include <limits>
 #include <random>
+#include <thread>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -739,6 +740,37 @@ TEST_CASE("audio_sound_ended_reaches_scripts") {
   bool found = false;
   for (const auto& [id, en] : scene.entities()) found = found || en.name == "ended true ended";
   CHECK(found);
+}
+
+TEST_CASE("audio_sdl_device_with_the_dummy_driver") {
+  // The real-time path (SDL3 audio stream callback, decoder thread) without speakers.
+#ifdef _WIN32
+  _putenv_s("SDL_AUDIO_DRIVER", "dummy");
+#else
+  setenv("SDL_AUDIO_DRIVER", "dummy", 1);
+#endif
+  AudioEngine e(4);
+  std::string err;
+  if (!e.open_device(err)) {
+    MESSAGE("no SDL audio in this build/machine: " << err);
+    return;
+  }
+  CHECK(e.device_open());
+  e.add_clip("blip", sine(500, 0.1));
+  AudioPlay p;
+  p.clip = "blip";
+  p.bus = "ui";
+  const std::uint32_t v = must_play(e, p);
+  std::vector<SoundEnded> ended;
+  for (int i = 0; i < 300 && ended.empty(); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    ended = e.take_ended();
+  }
+  REQUIRE(ended.size() == 1);
+  CHECK(ended[0].voice == v);
+  CHECK(e.time() > 0.09);
+  e.close_device();
+  CHECK_FALSE(e.device_open());
 }
 
 TEST_CASE("audio_perf_128_voices_10_seconds") {

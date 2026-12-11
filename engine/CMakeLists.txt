@@ -4,7 +4,8 @@ kinex_embed_guides(${CMAKE_CURRENT_BINARY_DIR}/kinex_guides_embedded.cpp
   world-building ${PROJECT_SOURCE_DIR}/skills/d3-world-building/SKILL.md
   playtest       ${PROJECT_SOURCE_DIR}/skills/d3-playtest/SKILL.md
   mcp            ${PROJECT_SOURCE_DIR}/docs/mcp.md
-  layers         ${PROJECT_SOURCE_DIR}/docs/2dplus-layers.md)
+  layers         ${PROJECT_SOURCE_DIR}/docs/2dplus-layers.md
+  audio          ${PROJECT_SOURCE_DIR}/docs/audio.md)
 
 add_library(d3engine STATIC
   core/log.cpp
