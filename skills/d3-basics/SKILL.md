@@ -32,7 +32,9 @@ until then.
 An entity has an id, a name, an optional parent and components. Components (fields in meters/radians):
 `Transform2D` (pos, rot, scale, layer), `Sprite` (image, tint, size), `Camera2D` (view_height, zoom),
 `RigidBody2D` (type, mass), `Collider2D` (shape, half, radius, friction, restitution), `Light2D`,
-`Glass2D`, `Mirror2D`, `Script` (file). Guide topic `commands` lists every field and its limits.
+`Glass2D`, `Mirror2D`, `Script` (file), `Text` (world text: text, size in m, color, align). Screen-space UI uses
+pixels (origin top-left, Y down): `UiRect` (anchor, pivot, offset, size), `UiPanel`, `UiText`, `UiButton`,
+`UiLayout` (vertical/horizontal stack) — guide topic `ui`. Guide topic `commands` lists every field and its limits.
 
 ## Commands and MCP tools
 
@@ -51,10 +53,20 @@ named the same in both forms.)
 | see it | `screenshot` |
 | open / create / save the project | `project_open`, `project_create`, `project_save` |
 | history | `journal_read`, `why`, `undo`, `redo` |
+| build UI, find / click a button | `ui_add`, `ui_layout`, `ui_hit`, `ui_click` (guide topic `ui`) |
+| play as the player | `playtest_step` with `input` (keys, clicks, touches, gamepad), `input_state` (guide topic `input`) |
 | help | `guide` |
 
 Parameters are validated against the command schema. A wrong field gives an `InvalidParams` error naming the
 exact path (`params.components.Transform2D.pos`), never a silent change.
+
+## Input and UI in scripts
+
+Scripts read input through commands (`kinex.input.key({key = "Space"})`, `kinex.input.mouse()` with a `world`
+position, `kinex.input.action({name = "jump"})`) and events: `kinex.KeyDown`, `KeyUp`, `MouseDown`, `MouseUp`,
+`MouseMove`, `Wheel`, `Touch`, `Action`, `UiClick` (`kinex.UiClick:Connect(function(id, name) end)`). Bind
+actions with `input.bind` or the project's `input.json`. Input is scheduled per fixed step, so a recorded or
+injected input list replays the game exactly (guide topic `input`).
 
 ## Undo and why
 

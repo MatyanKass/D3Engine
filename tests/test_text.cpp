@@ -2,6 +2,7 @@
 #include <doctest/doctest.h>
 
 #include <initializer_list>
+#include <chrono>
 #include <string>
 
 #include "text/font.h"
@@ -15,6 +16,7 @@ TEST_CASE("text_atlas_has_latin_and_cyrillic") {
     CHECK_MESSAGE(f.has(cp), cp);
   CHECK(f.width() == FontAtlas::kAtlasWidth);
   CHECK(f.height() <= 1024);  // fits a phone-friendly texture
+  MESSAGE("default atlas " << f.width() << "x" << f.height() << ", " << f.glyph_count() << " glyphs");
   // The Cyrillic glyph has an SDF: inside (> 0.5) at its centre-ish, outside at the border.
   const Glyph& zhe = f.glyph_or_fallback(0x416);  // Ж
   REQUIRE(zhe.visible());
@@ -100,4 +102,16 @@ TEST_CASE("text_layout_is_deterministic_and_bounded") {
   CHECK(a.quads.empty());
   layout_text(f, std::string(100000, 'W'), 8.0f, Align::Left, 300.0f, a);
   CHECK(a.quads.size() == kMaxChars);
+}
+
+TEST_CASE("text_layout_cpu_cost") {
+  const FontAtlas& f = default_font();
+  std::string s;
+  for (int i = 0; i < 100; ++i) s += "Kinex Ж ";
+  TextLayout l;
+  const auto t0 = std::chrono::steady_clock::now();
+  for (int i = 0; i < 100; ++i) layout_text(f, s, 18.0f, Align::Left, 400.0f, l);
+  const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count();
+  MESSAGE("layout: " << us / (100.0 * double(s.size())) << " us per byte (" << l.quads.size() << " quads)");
+  CHECK(l.quads.size() > 500);
 }

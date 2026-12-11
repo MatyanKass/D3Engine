@@ -14,7 +14,7 @@ playtest and predict tools.
 
 Requirements: MSVC Build Tools (2026 / v18), CMake ≥ 3.25, Ninja, Vulkan SDK (glslangValidator, validation
 layers). Dependencies are fetched by CMake (FetchContent, exact tags: SDL 3.2.28, Box2D v3.1.1, Luau 0.748,
-nlohmann/json 3.11.3, doctest 2.4.11); `build.cmd` uses a local mirror in `D:\Projects\_deps` when it exists.
+nlohmann/json 3.11.3, doctest 2.4.11, stb at a pinned commit); `build.cmd` uses a local mirror in `D:\Projects\_deps` when it exists.
 D3Graphics (Vulkan context, VMA, stb) is a git submodule:
 
 ```bat
@@ -57,6 +57,10 @@ Scripts (Luau, `Script` component) see `kinex.call(name, params)` and `kinex.<gr
 registry command, `kinex.Heartbeat:Connect(fn(dt))`, `script.Touched:Connect(fn(otherId, isSensor))`. No io/os/
 debug/loadstring; `require` only inside the project. Errors read `file:line: message (entity N 'Name')`.
 
+Input (keyboard, mouse with world position, multi-touch, gamepads, named actions; injectable and replayable):
+[`docs/input.md`](docs/input.md). Text and UI (SDF fonts with Cyrillic, world `Text`, screen-space panels,
+labels, buttons, stacks; `templates/ui-demo`): [`docs/ui.md`](docs/ui.md).
+
 `manifest.json` (all commands, their parameter schemas, effects, undo support) is checked in; a test fails if it
 is out of date. Regenerate it with the command above after changing a command.
 
@@ -71,12 +75,17 @@ engine/script     Luau VM: sandbox, registry-generated API, events
 engine/render2d   Vulkan sprite renderer, ILight2DBackend (d3graphics2d via g2d_bridge, CPU ray-path fallback), PNG I/O
 engine/light2p    2D+ light CPU reference (layers as slabs, light maps), scene bridge
 engine/platform   SDL3 window and input
+engine/input      input events, per-step state, actions, injection/recording, input.* commands
+engine/text       TrueType -> SDF glyph atlas (stb_truetype), UTF-8 text layout
+engine/ui         UI layout (anchors, stacks), buttons, ui.* commands, text/UI quads
+assets/fonts      Inter Regular (SIL OFL 1.1), embedded as the default font
 engine/runtime    World (project + physics + scripts, fixed step), headless shot
 engine/mcp        MCP stdio server, tools generated from the registry, guide (embedded skills)
 skills            agent skills (Claude Code SKILL.md format)
 apps/kinex        command-line app
 templates/2d-empty  demo: floor, boxes, ball, mirror, glass, beam light, one script
 templates/2dplus-building  2D+ reference: a building in cross-section, lamp inside, window, sun
+templates/ui-demo  input actions, world text, UI panel/menu/buttons, a script reacting to clicks
 external/D3Graphics git submodule (branch feat/2d-light)
 tests             doctest unit tests
 cmake             flags and dependencies
