@@ -15,6 +15,8 @@
 //   kinex.commands()                    -- sorted list of command names
 //   kinex.Heartbeat:Connect(function(dt) end)   -- every fixed step, dt in seconds
 //   script.Id, script.Name, script.Touched:Connect(function(otherId, isSensor) end)
+//   ... and every other event of the shared bus (script_common.h): Global events
+//   are kinex.<Name>, Entity events script.<Name>.
 // Commands from scripts are journaled with author "script". project.* is not
 // callable from scripts (it would replace the running world), and commands
 // whose effects are not in the script allowlist fail with EffectDenied (see
@@ -34,32 +36,13 @@
 #include <nlohmann/json.hpp>
 
 #include "core/ids.h"
+#include "script/script_common.h"
 
 struct lua_State;
 
 namespace d3 {
 
 struct Context;
-
-// Effects scripts may use when the project has no policy: scene.write and
-// physics.write (plus read-only commands, which have no effects).
-const std::set<std::string>& default_script_effects();
-// Everything a project policy may grant scripts; anything else (fs.*, process.*,
-// net.*) is never available to scripts.
-const std::set<std::string>& script_effects_ceiling();
-// Reads <project_root>/.d3/policy.json {"script_effects": [...]}: no file =
-// defaults; listed effects are clamped to the ceiling; a broken file = read-only.
-// `warning` explains what was ignored or why the file was rejected.
-std::set<std::string> load_script_effects(const std::filesystem::path& project_root, std::string& warning);
-
-struct ScriptError {
-  std::string file;  // project-relative script path
-  int line = 0;      // 0 = unknown
-  EntityId entity = kNoEntity;
-  std::string entity_name;
-  std::string message;
-  std::string text() const;  // "file:line: message (entity N 'Name')"
-};
 
 class LuauVM {
  public:
@@ -91,19 +74,23 @@ class LuauVM {
   void heartbeat(double dt);
   // Fires script.Touched of a (with b) and of b (with a).
   void touched(EntityId a, EntityId b, bool sensor);
-  // Engine events every script can connect to as kinex.<Name>:Connect(fn(...)):
-  // input (KeyDown KeyUp MouseDown MouseUp MouseMove Wheel Touch Action) and UI (UiClick).
-  static const std::vector<std::string>& event_names();
-  // Fires kinex.<name> in every script (entity id order) with the array `args` as arguments.
-  // Unknown names are ignored.
-  void fire_event(const std::string& name, const nlohmann::json& args);
+  // Delivers an event of the shared event bus (script_events()): a Global event
+  // to every script, an Entity event to the scripts of ev.target. Unknown names
+  // are ignored.
+  void emit(const ScriptEvent& ev);
+  // Same, restricted to the scripts of one entity (ScriptHost interleaves VMs by entity id).
+  void emit_for(EntityId entity, const ScriptEvent& ev);
+  // Entities that have at least one script, ascending.
+  std::vector<EntityId> entities() const;
 
   // The newest kMaxErrors errors, oldest first. errors_total() counts every error
   // since the VM started (it only grows), so "errors since X" survives the cap.
-  static constexpr std::size_t kMaxErrors = 256;
-  const std::vector<ScriptError>& errors() const { return errors_; }
-  std::uint64_t errors_total() const { return errors_total_; }
-  void clear_errors() { errors_.clear(); }
+  static constexpr std::size_t kMaxErrors = ScriptErrorLog::kMaxErrors;
+  const std::vector<ScriptError>& errors() const { return errlog_->errors(); }
+  std::uint64_t errors_total() const { return errlog_->total(); }
+  void clear_errors() { errlog_->clear(); }
+  // Report into a log shared with other VMs (ScriptHost); null = the VM's own. Must outlive the VM.
+  void share_error_log(ScriptErrorLog* log) { errlog_ = log ? log : &own_errors_; }
   // Per call into Luau (top level or one event handler). Default 1000 ms.
   void set_time_budget_ms(double ms) { budget_ms_ = ms; }
   // An outer wall-clock limit for a batch of calls (one MCP playtest_step): no
@@ -113,7 +100,7 @@ class LuauVM {
   // machine's speed: after one, the run is no longer reproducible.
   std::uint64_t budget_trips() const;
   // Cap on the Luau heap (default 256 MB); growing past it raises "not enough memory".
-  static constexpr std::size_t kDefaultMemoryLimit = std::size_t{256} << 20;
+  static constexpr std::size_t kDefaultMemoryLimit = kDefaultScriptMemoryLimit;
   void set_memory_limit_bytes(std::size_t bytes);
   std::size_t memory_used_bytes() const;
   // Effects a script's kinex.call may use (default_script_effects()).
@@ -130,20 +117,20 @@ class LuauVM {
   struct ScriptInst {
     EntityId entity = kNoEntity;
     std::string name, file;
-    int env_ref = 0, touched_ref = 0, heartbeat_ref = 0;  // lua_ref handles
-    std::vector<int> event_refs;                          // per event_names()
+    int env_ref = 0;  // lua_ref handle
+    std::vector<std::pair<std::string, int>> signals;  // event name -> lua_ref of its Signal
   };
   bool run_chunk(ScriptInst& inst, const std::string& chunk_name, const std::string& source);
   void add_instance(ScriptInst inst);
-  // Calls every handler of the signal; push_args pushes the event arguments.
-  void fire(const ScriptInst& inst, int signal_ref, int (*push_args)(lua_State*, const void*), const void* arg);
+  // Calls every handler of the instance's signal for ev.
+  void fire(const ScriptInst& inst, const ScriptEvent& ev);
   void report(const ScriptInst* inst, const std::string& raw);
 
   lua_State* L_ = nullptr;
   std::unique_ptr<Impl> impl_;
   std::vector<ScriptInst> scripts_;  // sorted by entity id
-  std::vector<ScriptError> errors_;
-  std::uint64_t errors_total_ = 0;
+  ScriptErrorLog own_errors_;
+  ScriptErrorLog* errlog_ = &own_errors_;
   double budget_ms_ = 1000.0;
 
 };

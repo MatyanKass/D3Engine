@@ -278,6 +278,45 @@ kinex.input.bind({ action = "jump", sources = { "key:Space", "gamepad:a" } })
   CHECK(world.scripts().errors().back().message.find("EffectDenied") != std::string::npos);
 }
 
+// The input events live on the shared script event bus: JavaScript gets them like Luau,
+// and both VMs see them in the same step.
+TEST_CASE("input_events_reach_javascript_and_luau") {
+  TempProject p;
+  World world;
+  std::string err;
+  REQUIRE_MESSAGE(world.open(p.path, err), err);
+  REQUIRE(world.scripts().run_string(1, "ProbeJs", "probe.js", R"JS(
+kinex.KeyDown.connect((key) => kinex.scene.set({ id: 1, name: `js key ${key}` }));
+kinex.MouseUp.connect((button, x, y) => kinex.scene.set({ id: 2, name: `js ${button} ${x},${y}` }));
+kinex.Action.connect((name, down, value) => { if (down) kinex.scene.set({ id: 4, name: `js action ${name} ${value}` }); });
+kinex.Touch.connect((id, phase, x, y) => kinex.scene.set({ id: 5, name: `js touch ${id} ${phase}` }));
+kinex.input.bind({ action: "jump", sources: ["key:Space"] });
+)JS"));
+  REQUIRE(world.scripts().run_string(3, "ProbeLuau", "probe.luau", R"LUA(
+kinex.KeyUp:Connect(function(key) kinex.scene.set({ id = 3, name = "luau up " .. key }) end)
+)LUA"));
+  REQUIRE(world.scripts().errors().empty());
+  const Result inj = call(world, "input.inject",
+                          json{{"events", json::array({json{{"type", "tap"}, {"key", "Space"}},
+                                                       json{{"type", "click"}, {"x", 100}, {"y", 200}, {"at", 2}},
+                                                       json{{"type", "touch"}, {"id", 4}, {"phase", "began"},
+                                                            {"x", 1}, {"y", 2}, {"at", 5}}})}});
+  REQUIRE_MESSAGE(inj.ok, inj.error_text);
+  world.step();
+  CHECK(world.scene().find(1)->name == "js key Space");
+  CHECK(world.scene().find(4)->name == "js action jump 1");
+  world.step();
+  CHECK(world.scene().find(3)->name == "luau up Space");
+  for (int i = 0; i < 4; ++i) world.step();
+  CHECK(world.scene().find(2)->name == "js left 100,200");
+  CHECK(world.scene().find(5)->name == "js touch 4 began");
+  CHECK(world.scripts().errors().empty());
+  for (const char* ev : {"KeyDown", "KeyUp", "MouseDown", "MouseUp", "MouseMove", "Wheel", "Touch", "Action", "UiClick"}) {
+    CAPTURE(ev);
+    CHECK(find_script_event(ev) != nullptr);
+  }
+}
+
 TEST_CASE("input_recorded_run_replays_bit_for_bit") {
   const json events = json::array({json{{"type", "tap"}, {"key", "Space"}, {"at", 3}},
                                    json{{"type", "key"}, {"key", "D"}, {"down", true}, {"at", 10}},

@@ -13,3 +13,4 @@ Third-party components fetched at build time (not redistributed in this reposito
 Included in this repository:
 - Inter 4.1 Regular (assets/fonts/Inter-Regular.ttf), Copyright (c) 2016 The Inter Project Authors,
   SIL Open Font License 1.1 (assets/fonts/OFL.txt); embedded in Kinex binaries as the default font.
+- QuickJS-ng 0.18.0 (JavaScript scripting) — MIT License, Copyright (c) 2017-2026 Fabrice Bellard, Charlie Gordon, Ben Noordhuis, Saúl Ibarra Corretgé and QuickJS-ng contributors

@@ -11,6 +11,7 @@
 #include "mcp/runtime.h"
 #include "mcp/tools_from_registry.h"
 #include "scene/scene.h"
+#include "script/script_common.h"
 
 namespace d3 {
 
@@ -81,7 +82,40 @@ Result key_lookup(const json& p, int& code) {
 
 }  // namespace
 
+void register_input_script_events() {
+  using A = ScriptEventArg;
+  const auto add = [](const std::string& name, const std::string& doc, std::vector<ScriptEventArg> args) {
+    if (find_script_event(name)) return;  // registered by an earlier registry
+    ScriptEventDesc d;
+    d.name = name;
+    d.scope = ScriptEventDesc::Scope::Global;
+    d.doc = doc;
+    d.args = std::move(args);
+    add_script_event(std::move(d));
+  };
+  const std::string order = " Input events come at the start of a step, before physics, Touched and Heartbeat.";
+  const A x{"x", "number", "px", "from the left"};
+  const A y{"y", "number", "px", "from the top (Y down)"};
+  const A button{"button", "string", "", "left | right | middle | x1 | x2"};
+  add("KeyDown", "A key went down (held keys do not repeat)." + order,
+      {A{"key", "string", "", "key name: \"Space\", \"A\", \"Left\", ..."}});
+  add("KeyUp", "A key went up." + order, {A{"key", "string", "", "key name"}});
+  add("MouseDown", "A mouse button went down." + order, {button, x, y});
+  add("MouseUp", "A mouse button went up." + order, {button, x, y});
+  add("MouseMove", "The mouse moved (at most once per step, final position)." + order, {x, y});
+  add("Wheel", "The mouse wheel turned." + order,
+      {A{"dx", "number", "", "horizontal notches"}, A{"dy", "number", "", "vertical notches (up > 0)"}});
+  add("Touch", "A finger touched, moved or lifted." + order,
+      {A{"id", "integer", "", "finger id"}, A{"phase", "string", "", "began | moved | ended"}, x, y});
+  add("Action", "A named action (input.bind, input.json) went down or up." + order,
+      {A{"name", "string", "", "action name"}, A{"down", "boolean", "", "true = went down, false = went up"},
+       A{"value", "number", "", "0..1, the largest of its sources"}});
+  add("UiClick", "A UI button was clicked (pressed and released on it); after the input events of the step.",
+      {A{"id", "integer", "", "entity id of the button"}, A{"name", "string", "", "entity name of the button"}});
+}
+
 void register_input_commands(Registry& reg) {
+  register_input_script_events();
   const json key_param = obj({{"key", str("key name: Space, A..Z, 0..9, Left, Right, Up, Down, Enter, Escape, "
                                           "LeftShift, F1..F12 ... (input.keys)")}},
                              {"key"});

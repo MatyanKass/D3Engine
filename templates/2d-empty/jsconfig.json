@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "commonjs",
+    "checkJs": true,
+    "strict": true,
+    "noEmit": true
+  },
+  "include": ["scripts/**/*.js", "scripts/**/*.mjs", "kinex.d.ts"]
+}

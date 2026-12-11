@@ -62,7 +62,7 @@ bool Sim::attach(Context& ctx, std::string& error) {
   ctx.input = input_.get();
   load_input_bindings(ctx);
 
-  vm_ = std::make_unique<LuauVM>();
+  vm_ = std::make_unique<ScriptHost>();
   if (script_budget_ms_ >= 0.0) vm_->set_time_budget_ms(script_budget_ms_);
   vm_->bind(&ctx, ctx.project->dir);
   vm_->seed_random(ctx.project->seed);  // math.random replays with the world
@@ -228,7 +228,7 @@ std::vector<Contact2> Sim::step(double dt) {
   input_events_.clear();
   input_->begin_step(steps_ + 1, &input_events_);
   update_ui(*ctx_->scene, *input_, ui_capture_, input_events_);  // buttons: hover, press, UiClick
-  for (const ScriptInputEvent& e : input_events_) vm_->fire_event(e.name, e.args);
+  for (const ScriptInputEvent& e : input_events_) vm_->emit(ScriptEvent{e.name, kNoEntity, e.args});
   const auto t0b = clk::now();
   sync_cells();
   if (cells_) cells_->step(physics_.get());  // cell ticks, then their forces on the bodies

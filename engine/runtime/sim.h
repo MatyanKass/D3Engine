@@ -24,7 +24,7 @@
 #include "commands/registry.h"
 #include "input/input.h"
 #include "physics2d/physics2d.h"
-#include "script/luau_vm.h"
+#include "script/script_host.h"
 
 namespace d3 {
 
@@ -50,7 +50,7 @@ class Sim {
   };
   ScriptSync sync_scripts();
   // Time budget of one call into a script (top level or one handler); applies to
-  // the current VM and to the one attach() creates. Default: LuauVM's (1000 ms).
+  // the current VMs and to the ones attach() creates. Default: 1000 ms.
   void set_script_budget_ms(double ms);
 
   // One fixed step of dt seconds; returns the begin contacts of this step.
@@ -72,7 +72,7 @@ class Sim {
   std::uint64_t steps() const { return steps_; }
   IPhysics2D& physics() { return *physics_; }
   const IPhysics2D& physics() const { return *physics_; }
-  LuauVM& scripts() { return *vm_; }
+  ScriptHost& scripts() { return *vm_; }
   // The running cell world (first entity with CellWorld2D, id order); null without one.
   ICellSim* cells() { return cells_.get(); }
   // Brings the cell world in line with the CellWorld2D component (attach and every step
@@ -85,7 +85,7 @@ class Sim {
  private:
   Context* ctx_ = nullptr;
   std::unique_ptr<IPhysics2D> physics_;
-  std::unique_ptr<LuauVM> vm_;
+  std::unique_ptr<ScriptHost> vm_;  // Luau + JavaScript
   std::unique_ptr<ICellSim> cells_;
   std::string cells_error_;  // last creation error (logged once)
   std::unique_ptr<InputSystem> input_ = std::make_unique<InputSystem>();

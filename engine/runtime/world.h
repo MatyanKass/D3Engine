@@ -16,7 +16,7 @@
 #include "runtime/sim.h"
 #include "scene/project.h"
 #include "scene/scene.h"
-#include "script/luau_vm.h"
+#include "script/script_host.h"
 
 namespace d3 {
 
@@ -72,7 +72,7 @@ class World {
   Scene& scene() { return scene_; }
   const Project& project() const { return project_; }
   IPhysics2D& physics() { return sim_.physics(); }
-  LuauVM& scripts() { return sim_.scripts(); }
+  ScriptHost& scripts() { return sim_.scripts(); }
   ICellSim* sim_cells() { return sim_.cells(); }
   InputSystem& input() { return sim_.input(); }
 

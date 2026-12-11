@@ -7,7 +7,9 @@ kinex_embed_guides(${CMAKE_CURRENT_BINARY_DIR}/kinex_guides_embedded.cpp
   layers         ${PROJECT_SOURCE_DIR}/docs/2dplus-layers.md
   input          ${PROJECT_SOURCE_DIR}/docs/input.md
   ui             ${PROJECT_SOURCE_DIR}/docs/ui.md
-  splash         ${PROJECT_SOURCE_DIR}/docs/splash.md)
+  splash         ${PROJECT_SOURCE_DIR}/docs/splash.md
+  scripting      ${PROJECT_SOURCE_DIR}/skills/d3-scripting/SKILL.md
+  scripting-guide ${PROJECT_SOURCE_DIR}/docs/scripting.md)
 
 add_library(d3engine STATIC
   core/log.cpp
@@ -28,6 +30,8 @@ add_library(d3engine STATIC
   cells/builtin_cells.cpp
   commands/builtin_layers.cpp
   commands/builtin_playtest.cpp
+  script/script_common.cpp
+  script/api_docs.cpp
   light2p/scene_bridge.cpp
   physics2d/backends.cpp
   core/paths.cpp
@@ -98,9 +102,13 @@ if(KINEX_WITH_D3PHYSICS)
 endif()
 
 if(KINEX_WITH_LUAU)
-  add_library(d3script STATIC script/luau_vm.cpp)
-  target_link_libraries(d3script PUBLIC d3engine PRIVATE Luau.VM Luau.Compiler)
+  # Luau + JavaScript (QuickJS-ng) behind ScriptHost (script_common.cpp is in d3engine).
+  add_library(d3script STATIC script/luau_vm.cpp script/js_vm.cpp script/script_host.cpp)
+  target_link_libraries(d3script PUBLIC d3engine PRIVATE Luau.VM Luau.Compiler kinex_quickjs)
   d3_engine_flags(d3script)
+  if(MSVC)  # JsVM::kMaxStackBytes (4 MB of JS recursion) needs more than the default 1 MB main stack
+    target_link_options(d3script INTERFACE /STACK:8388608)
+  endif()
 endif()
 
 if(KINEX_WITH_RENDER)
