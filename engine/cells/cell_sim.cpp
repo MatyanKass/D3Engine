@@ -59,6 +59,12 @@ std::unique_ptr<ICellSim> make_cell_sim(EntityId id, const CellWorld2D& c, vec2 
   return f(id, c, origin, dt, error);
 }
 
+int cell_optimization_from_name(const std::string& name) {
+  for (int i = 0; i < 5; ++i)
+    if (name == kCellOptimizationNames[i]) return i;
+  return -1;
+}
+
 bool cell_world_needs_rebuild(const CellWorld2D& a, const CellWorld2D& b) {
   return a.width != b.width || a.height != b.height || a.cell_size != b.cell_size || a.materials != b.materials ||
          a.seed != b.seed || a.ambient_k != b.ambient_k;
@@ -67,7 +73,8 @@ bool cell_world_needs_rebuild(const CellWorld2D& a, const CellWorld2D& b) {
 bool operator==(const CellWorld2D& a, const CellWorld2D& b) {
   return !cell_world_needs_rebuild(a, b) && a.ticks_per_step == b.ticks_per_step && a.movement == b.movement &&
          a.levels == b.levels && a.pressure == b.pressure && a.heat == b.heat && a.electricity == b.electricity &&
-         a.reactions == b.reactions && a.heat_speed == b.heat_speed && a.couple_bodies == b.couple_bodies;
+         a.reactions == b.reactions && a.rules == b.rules && a.humidity == b.humidity && a.machines == b.machines &&
+         a.heat_speed == b.heat_speed && a.couple_bodies == b.couple_bodies;
 }
 
 }  // namespace d3

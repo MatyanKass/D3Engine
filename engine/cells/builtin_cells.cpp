@@ -10,6 +10,7 @@
 #include "commands/builtin.h"
 #include "commands/registry.h"
 #include "scene/components.h"
+#include "scene/project.h"
 #include "scene/scene.h"
 
 namespace d3 {
@@ -69,12 +70,52 @@ bool material_of(const ICellSim& c, const json& p, int& m, Result& err) {
   return false;
 }
 
+const char* direction_name(int d) {
+  static const char* names[4] = {"up", "right", "down", "left"};
+  return names[d & 3];
+}
+json direction_schema() {
+  return json{{"type", "string"}, {"enum", {"up", "right", "down", "left"}},
+              {"description", "where a pump/conveyor moves what it carries"}};
+}
+int direction_of(const std::string& s) { return s == "up" ? 0 : s == "right" ? 1 : s == "down" ? 2 : 3; }
+
+// "from" and optional "to" (default: the same cell) -> clipped loop over cells.
+template <class F>
+bool for_rect(const ICellSim& c, const json& p, F&& f) {
+  int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+  if (!to_cell(c, p, "from", x0, y0)) return false;
+  if (p.contains("to")) {
+    if (!to_cell(c, p, "to", x1, y1)) return false;
+  } else {
+    x1 = x0, y1 = y0;
+  }
+  if (x0 > x1) std::swap(x0, x1);
+  if (y0 > y1) std::swap(y0, y1);
+  x0 = std::max(x0, 0), y0 = std::max(y0, 0);
+  x1 = std::min(x1, c.width() - 1), y1 = std::min(y1, c.height() - 1);
+  for (int y = y0; y <= y1; ++y)
+    for (int x = x0; x <= x1; ++x) f(x, y);
+  return true;
+}
+
+json optimization_json(const Project& p) {
+  const int o = std::clamp(p.cells_optimization, 0, 4);
+  json j{{"optimization", kCellOptimizationNames[o]}, {"threads", p.cells_threads}, {"exact", o <= 1}};
+  if (o >= 2) j["note"] = "может немного влиять на поведение (may change behaviour a little)";
+  return j;
+}
+
 json probe_json(const CellProbe& p, int x, int y) {
   json j{{"cell", {x, y}}, {"inside", p.inside}};
   if (!p.inside) return j;
   j["material"] = p.name;
   j["temperature_k"] = float_json(p.temperature_k);
   j["pressure_atm"] = float_json(p.pressure_atm);
+  j["humidity"] = float_json(p.humidity);
+  j["radiation"] = float_json(p.radiation);
+  if (p.direction >= 0) j["direction"] = direction_name(p.direction);
+  if (!p.carried.empty()) j["carried"] = p.carried;
   return j;
 }
 
@@ -102,6 +143,10 @@ void register_cells_commands(Registry& reg) {
           std::snprintf(color, sizeof color, "#%06X", static_cast<unsigned>(m.color & 0xFFFFFFu));
           mats.push_back(json{{"name", m.name}, {"state", m.state}, {"color", color}});
         }
+        json presets = json::array();
+        for (const CellPresetInfo& p : c.presets())
+          presets.push_back(json{{"id", p.id}, {"name", p.name_en}, {"name_ru", p.name_ru}, {"width", p.width},
+                                 {"height", p.height}});
         const CellWorld2D& s = c.settings();
         return Result::success(json{{"entity", c.entity()},
                                     {"width", c.width()},
@@ -116,7 +161,14 @@ void register_cells_commands(Registry& reg) {
                                       {"pressure", s.pressure},
                                       {"heat", s.heat},
                                       {"electricity", s.electricity},
-                                      {"reactions", s.reactions}}},
+                                      {"reactions", s.reactions},
+                                      {"rules", s.rules},
+                                      {"humidity", s.humidity},
+                                      {"machines", s.machines}}},
+                                    {"optimization", kCellOptimizationNames[std::clamp(c.optimization(), 0, 4)]},
+                                    {"energy_j_per_m", c.energy_made()},
+                                    {"power_w_per_m", c.power()},
+                                    {"presets", std::move(presets)},
                                     {"materials", std::move(mats)}});
       });
 
@@ -164,7 +216,10 @@ void register_cells_commands(Registry& reg) {
         return Result::success(json{{"cells_set", c.fill(m, x0, y0, x1, y1)}});
       });
 
-  add(reg, "cells.read", "What is in a cell (by cell or world point): material, temperature (K), gas pressure (atm).",
+  add(reg, "cells.read",
+      "What is in a cell (by cell or world point): material, temperature (K), pressure (atm: gas pressure, or the "
+      "weight of the liquid/powder above), humidity (0..1), radiation, and for pumps/conveyors the direction and "
+      "what they carry.",
       object({{"at", vec2_schema("cell or point")}, {"units", units_schema()}}, {"at"}), {},
       [](Context&, ICellSim& c, const json& p) {
         int x = 0, y = 0;
@@ -218,7 +273,8 @@ void register_cells_commands(Registry& reg) {
 
   add(reg, "cells.set_phases",
       "Turn parts of the cell tick on or off (movement, liquid levels, gas pressure, heat, electricity, reactions = "
-      "phase changes + burning + reaction rules) and set ticks per physics step (0 = paused). Edits the "
+      "phase changes + burning, rules = contact reactions between materials, humidity, machines = pumps, "
+      "conveyors, turbines, reactor parts) and set ticks per physics step (0 = paused). Edits the "
       "CellWorld2D component through scene.set: saved with the scene, undoable.",
       object({{"movement", json{{"type", "boolean"}}},
               {"levels", json{{"type", "boolean"}}},
@@ -226,6 +282,9 @@ void register_cells_commands(Registry& reg) {
               {"heat", json{{"type", "boolean"}}},
               {"electricity", json{{"type", "boolean"}}},
               {"reactions", json{{"type", "boolean"}}},
+              {"rules", json{{"type", "boolean"}}},
+              {"humidity", json{{"type", "boolean"}}},
+              {"machines", json{{"type", "boolean"}}},
               {"ticks_per_step", json{{"type", "integer"}, {"minimum", 0}, {"maximum", 8}}}}),
       {"scene.write"}, [](Context& ctx, ICellSim& c, const json& p) {
         if (!ctx.registry) return Result::failure("NoSession", "no command registry");
@@ -237,6 +296,148 @@ void register_cells_commands(Registry& reg) {
           if (const Entity* e = ctx.scene->find(c.entity()); e && e->cells) c.apply_settings(*e->cells);
         return Result::success(json{{"changed", true}});
       });
+
+  const json radius_schema = json{{"type", "integer"}, {"minimum", 0}, {"maximum", 256}, {"description", "cells"}};
+  add(reg, "cells.paint_stroke",
+      "Paint along a drag from `from` to `to` with a round brush: pumps and conveyors painted this way face along "
+      "the drag (draw right, then up: the corner turns up). Call it per drag segment. Not undoable.",
+      object({{"material", material_schema()},
+              {"from", vec2_schema("where this segment of the drag starts")},
+              {"to", vec2_schema("where it ends")},
+              {"units", units_schema()},
+              {"radius", radius_schema}},
+             {"material", "from", "to"}),
+      {"physics.write"}, [](Context&, ICellSim& c, const json& p) {
+        int m = 0, x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+        Result err;
+        if (!material_of(c, p, m, err)) return err;
+        if (!to_cell(c, p, "from", x0, y0) || !to_cell(c, p, "to", x1, y1))
+          return Result::failure("InvalidParams", "params.from/to: must be finite");
+        return Result::success(json{{"cells_set", c.paint_stroke(m, x0, y0, x1, y1, p.value("radius", 0))}});
+      });
+
+  add(reg, "cells.set_direction",
+      "Turn pumps/conveyors (directional cells) in a cell or a rectangle (`to` optional) to face up/right/down/left. "
+      "Not undoable.",
+      object({{"from", vec2_schema("cell (or one corner)")},
+              {"to", vec2_schema("opposite corner (optional)")},
+              {"units", units_schema()},
+              {"direction", direction_schema()}},
+             {"from", "direction"}),
+      {"physics.write"}, [](Context&, ICellSim& c, const json& p) {
+        const int d = direction_of(p["direction"].get<std::string>());
+        int n = 0;
+        if (!for_rect(c, p, [&](int x, int y) { n += c.set_direction(x, y, d) ? 1 : 0; }))
+          return Result::failure("InvalidParams", "params.from/to: must be finite");
+        return Result::success(json{{"cells_set", n}});
+      });
+
+  add(reg, "cells.set_slowness",
+      "Speed of carriers (pumps, conveyors) in a cell or a rectangle: they move every slowness+1 ticks (0 = one "
+      "cell per tick). Not undoable.",
+      object({{"from", vec2_schema("cell (or one corner)")},
+              {"to", vec2_schema("opposite corner (optional)")},
+              {"units", units_schema()},
+              {"slowness", json{{"type", "integer"}, {"minimum", 0}, {"maximum", 15}}}},
+             {"from", "slowness"}),
+      {"physics.write"}, [](Context&, ICellSim& c, const json& p) {
+        const int s = p["slowness"].get<int>();
+        int n = 0;
+        if (!for_rect(c, p, [&](int x, int y) { n += c.set_slowness(x, y, s) ? 1 : 0; }))
+          return Result::failure("InvalidParams", "params.from/to: must be finite");
+        return Result::success(json{{"cells_set", n}});
+      });
+
+  add(reg, "cells.set_control",
+      "Set a machine control channel (0..15), e.g. how far the control rods of a reactor are in (0 = out, "
+      "1 = fully in). Returns the energy made by turbines so far. Not undoable.",
+      object({{"channel", json{{"type", "integer"}, {"minimum", 0}, {"maximum", 15}}},
+              {"value", json{{"type", "number"}, {"minimum", 0.0}, {"maximum", 1.0}}}},
+             {"channel", "value"}),
+      {"physics.write"}, [](Context&, ICellSim& c, const json& p) {
+        c.set_control(p["channel"].get<int>(), p["value"].get<float>());
+        return Result::success(json{{"channel", p["channel"]},
+                                    {"value", float_json(c.control(p["channel"].get<int>()))},
+                                    {"energy_j_per_m", c.energy_made()},
+                                    {"power_w_per_m", c.power()}});
+      });
+
+  add(reg, "cells.set_pressure",
+      "Set the gas pressure (atm) of the gas cells in a rectangle (other cells are left alone). Not undoable.",
+      object({{"from", vec2_schema("one corner")},
+              {"to", vec2_schema("opposite corner")},
+              {"units", units_schema()},
+              {"atm", json{{"type", "number"}, {"minimum", 0.0}, {"maximum", 1000.0}, {"x-units", "atm"}}}},
+             {"from", "to", "atm"}),
+      {"physics.write"}, [](Context&, ICellSim& c, const json& p) {
+        int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+        if (!to_cell(c, p, "from", x0, y0) || !to_cell(c, p, "to", x1, y1))
+          return Result::failure("InvalidParams", "params.from/to: must be finite");
+        return Result::success(json{{"cells_set", c.set_pressure(x0, y0, x1, y1, p["atm"].get<float>())}});
+      });
+
+  add(reg, "cells.set_humidity",
+      "Set the humidity (0 = dry, 1 = soaked) of every cell in a rectangle. Not undoable.",
+      object({{"from", vec2_schema("one corner")},
+              {"to", vec2_schema("opposite corner")},
+              {"units", units_schema()},
+              {"humidity", json{{"type", "number"}, {"minimum", 0.0}, {"maximum", 1.0}}}},
+             {"from", "to", "humidity"}),
+      {"physics.write"}, [](Context&, ICellSim& c, const json& p) {
+        int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+        if (!to_cell(c, p, "from", x0, y0) || !to_cell(c, p, "to", x1, y1))
+          return Result::failure("InvalidParams", "params.from/to: must be finite");
+        return Result::success(json{{"cells_set", c.set_humidity(x0, y0, x1, y1, p["humidity"].get<float>())}});
+      });
+
+  add(reg, "cells.build_preset",
+      "Replace the running cells with a ready-made scene (\"reactor\": the rea-box reactor plant, "
+      "\"small-reactor\": a small reactor loop). The CellWorld2D takes the preset's size, cell size and heat speed "
+      "(through scene.set: saved and undoable; undo gives an empty world of the old size). Not undoable as cells.",
+      object({{"preset", json{{"type", "string"}, {"enum", {"reactor", "small-reactor"}}}}}, {"preset"}),
+      {"physics.write", "scene.write"}, [](Context& ctx, ICellSim& c, const json& p) {
+        if (!ctx.registry) return Result::failure("NoSession", "no command registry");
+        std::string err;
+        if (!c.build_preset(p["preset"].get<std::string>(), ctx.physics, err)) return Result::failure("InvalidParams", err);
+        const CellWorld2D& s = c.settings();
+        const Result r = ctx.registry->call(
+            ctx, "scene.set",
+            json{{"id", c.entity()},
+                 {"components",
+                  {{"CellWorld2D",
+                    {{"width", s.width}, {"height", s.height}, {"cell_size", s.cell_size}, {"heat_speed", s.heat_speed}}}}}},
+            ctx.author);
+        if (!r.ok) return r;
+        return Result::success(json{{"preset", p["preset"]}, {"width", s.width}, {"height", s.height},
+                                    {"cell_size", float_json(s.cell_size)}});
+      });
+
+  reg.add(CommandDesc{
+      "cells.set_optimization", "cells",
+      "How hard the cell world works (project setting, saved by project.save, undoable): optimization off | light "
+      "(default: quiet 16x16 tiles sleep, the same result bit for bit) | medium | strong | ultra (heat, humidity, "
+      "pressure and liquid levels are computed less often: faster, but it may change behaviour a little - shown as "
+      "\"может немного влиять на поведение\"); threads for gas pressure and heat (0 = all cores, the result is the "
+      "same for any count). Works without a running world.",
+      object({{"optimization", json{{"type", "string"}, {"enum", {"off", "light", "medium", "strong", "ultra"}}}},
+              {"threads", json{{"type", "integer"}, {"minimum", 0}, {"maximum", 256}}}}),
+      any_result(), {"project.write"}, true,
+      [](Context& ctx, const json& p) {
+        if (!ctx.project) return Result::failure("NoProject", "this session has no project slot");
+        ctx.undo_data = json{{"optimization", ctx.project->cells_optimization}, {"threads", ctx.project->cells_threads}};
+        if (p.contains("optimization"))
+          ctx.project->cells_optimization = cell_optimization_from_name(p["optimization"].get<std::string>());
+        if (p.contains("threads")) ctx.project->cells_threads = p["threads"].get<int>();
+        if (ctx.cells) ctx.cells->set_performance(ctx.project->cells_threads, ctx.project->cells_optimization);
+        return Result::success(optimization_json(*ctx.project));
+      },
+      [](Context& ctx, const json& u) {
+        if (!ctx.project) return Result::failure("NoProject", "this session has no project slot");
+        ctx.project->cells_optimization = u.value("optimization", 1);
+        ctx.project->cells_threads = u.value("threads", 0);
+        if (ctx.cells) ctx.cells->set_performance(ctx.project->cells_threads, ctx.project->cells_optimization);
+        return Result::success();
+      }});
 }
 
 }  // namespace d3

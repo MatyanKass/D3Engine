@@ -291,7 +291,10 @@ std::vector<ComponentType> build_types() {
                   .f(&CellWorld2D::pressure, "pressure", "gas flows from high to low pressure")
                   .f(&CellWorld2D::heat, "heat", "heat conduction")
                   .f(&CellWorld2D::electricity, "electricity", "currents in conducting cells")
-                  .f(&CellWorld2D::reactions, "reactions", "phase changes, burning and reaction rules")
+                  .f(&CellWorld2D::reactions, "reactions", "phase changes and burning")
+                  .f(&CellWorld2D::rules, "rules", "contact rules: reactions between neighbouring materials")
+                  .f(&CellWorld2D::humidity, "humidity", "water soaks into porous cells and dries out")
+                  .f(&CellWorld2D::machines, "machines", "pumps, conveyors, turbines, reactor parts, decay")
                   .f(&CellWorld2D::heat_speed, "heat_speed", "conduction multiplier (1 = physical)", nullptr, 0.0, 1e6)
                   .f(&CellWorld2D::ambient_k, "ambient_k", "ambient temperature", "K", 1.0, 10000.0)
                   .f(&CellWorld2D::couple_bodies, "couple_bodies",

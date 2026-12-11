@@ -188,6 +188,9 @@ struct CellWorld2D {
   int seed = 1;
   int ticks_per_step = 1;  // cell ticks per physics step; 0 = paused
   bool movement = true, levels = true, pressure = true, heat = true, electricity = true, reactions = true;
+  bool humidity = true;  // water soaks into porous cells and dries out
+  bool rules = true;     // contact rules (reactions between neighbours), apart from phase changes and burning
+  bool machines = true;  // pumps, conveyors, turbines, reactor parts, decay
   float heat_speed = 1.0f;     // multiplies conduction (1 = physical, slow at cm scale)
   float ambient_k = 293.15f;   // K
   bool couple_bodies = true;   // solid/powder cells hold bodies, liquids float them, gas pushes them (D3 Physics)

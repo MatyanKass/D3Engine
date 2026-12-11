@@ -26,7 +26,8 @@ environment variable, `external/D3Physics`, `D:\Projects\D3Physics-stage0`. By h
 cmake --preset win-release -DKINEX_WITH_D3PHYSICS=ON -DKINEX_D3PHYSICS_DIR=D:/Projects/D3Physics-stage0
 ```
 
-Use D3 Physics branch `claude/stage0` at `2fecf3e` or newer (the cell-world API). The D3 Physics
+Use D3 Physics branch `claude/stage0` at `af17f8f` or newer (Kinex 0.1 is built and tested with `566c30f`:
+tile sleep, optimization modes, humidity, bodies displacing cells, machines and reactor presets, radiation). The D3 Physics
 CMake reuses a `d3core` target if the parent defines one; Kinex does not (it compiles only selected
 D3 Graphics files and adds their include folders directly), so D3 Physics brings its own header-only
 `d3core`. The one header first|last|both repositories have, `d3/core/math.h`, is identical in both.
@@ -46,7 +47,7 @@ without a body is static; a collider-only child of a body is a part of that body
 | `materials` | `standard` | air, wall, sand, water, ice, steam, oil, wood, fire, smoke, iron, molten iron, copper, nichrome, battery+, battery-, hydrogen, oxygen |
 | `seed` | 1 | random choices come from a hash of (x, y, tick, seed): same seed, same world |
 | `ticks_per_step` | 1 | cell ticks per physics step, 0 = paused |
-| `movement`, `levels`, `pressure`, `heat`, `electricity`, `reactions` | all on | parts of the tick (`reactions` = phase changes, burning, reaction rules) |
+| `movement`, `levels`, `pressure`, `heat`, `electricity`, `reactions`, `rules`, `humidity`, `machines` | all on | parts of the tick (`reactions` = phase changes and burning, `rules` = contact reactions between materials, `machines` = pumps, conveyors, turbines, reactor parts, decay) |
 | `heat_speed` | 1 | conduction multiplier (physical heat is slow at cm scale; games use 10..100) |
 | `ambient_k` | 293.15 | K |
 | `couple_bodies` | on | solid/powder cells hold bodies, liquids float them, gas pressure pushes them |
@@ -92,11 +93,29 @@ Cells (`cells.*`, need a running `CellWorld2D`; coordinates are cells unless `"u
 | `cells.paint {material, at, radius?, units?}` | round brush |
 | `cells.erase {at, radius?, units?}` | brush of air |
 | `cells.fill {material, from, to, units?}` | rectangle |
-| `cells.read {at, units?}` | material, temperature (K), gas pressure (atm) |
+| `cells.read {at, units?}` | material, temperature (K), pressure (atm; `pressureAt`: gas pressure, or the weight of the liquid/powder above), humidity, radiation; pumps/conveyors: direction, what they carry |
 | `cells.stats` | ticks, cells per state and material, mass, heat, state hash, terrain boxes |
 | `cells.set_temperature {from, to, kelvin, units?}` | temperature field (hot gas = high pressure) |
 | `cells.step {ticks}` | tick now, also while paused |
-| `cells.set_phases {movement?, levels?, pressure?, heat?, electricity?, reactions?, ticks_per_step?}` | edits `CellWorld2D` via `scene.set` (undoable, saved) |
+| `cells.set_phases {movement?, levels?, pressure?, heat?, electricity?, reactions?, rules?, humidity?, machines?, ticks_per_step?}` | edits `CellWorld2D` via `scene.set` (undoable, saved) |
+| `cells.paint_stroke {material, from, to, radius?, units?}` | brush along a drag segment: pumps and conveyors face along the drag (call per segment) |
+| `cells.set_direction {from, to?, direction}` | turn pumps/conveyors: `up`, `right`, `down`, `left` |
+| `cells.set_slowness {from, to?, slowness}` | carriers move every slowness+1 ticks (0..15) |
+| `cells.set_control {channel, value}` | machine control channel 0..15 (control rods 0 = out .. 1 = in); answers turbine energy and power |
+| `cells.set_pressure {from, to, atm}` | gas pressure of the gas cells in a rectangle |
+| `cells.set_humidity {from, to, humidity}` | humidity 0..1 |
+| `cells.build_preset {preset}` | `reactor` (rea-box plant) or `small-reactor`; the CellWorld2D takes the preset's size, cell size and heat speed (scene.set: saved, undoable) |
+| `cells.set_optimization {optimization?, threads?}` | project setting, see below; works without a running world |
+
+### Speed: threads and optimization modes
+
+`kinex.project.json` `"cells": {"threads": 0, "optimization": "light"}` (both optional; these are the
+defaults). `threads`: workers for gas pressure and heat, 0 = all cores; the result is the same bit for bit
+for any count. `optimization`: `off` (every cell every tick), `light` (default: 16x16 tiles where nothing can
+change sleep; the same bits as `off`), `medium`, `strong`, `ultra` (heat, humidity, liquid levels, pressure
+passes and gas movement run less often: faster, but **может немного влиять на поведение** — it may change
+behaviour a little; `cells.set_optimization` answers `exact: false` and that note for them). Change it with
+`cells.set_optimization` (undoable, saved by `project.save`); the running world follows at once.
 
 Everything is in the registry, so the same names are MCP tools (`cells_paint`, `physics_rope_add`) and Luau
 calls (`kinex.cells.paint{...}`). Scripts may use them under the default policy (effect `physics.write`).
@@ -110,7 +129,7 @@ kinex.cells.fill({ material = "wall", from = { 0, 0 }, to = { 255, 7 } })
 kinex.cells.fill({ material = "sand", from = { 20, 8 }, to = { 90, 40 } })
 kinex.cells.fill({ material = "water", from = { 154, 8 }, to = { 229, 40 } })
 kinex.cells.set_temperature({ from = { 108, 28 }, to = { 126, 30 }, kelvin = 900 })  -- wood catches fire
-kinex.physics.rope_add({ from = { -2, 3 }, to = { 2, 3 }, segments = 20, pin_first|last|both = true })
+kinex.physics.rope_add({ from = { -2, 3 }, to = { 2, 3 }, segments = 20, pin_last = true })
 kinex.physics.wind_set({ velocity = { 4, 0 }, gust = 2 })
 ```
 
@@ -125,7 +144,10 @@ Recorded hashes (Windows x64 MSVC = Linux GCC for D3 Physics):
 
 * D3 Physics pile of 24 bodies, 300 steps: `0xbabf0cafdbf56fd6` (`tests/test_physics_d3.cpp`).
 * Box2D pile: `tests/test_physics.cpp`.
-* Cell world, sand + water + burning wood, 128×96, 600 ticks: `0x90beda0842f597f2` (`tests/test_cells.cpp`).
+* Cell world, sand + water + burning wood, 128×96, 600 ticks: `0x90beda0842f597f2` (`tests/test_cells.cpp`;
+  re-checked with D3 Physics `566c30f`, all phases on: unchanged, because this scene has no wet porous cells and
+  no machines; debug = release). `light` = `off` and any thread count give the same hash
+  (`cells_light_optimization_and_threads_are_exact`).
 
 Ropes, soft bodies and wind are part of the D3 Physics state hash when present.
 
@@ -167,11 +189,11 @@ artificially heavy simulation) to see the slowdown and the notice.
 
 ## Limits (today)
 
-* Cells and bodies: bodies do not push cells aside (a sinking body does not raise the water, sand can flow
-  over a crate), gas passes through bodies, no heat between cells and bodies; touches with the cell terrain
-  are not `Touched` events (the terrain is no entity).
-* Turning `couple_bodies` off, moving or removing the cell world restarts the physics world from the scene
-  (velocities kept; ropes and soft bodies are dropped), because D3 Physics has no call to remove the terrain.
+* Cells and bodies: bodies push cells only straight up (a sinking crate raises the water, sand piles on a
+  crate; a crate pressed sideways does not plough sand), gas passes through bodies, no heat between cells and
+  bodies; touches with the cell terrain are not `Touched` events (the terrain is no entity).
+* Moving the cell world, turning `couple_bodies` off or removing it no longer restarts the body world: the
+  terrain moves (`CellBodies::setOrigin`) or is taken out (`removeTerrain`); everything else keeps going.
 * Rope ends can be glued to bodies and detached again, but a pinned end cannot be released (D3 Physics
   has no unpin), and soft bodies cannot be glued. Ropes and soft bodies are lost when the world is rebuilt.
 * Cells are not lit by the D3 Graphics 2D light and do not cast shadows.

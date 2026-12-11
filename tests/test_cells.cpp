@@ -14,6 +14,7 @@
 #include "commands/registry.h"
 #include "physics2d/backends.h"
 #include "physics2d/builtin_backends.h"
+#include "physics2d/physics_d3.h"
 #include "scene/project.h"
 #include "scene/scene.h"
 #if defined(KINEX_TEST_RUNTIME)
@@ -448,7 +449,180 @@ TEST_CASE("perf_cells_and_bodies") {
   }
 }
 
+// Optimization "light" (tile sleep) gives the same bits as "off"; the thread count never matters.
+TEST_CASE("cells_light_optimization_and_threads_are_exact") {
+  std::uint64_t h[3]{};
+  const int perf[3][2] = {{1, 0}, {0, 1}, {4, 1}};  // {threads, optimization}
+  for (int k = 0; k < 3; ++k) {
+    auto c = make_cells(128, 96);
+    c->set_performance(perf[k][0], perf[k][1]);
+    CHECK(c->optimization() == perf[k][1]);
+    sand_water_fire(*c);
+    for (int i = 0; i < 300; ++i) c->step(nullptr);
+    h[k] = c->hash();
+  }
+  CHECK(h[0] == h[1]);
+  CHECK(h[1] == h[2]);
+  auto ultra = make_cells(128, 96);  // runs; may differ a little
+  ultra->set_performance(0, 4);
+  sand_water_fire(*ultra);
+  for (int i = 0; i < 300; ++i) ultra->step(nullptr);
+  CHECK(ultra->stats().ticks == 300);
+}
+
+TEST_CASE("cells_machines_humidity_pressure_presets_and_optimization_commands") {
+  Session s;
+  REQUIRE(s.call("cells.fill", json{{"material", "wall"}, {"from", {0, 0}}, {"to", {63, 1}}}).ok);
+  // A conveyor drawn to the right faces right; then turned up.
+  Result r = s.call("cells.paint_stroke", json{{"material", "conveyor"}, {"from", {5, 10}}, {"to", {20, 10}}});
+  REQUIRE_MESSAGE(r.ok, r.error_text);
+  CHECK(r.value["cells_set"].get<int>() >= 16);
+  r = s.call("cells.read", json{{"at", {10, 10}}});
+  CHECK(r.value["material"] == "conveyor");
+  CHECK(r.value["direction"] == "right");
+  REQUIRE(s.call("cells.set_direction", json{{"from", {5, 10}}, {"to", {20, 10}}, {"direction", "up"}}).ok);
+  CHECK(s.call("cells.read", json{{"at", {10, 10}}}).value["direction"] == "up");
+  r = s.call("cells.set_slowness", json{{"from", {10, 10}}, {"slowness", 3}});
+  REQUIRE(r.ok);
+  CHECK(r.value["cells_set"] == 1);
+  r = s.call("cells.set_control", json{{"channel", 2}, {"value", 0.75}});
+  REQUIRE(r.ok);
+  CHECK(r.value["value"].get<double>() == doctest::Approx(0.75));
+  // Humidity and gas pressure.
+  REQUIRE(s.call("cells.fill", json{{"material", "sand"}, {"from", {30, 2}}, {"to", {33, 4}}}).ok);
+  REQUIRE(s.call("cells.set_humidity", json{{"from", {30, 2}}, {"to", {33, 4}}, {"humidity", 0.5}}).ok);
+  CHECK(s.call("cells.read", json{{"at", {31, 3}}}).value["humidity"].get<double>() == doctest::Approx(0.5));
+  r = s.call("cells.set_pressure", json{{"from", {40, 30}}, {"to", {41, 31}}, {"atm", 2.0}});
+  REQUIRE(r.ok);
+  CHECK(r.value["cells_set"] == 4);
+  CHECK(s.call("cells.read", json{{"at", {40, 30}}}).value["pressure_atm"].get<double>() == doctest::Approx(2.0).epsilon(0.01));
+  // Presets: listed, and building one resizes the component (saved, undoable).
+  r = s.call("cells.info", json::object());
+  REQUIRE(r.ok);
+  CHECK(r.value["presets"].size() >= 2);
+  CHECK(r.value["phases"]["machines"] == true);
+  r = s.call("cells.build_preset", json{{"preset", "small-reactor"}});
+  REQUIRE_MESSAGE(r.ok, r.error_text);
+  const CellWorld2D& comp = *s.scene.find(s.cells->entity())->cells;
+  CHECK(comp.width == s.cells->width());
+  CHECK(comp.height == s.cells->height());
+  CHECK(s.cells->settings() == comp);  // no rebuild at the next sync
+  CHECK(s.cells->stats().by_material.count("uranium") == 1);
+  for (int i = 0; i < 30; ++i) s.cells->step(nullptr);
+  CHECK(s.call("cells.build_preset", json{{"preset", "nope"}}).error_code == "InvalidParams");
+  // Optimization: a project setting, undoable, saved with the project.
+  r = s.call("cells.set_optimization", json{{"optimization", "strong"}, {"threads", 2}});
+  REQUIRE_MESSAGE(r.ok, r.error_text);
+  CHECK(r.value["exact"] == false);
+  CHECK(r.value["note"].get<std::string>().find("может немного влиять на поведение") != std::string::npos);
+  CHECK(s.cells->optimization() == 3);
+  CHECK(s.project.cells_threads == 2);
+  REQUIRE(s.journal.undo().ok);
+  CHECK(s.project.cells_optimization == 1);
+  CHECK(s.cells->optimization() == 1);
+  REQUIRE(s.call("cells.set_optimization", json{{"optimization", "medium"}}).ok);
+  const std::filesystem::path dir =
+      std::filesystem::temp_directory_path() /
+      ("kinex_cells_opt_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  std::filesystem::create_directories(dir);
+  s.project.dir = dir;
+  std::string err;
+  REQUIRE_MESSAGE(save_project_file(s.project, err), err);
+  Project back;
+  REQUIRE_MESSAGE(load_project_file(dir, back, err), err);
+  CHECK(back.cells_optimization == 2);
+  CHECK(back.cells_threads == 0);
+  std::error_code ec;
+  std::filesystem::remove_all(dir, ec);
+}
+
+// The humidity phase is wired: water soaks into the sand next to it only while it is on.
+TEST_CASE("cells_humidity_phase_follows_the_component") {
+  float wet[2]{};
+  for (int on = 0; on < 2; ++on) {
+    auto c = make_cells(32, 16);
+    CellWorld2D s = c->settings();
+    s.humidity = on == 1;
+    c->apply_settings(s);
+    c->fill(c->find_material("wall"), 0, 0, 31, 1);
+    c->fill(c->find_material("sand"), 0, 2, 15, 6);
+    c->fill(c->find_material("water"), 16, 2, 31, 6);
+    for (int i = 0; i < 240; ++i) c->step(nullptr);
+    for (int y = 2; y <= 6; ++y)
+      for (int x = 0; x <= 15; ++x) wet[on] += c->probe(x, y).humidity;
+  }
+  CHECK(wet[0] == 0.0f);
+  CHECK(wet[1] > 0.0f);
+}
+
+// Bodies push cells aside: a heavy crate dropped into water takes the water's place.
+TEST_CASE("cells_bodies_displace_water") {
+  Scene s;
+  const EntityId box = s.create("Box");
+  s.find(box)->transform = Transform2D{{4.0f, 1.6f}, 0.0f, {1, 1}, 0};
+  s.find(box)->body = RigidBody2D{};
+  s.find(box)->body->mass = 3000.0f * 0.36f;  // 3x as dense as water: sinks
+  s.find(box)->collider = Collider2D{};
+  s.find(box)->collider->half = {0.3f, 0.3f};
+  auto p = make_backend("d3physics");
+  std::string err;
+  REQUIRE(p->build(s, err));
+  auto cells = make_cells(100, 40, 0.05f);
+  const int water = cells->find_material("water");
+  cells->fill(cells->find_material("wall"), 0, 0, 99, 9);
+  cells->fill(water, 62, 10, 99, 25);
+  const int before = cells->stats().by_material.at("water");
+  for (int i = 0; i < 240; ++i) {
+    cells->step(p.get());
+    p->step(1.0 / 60.0);
+  }
+  vec2 pos{}, vel{};
+  float rot = 0;
+  REQUIRE(p->body_state(box, pos, rot, vel));
+  CHECK(pos.y < 1.2f);  // sank into the pool
+  int x = 0, y = 0;
+  cells->cell_at(pos, x, y);
+  CHECK(cells->probe(x, y).material != water);  // the water left the crate's place
+  CHECK(cells->stats().by_material.at("water") == before);  // ... and went somewhere else
+}
+
 #if defined(KINEX_TEST_RUNTIME)
+TEST_CASE("cells_move_uncouple_remove_keep_the_body_world") {
+  const std::filesystem::path dir = std::filesystem::path(KINEX_SOURCE_DIR) / "templates" / "sandbox";
+  World world;
+  std::string err;
+  REQUIRE_MESSAGE(world.open(dir, err), err);
+  for (int i = 0; i < 60; ++i) world.step();
+  REQUIRE(world.sim_cells() != nullptr);
+  const EntityId cells_id = world.sim_cells()->entity();
+  std::uint64_t gen0 = 0, gen = 0;
+  REQUIRE(d3_world_of(&world.physics(), &gen0) != nullptr);
+  const auto call = [&](json p) {
+    const Result r = world.registry().call(world.context(), "scene.set", p, Author::Agent);
+    REQUIRE_MESSAGE(r.ok, r.error_text);
+  };
+  // Moved: the terrain follows, the body world is the same world.
+  const vec2 at = world.scene().world_transform(cells_id).pos;
+  call(json{{"id", cells_id}, {"components", {{"Transform2D", {{"pos", {at.x + 0.25f, at.y}}}}}}});
+  for (int i = 0; i < 10; ++i) world.step();
+  d3_world_of(&world.physics(), &gen);
+  CHECK(gen == gen0);
+  CHECK(world.sim_cells()->origin().x == doctest::Approx(at.x + 0.25f));
+  CHECK(world.sim_cells()->stats().terrain_boxes > 0);
+  // Coupling off: the terrain leaves, no restart.
+  call(json{{"id", cells_id}, {"components", {{"CellWorld2D", {{"couple_bodies", false}}}}}});
+  world.step();
+  d3_world_of(&world.physics(), &gen);
+  CHECK(gen == gen0);
+  CHECK(world.sim_cells()->stats().terrain_boxes == 0);
+  // Removed: still the same body world.
+  call(json{{"id", cells_id}, {"components", {{"CellWorld2D", nullptr}}}});
+  world.step();
+  d3_world_of(&world.physics(), &gen);
+  CHECK(gen == gen0);
+  CHECK(world.sim_cells() == nullptr);
+}
+
 TEST_CASE("cells_sandbox_template_runs_and_draws") {
   const std::filesystem::path dir = std::filesystem::path(KINEX_SOURCE_DIR) / "templates" / "sandbox";
   World world;

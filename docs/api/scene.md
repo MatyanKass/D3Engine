@@ -59,11 +59,14 @@ Create an entity (optionally under a parent, with components). Positions are met
 | `components.CellWorld2D.heat` | boolean |  |  |  |  | heat conduction |
 | `components.CellWorld2D.heat_speed` | number |  | 0.0 .. 1000000.0 |  |  | conduction multiplier (1 = physical) |
 | `components.CellWorld2D.height` | integer |  | 8.0 .. 2048.0 |  |  | cells up |
+| `components.CellWorld2D.humidity` | boolean |  |  |  |  | water soaks into porous cells and dries out |
 | `components.CellWorld2D.levels` | boolean |  |  |  |  | connected liquids even out their levels |
+| `components.CellWorld2D.machines` | boolean |  |  |  |  | pumps, conveyors, turbines, reactor parts, decay |
 | `components.CellWorld2D.materials` | `"standard"` |  |  |  |  | material set |
 | `components.CellWorld2D.movement` | boolean |  |  |  |  | powders fall, liquids spread, gases rise |
 | `components.CellWorld2D.pressure` | boolean |  |  |  |  | gas flows from high to low pressure |
-| `components.CellWorld2D.reactions` | boolean |  |  |  |  | phase changes, burning and reaction rules |
+| `components.CellWorld2D.reactions` | boolean |  |  |  |  | phase changes and burning |
+| `components.CellWorld2D.rules` | boolean |  |  |  |  | contact rules: reactions between neighbouring materials |
 | `components.CellWorld2D.seed` | integer |  | 0.0 .. 2147483647.0 |  |  | seed of the random choices (same seed, same world) |
 | `components.CellWorld2D.ticks_per_step` | integer |  | 0.0 .. 8.0 |  |  | cell ticks per physics step; 0 = paused |
 | `components.CellWorld2D.width` | integer |  | 8.0 .. 2048.0 |  |  | cells across |
@@ -447,11 +450,14 @@ Change an entity: name, parent, tags, components. Component fields merge; a comp
 | `components.CellWorld2D.heat` | boolean |  |  |  |  | heat conduction |
 | `components.CellWorld2D.heat_speed` | number |  | 0.0 .. 1000000.0 |  |  | conduction multiplier (1 = physical) |
 | `components.CellWorld2D.height` | integer |  | 8.0 .. 2048.0 |  |  | cells up |
+| `components.CellWorld2D.humidity` | boolean |  |  |  |  | water soaks into porous cells and dries out |
 | `components.CellWorld2D.levels` | boolean |  |  |  |  | connected liquids even out their levels |
+| `components.CellWorld2D.machines` | boolean |  |  |  |  | pumps, conveyors, turbines, reactor parts, decay |
 | `components.CellWorld2D.materials` | `"standard"` |  |  |  |  | material set |
 | `components.CellWorld2D.movement` | boolean |  |  |  |  | powders fall, liquids spread, gases rise |
 | `components.CellWorld2D.pressure` | boolean |  |  |  |  | gas flows from high to low pressure |
-| `components.CellWorld2D.reactions` | boolean |  |  |  |  | phase changes, burning and reaction rules |
+| `components.CellWorld2D.reactions` | boolean |  |  |  |  | phase changes and burning |
+| `components.CellWorld2D.rules` | boolean |  |  |  |  | contact rules: reactions between neighbouring materials |
 | `components.CellWorld2D.seed` | integer |  | 0.0 .. 2147483647.0 |  |  | seed of the random choices (same seed, same world) |
 | `components.CellWorld2D.ticks_per_step` | integer |  | 0.0 .. 8.0 |  |  | cell ticks per physics step; 0 = paused |
 | `components.CellWorld2D.width` | integer |  | 8.0 .. 2048.0 |  |  | cells across |

@@ -164,11 +164,9 @@ void Sim::sync_cells() {
     }
   const auto drop = [&] {
     if (!cells_) return;
-    const bool coupled = cells_->settings().couple_bodies;
     if (ctx_->cells == cells_.get()) ctx_->cells = nullptr;
+    cells_->detach_bodies(physics_.get());  // its terrain leaves the body world; nothing else changes
     cells_.reset();
-    std::string err;  // the old cell terrain lives in the physics world: start that world over
-    if (coupled && !cold_restart(err)) Log::warn("sim: {}", err);
   };
   if (!found) {
     drop();
@@ -189,16 +187,12 @@ void Sim::sync_cells() {
     cells_error_.clear();
     Log::info("sim: cell world {}x{} cells of {} m on entity {}", c.width, c.height, c.cell_size, found->id);
   } else if (!(cells_->settings() == c)) {
-    const bool uncouple = cells_->settings().couple_bodies && !c.couple_bodies;
+    if (cells_->settings().couple_bodies && !c.couple_bodies) cells_->detach_bodies(physics_.get());
     cells_->apply_settings(c);
-    std::string err;
-    if (uncouple && !cold_restart(err)) Log::warn("sim: {}", err);  // removes the cell terrain
   }
-  if (cells_->origin().x != origin.x || cells_->origin().y != origin.y) {
-    cells_->set_origin(origin);
-    std::string err;  // the terrain sits at the old place in the physics world
-    if (cells_->settings().couple_bodies && !cold_restart(err)) Log::warn("sim: {}", err);
-  }
+  // Moved: the terrain follows at the next update (D3 Physics CellBodies::setOrigin).
+  if (cells_->origin().x != origin.x || cells_->origin().y != origin.y) cells_->set_origin(origin);
+  if (ctx_->project) cells_->set_performance(ctx_->project->cells_threads, ctx_->project->cells_optimization);
   ctx_->cells = cells_.get();
 }
 

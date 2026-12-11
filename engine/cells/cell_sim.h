@@ -36,8 +36,25 @@ struct CellProbe {
   int material = -1;
   std::string name;
   float temperature_k = 0.0f;
-  float pressure_atm = 0.0f;  // gas cells; 0 for others
+  float pressure_atm = 0.0f;  // pressureAt: gas pressure, or the weight of liquid/powder above (atm)
+  float humidity = 0.0f;      // 0..1 water soaked into the cell
+  float radiation = 0.0f;     // radiation field (uranium, corium, decay), arbitrary units
+  int direction = -1;         // directional cells (pumps, conveyors): 0 up, 1 right, 2 down, 3 left; -1 others
+  std::string carried;        // what a carrier holds ("" none)
 };
+
+// A ready-made scene (D3 Physics presets: "reactor", "small-reactor").
+struct CellPresetInfo {
+  std::string id, name_ru, name_en, about_ru, about_en;
+  int width = 0, height = 0;
+  float cell_size = 0.0f, heat_speed = 1.0f;
+};
+
+// Optimization modes of the cell tick (project setting "cells.optimization"):
+// 0 off, 1 light (default: tile sleep, the same result bit for bit), 2 medium, 3 strong,
+// 4 ultra (2..4 do some parts less often: faster, behaviour changes a little).
+inline constexpr const char* kCellOptimizationNames[5] = {"off", "light", "medium", "strong", "ultra"};
+int cell_optimization_from_name(const std::string& name);  // -1 = unknown
 
 struct CellStats {
   long long ticks = 0;
@@ -83,6 +100,36 @@ class ICellSim {
   virtual int set_temperature(int x0, int y0, int x1, int y1, float kelvin) = 0;
   virtual CellStats stats() const = 0;
   virtual std::uint64_t hash() const = 0;
+
+  // Gas pressure (atm) of gas cells in the rectangle; returns cells set.
+  virtual int set_pressure(int x0, int y0, int x1, int y1, float atm) = 0;
+  // Humidity 0..1 of every cell in the rectangle; returns cells set.
+  virtual int set_humidity(int x0, int y0, int x1, int y1, float humidity) = 0;
+  // A brush dragged from (x0, y0) to (x1, y1): directional materials (pumps, conveyors)
+  // face along the drag. Returns cells set.
+  virtual int paint_stroke(int material, int x0, int y0, int x1, int y1, int radius) = 0;
+  // Directional cells: 0 up, 1 right, 2 down, 3 left. False outside the world.
+  virtual bool set_direction(int x, int y, int dir) = 0;
+  // Carriers move every slow+1 ticks (0..15). False outside the world.
+  virtual bool set_slowness(int x, int y, int slow) = 0;
+  // Machine control channels 0..15 (control rods: 0 = out, 1 = fully in).
+  virtual void set_control(int channel, float value) = 0;
+  virtual float control(int channel) const = 0;
+  virtual double energy_made() const = 0;  // J per metre of depth made by turbines
+  virtual double power() const = 0;        // W per metre of depth, last tick
+  // Presets: the list, and building one (the world takes the preset's size, cell size and
+  // heat speed: settings() changes accordingly; bodies coupled to the old cells lose that
+  // terrain through `physics`).
+  virtual std::vector<CellPresetInfo> presets() const = 0;
+  virtual bool build_preset(const std::string& id, IPhysics2D* physics, std::string& error) = 0;
+  // Threads for gas pressure and heat (0 = all cores; same result for any value) and the
+  // optimization mode (see kCellOptimizationNames).
+  virtual void set_performance(int threads, int optimization) = 0;
+  virtual int optimization() const = 0;
+  // Takes the cell terrain out of the rigid world of `physics` and forgets the coupling;
+  // nothing else in that world changes (no restart). Call before dropping the cell world
+  // or turning couple_bodies off.
+  virtual void detach_bodies(IPhysics2D* physics) = 0;
 
   // `n` cell ticks now (also while paused).
   virtual void tick(int n) = 0;

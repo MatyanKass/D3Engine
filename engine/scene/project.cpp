@@ -1,5 +1,7 @@
 #include "scene/project.h"
 
+#include <algorithm>
+
 #include <nlohmann/json.hpp>
 
 #include "commands/schema.h"
@@ -25,7 +27,10 @@ const json& project_file_schema() {
       "main_scene": {"type": "string", "minLength": 1, "maxLength": 512},
       "physics_hz": {"type": "number", "minimum": 1, "maximum": 1000},
       "physics_backend": {"type": "string", "minLength": 1, "maxLength": 64},
-      "splash": {"type": "object"}
+      "splash": {"type": "object"},
+      "cells": {"type": "object", "additionalProperties": false, "properties": {
+        "threads": {"type": "integer", "minimum": 0, "maximum": 256},
+        "optimization": {"enum": ["off", "light", "medium", "strong", "ultra"]}}}
     },
     "required": ["format", "version"],
     "additionalProperties": false
@@ -44,6 +49,10 @@ bool save_project_file(const Project& p, std::string& error) {
          {"physics_hz", p.physics_hz}};
   if (!p.physics_backend.empty()) j["physics_backend"] = p.physics_backend;
   if (p.splash.is_object()) j["splash"] = p.splash;
+  if (p.cells_threads != 0 || p.cells_optimization != 1) {
+    static const char* names[5] = {"off", "light", "medium", "strong", "ultra"};
+    j["cells"] = json{{"threads", p.cells_threads}, {"optimization", names[std::clamp(p.cells_optimization, 0, 4)]}};
+  }
   return write_text_if_changed(p.dir / kProjectFileName, j.dump(2) + "\n", error);
 }
 
@@ -68,6 +77,14 @@ bool load_project_file(const fs::path& dir, Project& out, std::string& error) {
       return false;
     }
     p.splash = j["splash"];
+  }
+  if (j.contains("cells")) {
+    const json& c = j["cells"];
+    p.cells_threads = c.value("threads", p.cells_threads);
+    static const char* names[5] = {"off", "light", "medium", "strong", "ultra"};
+    const std::string o = c.value("optimization", std::string("light"));
+    for (int i = 0; i < 5; ++i)
+      if (o == names[i]) p.cells_optimization = i;
   }
   fs::path resolved;
   if (!resolve_inside(dir, p.main_scene, resolved, err)) {

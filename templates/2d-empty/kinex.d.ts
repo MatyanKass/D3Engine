@@ -152,6 +152,13 @@ type AudioStopResult = {
   stopped: number;
 };
 
+/** Parameters of `cells.build_preset`. */
+type CellsBuildPresetParams = {
+  preset: "reactor" | "small-reactor";
+};
+/** Result of `cells.build_preset`. */
+type CellsBuildPresetResult = Record<string, any>;
+
 /** Parameters of `cells.erase`. */
 type CellsEraseParams = {
   /** brush center. */
@@ -197,6 +204,22 @@ type CellsPaintParams = {
 /** Result of `cells.paint`. */
 type CellsPaintResult = Record<string, any>;
 
+/** Parameters of `cells.paint_stroke`. */
+type CellsPaintStrokeParams = {
+  /** where this segment of the drag starts. */
+  from: [number, number];
+  /** material name (cells.info lists them: sand, water, fire, wall, wood, oil, ...). */
+  material: string;
+  /** cells. Range: 0 .. 256. Integer. */
+  radius?: number;
+  /** where it ends. */
+  to: [number, number];
+  /** what the coordinates are: cell indices (default) or world meters. */
+  units?: "cells" | "m";
+};
+/** Result of `cells.paint_stroke`. */
+type CellsPaintStrokeResult = Record<string, any>;
+
 /** Parameters of `cells.read`. */
 type CellsReadParams = {
   /** cell or point. */
@@ -207,19 +230,97 @@ type CellsReadParams = {
 /** Result of `cells.read`. */
 type CellsReadResult = Record<string, any>;
 
+/** Parameters of `cells.set_control`. */
+type CellsSetControlParams = {
+  /** Range: 0 .. 15. Integer. */
+  channel: number;
+  /** Range: 0.0 .. 1.0. */
+  value: number;
+};
+/** Result of `cells.set_control`. */
+type CellsSetControlResult = Record<string, any>;
+
+/** Parameters of `cells.set_direction`. */
+type CellsSetDirectionParams = {
+  /** where a pump/conveyor moves what it carries. */
+  direction: "up" | "right" | "down" | "left";
+  /** cell (or one corner). */
+  from: [number, number];
+  /** opposite corner (optional). */
+  to?: [number, number];
+  /** what the coordinates are: cell indices (default) or world meters. */
+  units?: "cells" | "m";
+};
+/** Result of `cells.set_direction`. */
+type CellsSetDirectionResult = Record<string, any>;
+
+/** Parameters of `cells.set_humidity`. */
+type CellsSetHumidityParams = {
+  /** one corner. */
+  from: [number, number];
+  /** Range: 0.0 .. 1.0. */
+  humidity: number;
+  /** opposite corner. */
+  to: [number, number];
+  /** what the coordinates are: cell indices (default) or world meters. */
+  units?: "cells" | "m";
+};
+/** Result of `cells.set_humidity`. */
+type CellsSetHumidityResult = Record<string, any>;
+
+/** Parameters of `cells.set_optimization`. */
+type CellsSetOptimizationParams = {
+  optimization?: "off" | "light" | "medium" | "strong" | "ultra";
+  /** Range: 0 .. 256. Integer. */
+  threads?: number;
+};
+/** Result of `cells.set_optimization`. */
+type CellsSetOptimizationResult = Record<string, any>;
+
 /** Parameters of `cells.set_phases`. */
 type CellsSetPhasesParams = {
   electricity?: boolean;
   heat?: boolean;
+  humidity?: boolean;
   levels?: boolean;
+  machines?: boolean;
   movement?: boolean;
   pressure?: boolean;
   reactions?: boolean;
+  rules?: boolean;
   /** Range: 0 .. 8. Integer. */
   ticks_per_step?: number;
 };
 /** Result of `cells.set_phases`. */
 type CellsSetPhasesResult = Record<string, any>;
+
+/** Parameters of `cells.set_pressure`. */
+type CellsSetPressureParams = {
+  /** Units: atm. Range: 0.0 .. 1000.0. */
+  atm: number;
+  /** one corner. */
+  from: [number, number];
+  /** opposite corner. */
+  to: [number, number];
+  /** what the coordinates are: cell indices (default) or world meters. */
+  units?: "cells" | "m";
+};
+/** Result of `cells.set_pressure`. */
+type CellsSetPressureResult = Record<string, any>;
+
+/** Parameters of `cells.set_slowness`. */
+type CellsSetSlownessParams = {
+  /** cell (or one corner). */
+  from: [number, number];
+  /** Range: 0 .. 15. Integer. */
+  slowness: number;
+  /** opposite corner (optional). */
+  to?: [number, number];
+  /** what the coordinates are: cell indices (default) or world meters. */
+  units?: "cells" | "m";
+};
+/** Result of `cells.set_slowness`. */
+type CellsSetSlownessResult = Record<string, any>;
 
 /** Parameters of `cells.set_temperature`. */
 type CellsSetTemperatureParams = {
@@ -1000,16 +1101,22 @@ type SceneCreateEntityParams = {
       heat_speed?: number;
       /** cells up. Range: 8.0 .. 2048.0. Integer. */
       height?: number;
+      /** water soaks into porous cells and dries out. */
+      humidity?: boolean;
       /** connected liquids even out their levels. */
       levels?: boolean;
+      /** pumps, conveyors, turbines, reactor parts, decay. */
+      machines?: boolean;
       /** material set. */
       materials?: "standard";
       /** powders fall, liquids spread, gases rise. */
       movement?: boolean;
       /** gas flows from high to low pressure. */
       pressure?: boolean;
-      /** phase changes, burning and reaction rules. */
+      /** phase changes and burning. */
       reactions?: boolean;
+      /** contact rules: reactions between neighbouring materials. */
+      rules?: boolean;
       /** seed of the random choices (same seed, same world). Range: 0.0 .. 2147483647.0. Integer. */
       seed?: number;
       /** cell ticks per physics step; 0 = paused. Range: 0.0 .. 8.0. Integer. */
@@ -1382,16 +1489,22 @@ type SceneSetParams = {
       heat_speed?: number;
       /** cells up. Range: 8.0 .. 2048.0. Integer. */
       height?: number;
+      /** water soaks into porous cells and dries out. */
+      humidity?: boolean;
       /** connected liquids even out their levels. */
       levels?: boolean;
+      /** pumps, conveyors, turbines, reactor parts, decay. */
+      machines?: boolean;
       /** material set. */
       materials?: "standard";
       /** powders fall, liquids spread, gases rise. */
       movement?: boolean;
       /** gas flows from high to low pressure. */
       pressure?: boolean;
-      /** phase changes, burning and reaction rules. */
+      /** phase changes and burning. */
       reactions?: boolean;
+      /** contact rules: reactions between neighbouring materials. */
+      rules?: boolean;
       /** seed of the random choices (same seed, same world). Range: 0.0 .. 2147483647.0. Integer. */
       seed?: number;
       /** cell ticks per physics step; 0 = paused. Range: 0.0 .. 8.0. Integer. */
@@ -1801,12 +1914,20 @@ interface KinexCommands {
   "audio.set_reverb": { params: AudioSetReverbParams; result: AudioSetReverbResult };
   "audio.set_volume": { params: AudioSetVolumeParams; result: AudioSetVolumeResult };
   "audio.stop": { params: AudioStopParams; result: AudioStopResult };
+  "cells.build_preset": { params: CellsBuildPresetParams; result: CellsBuildPresetResult };
   "cells.erase": { params: CellsEraseParams; result: CellsEraseResult };
   "cells.fill": { params: CellsFillParams; result: CellsFillResult };
   "cells.info": { params: CellsInfoParams; result: CellsInfoResult };
   "cells.paint": { params: CellsPaintParams; result: CellsPaintResult };
+  "cells.paint_stroke": { params: CellsPaintStrokeParams; result: CellsPaintStrokeResult };
   "cells.read": { params: CellsReadParams; result: CellsReadResult };
+  "cells.set_control": { params: CellsSetControlParams; result: CellsSetControlResult };
+  "cells.set_direction": { params: CellsSetDirectionParams; result: CellsSetDirectionResult };
+  "cells.set_humidity": { params: CellsSetHumidityParams; result: CellsSetHumidityResult };
+  "cells.set_optimization": { params: CellsSetOptimizationParams; result: CellsSetOptimizationResult };
   "cells.set_phases": { params: CellsSetPhasesParams; result: CellsSetPhasesResult };
+  "cells.set_pressure": { params: CellsSetPressureParams; result: CellsSetPressureResult };
+  "cells.set_slowness": { params: CellsSetSlownessParams; result: CellsSetSlownessResult };
   "cells.set_temperature": { params: CellsSetTemperatureParams; result: CellsSetTemperatureResult };
   "cells.stats": { params: CellsStatsParams; result: CellsStatsResult };
   "cells.step": { params: CellsStepParams; result: CellsStepResult };
@@ -2004,6 +2125,13 @@ declare namespace kinex {
   /** `cells.*` commands (docs/api/cells.md). */
   const cells: {
     /**
+     * Replace the running cells with a ready-made scene ("reactor": the rea-box reactor plant, "small-reactor": a small reactor loop). The CellWorld2D takes the preset's size, cell size and heat speed (through scene.set: saved and undoable; undo gives an empty world of the old size). Not undoable as cells.
+     *
+     * Effects: physics.write, scene.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/cells.md
+     */
+    build_preset(params: CellsBuildPresetParams): CellsBuildPresetResult;
+    /**
      * Erase cells (make them air) with a round brush at a cell or a world point. Not undoable.
      *
      * Effects: physics.write. Undoable: no.
@@ -2032,19 +2160,69 @@ declare namespace kinex {
      */
     paint(params: CellsPaintParams): CellsPaintResult;
     /**
-     * What is in a cell (by cell or world point): material, temperature (K), gas pressure (atm).
+     * Paint along a drag from `from` to `to` with a round brush: pumps and conveyors painted this way face along the drag (draw right, then up: the corner turns up). Call it per drag segment. Not undoable.
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/cells.md
+     */
+    paint_stroke(params: CellsPaintStrokeParams): CellsPaintStrokeResult;
+    /**
+     * What is in a cell (by cell or world point): material, temperature (K), pressure (atm: gas pressure, or the weight of the liquid/powder above), humidity (0..1), radiation, and for pumps/conveyors the direction and what they carry.
      *
      * Effects: none (read-only). Undoable: no.
      * @throws {KinexCommandError} see docs/api/cells.md
      */
     read(params: CellsReadParams): CellsReadResult;
     /**
-     * Turn parts of the cell tick on or off (movement, liquid levels, gas pressure, heat, electricity, reactions = phase changes + burning + reaction rules) and set ticks per physics step (0 = paused). Edits the CellWorld2D component through scene.set: saved with the scene, undoable.
+     * Set a machine control channel (0..15), e.g. how far the control rods of a reactor are in (0 = out, 1 = fully in). Returns the energy made by turbines so far. Not undoable.
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/cells.md
+     */
+    set_control(params: CellsSetControlParams): CellsSetControlResult;
+    /**
+     * Turn pumps/conveyors (directional cells) in a cell or a rectangle (`to` optional) to face up/right/down/left. Not undoable.
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/cells.md
+     */
+    set_direction(params: CellsSetDirectionParams): CellsSetDirectionResult;
+    /**
+     * Set the humidity (0 = dry, 1 = soaked) of every cell in a rectangle. Not undoable.
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/cells.md
+     */
+    set_humidity(params: CellsSetHumidityParams): CellsSetHumidityResult;
+    /**
+     * How hard the cell world works (project setting, saved by project.save, undoable): optimization off | light (default: quiet 16x16 tiles sleep, the same result bit for bit) | medium | strong | ultra (heat, humidity, pressure and liquid levels are computed less often: faster, but it may change behaviour a little - shown as "может немного влиять на поведение"); threads for gas pressure and heat (0 = all cores, the result is the same for any count). Works without a running world.
+     *
+     * Effects: project.write. Undoable: yes.
+     * @deprecated Not callable from scripts: needs effect 'project.write', which scripts can never have (EffectDenied).
+     * @throws {KinexCommandError} see docs/api/cells.md
+     */
+    set_optimization(params?: CellsSetOptimizationParams): CellsSetOptimizationResult;
+    /**
+     * Turn parts of the cell tick on or off (movement, liquid levels, gas pressure, heat, electricity, reactions = phase changes + burning, rules = contact reactions between materials, humidity, machines = pumps, conveyors, turbines, reactor parts) and set ticks per physics step (0 = paused). Edits the CellWorld2D component through scene.set: saved with the scene, undoable.
      *
      * Effects: scene.write. Undoable: no.
      * @throws {KinexCommandError} see docs/api/cells.md
      */
     set_phases(params?: CellsSetPhasesParams): CellsSetPhasesResult;
+    /**
+     * Set the gas pressure (atm) of the gas cells in a rectangle (other cells are left alone). Not undoable.
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/cells.md
+     */
+    set_pressure(params: CellsSetPressureParams): CellsSetPressureResult;
+    /**
+     * Speed of carriers (pumps, conveyors) in a cell or a rectangle: they move every slowness+1 ticks (0 = one cell per tick). Not undoable.
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/cells.md
+     */
+    set_slowness(params: CellsSetSlownessParams): CellsSetSlownessResult;
     /**
      * Set the temperature of every cell in a rectangle (corners included). Hot gas has higher pressure (p = n T), so this is also how to make a pressure field. Not undoable.
      *

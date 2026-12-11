@@ -3,7 +3,8 @@
 //   <dir>/kinex.project.json  {"format":"kinex.project","version":1,"name":..,
 //                              "seed":..,"main_scene":"scenes/main","physics_hz":60,
 //                              "physics_backend":"box2d",  (optional; absent = engine default)
-//                              "splash":{...}}             (optional; engine/splash/splash.h)
+//                              "splash":{...},             (optional; engine/splash/splash.h)
+//                              "cells":{"threads":0,"optimization":"light"}}  (optional; cell world speed)
 //   <dir>/scenes/main/        scene folder (see serialize_json.h)
 #pragma once
 
@@ -29,6 +30,12 @@ struct Project {
   // "Made with Kinex" splash settings (engine/splash/splash.h); null = engine defaults.
   // Validated on load; written to the file only when set.
   nlohmann::json splash;
+  // Cell world (CellWorld2D) speed: threads for gas pressure and heat (0 = all cores; the
+  // result is the same for any value) and the optimization mode 0 off, 1 light (default,
+  // exact), 2 medium, 3 strong, 4 ultra (2..4 change behaviour a little). Written to the
+  // file only when not the defaults.
+  int cells_threads = 0;
+  int cells_optimization = 1;
 };
 
 inline constexpr const char* kProjectFileName = "kinex.project.json";

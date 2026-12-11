@@ -7,7 +7,7 @@ out of date. The guide is [`docs/scripting.md`](../scripting.md); TypeScript/Jav
 | Group | Commands |
 |---|---|
 | [`audio`](audio.md) | `list_voices`, `play`, `play_at`, `set_bus_volume`, `set_reverb`, `set_volume`, `stop` |
-| [`cells`](cells.md) | `erase`, `fill`, `info`, `paint`, `read`, `set_phases`, `set_temperature`, `stats`, `step` |
+| [`cells`](cells.md) | `build_preset`, `erase`, `fill`, `info`, `paint`, `paint_stroke`, `read`, `set_control`, `set_direction`, `set_humidity`, `set_optimization`, `set_phases`, `set_pressure`, `set_slowness`, `set_temperature`, `stats`, `step` |
 | [`input`](input.md) | `action`, `bind`, `bindings`, `gamepad`, `inject`, `key`, `keys`, `mouse`, `record`, `state`, `touches` |
 | [`journal`](journal.md) | `read`, `redo`, `undo`, `why` |
 | [`layer`](layer.md) | `delete`, `list`, `set` |
