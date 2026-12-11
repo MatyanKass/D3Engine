@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -11,7 +12,6 @@
 #include <utility>
 #include <vector>
 
-#include "core/clock.h"
 #include "core/log.h"
 #include "audio/engine.h"
 #include "platform/window_sdl.h"
@@ -19,10 +19,12 @@
 #include "render2d/light2d.h"
 #include "render2d/render2d.h"
 #include "runtime/shot.h"
+#include "runtime/sim_pacer.h"
 #include "runtime/world.h"
 #include "scene/project.h"
 #include "splash/splash.h"
 #include "splash/splash_draw.h"
+#include "ui/ui_draw.h"
 #include "subcommands.h"
 
 namespace kinex_cli {
@@ -62,6 +64,15 @@ d3::splash::Settings project_splash(const d3::Project& p) {
   if (p.splash.is_object() && !d3::splash::apply_json(p.splash, s, err))
     std::fprintf(stderr, "kinex: splash settings: %s (using the defaults)\n", err.c_str());
   return s;
+}
+
+// Busy-waits `ms` milliseconds: the artificial per-step cost of `kinex run --sim-cost-ms` (testing).
+void burn_ms(double ms) {
+  if (!(ms > 0.0)) return;
+  const auto until = std::chrono::steady_clock::now() + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                                                            std::chrono::duration<double, std::milli>(ms));
+  while (std::chrono::steady_clock::now() < until) {
+  }
 }
 
 bool parse_seconds(const char* s, double& out) {
@@ -175,6 +186,7 @@ int cmd_run(int argc, char** argv) {
   int win_w = 1280, win_h = 720;
   bool no_splash = false;
   int fps_cap = 0;  // 0 = as fast as present allows (vsync)
+  double sim_cost_ms = 0.0;  // testing: artificial wall time added to every fixed step
   for (int i = 1; i < argc; ++i) {
     const std::string_view a = argv[i];
     if (a == "--validation") validation = true;
@@ -184,6 +196,12 @@ int cmd_run(int argc, char** argv) {
         return std::fprintf(stderr, "kinex run: bad --fps (30, 60, 120, ... or 0)\n"), 2;
     }
     else if (a == "--report") report = true;
+    else if (a == "--sim-cost-ms" && i + 1 < argc) {
+      char* end = nullptr;
+      sim_cost_ms = std::strtod(argv[++i], &end);
+      if (!end || *end != '\0' || !(sim_cost_ms >= 0.0) || sim_cost_ms > 1000.0)
+        return std::fprintf(stderr, "kinex run: bad --sim-cost-ms (0..1000)\n"), 2;
+    }
     else if (a == "--no-vsync") vsync = false;
     else if (a == "--no-audio") audio = false;
     else if (a == "--width" && i + 1 < argc) {
@@ -202,7 +220,7 @@ int cmd_run(int argc, char** argv) {
   if (dir.empty()) {
     std::fprintf(stderr,
                  "usage: kinex run <project_dir> [--light g2d|raypath] [--validation] [--frames N] [--report] "
-                 "[--no-vsync] [--width W] [--height H] [--no-splash] [--fps 30|60|120]\n");
+                 "[--no-vsync] [--width W] [--height H] [--no-splash] [--fps 30|60|120] [--sim-cost-ms MS]\n");
 
     return 2;
   }
@@ -229,7 +247,16 @@ int cmd_run(int argc, char** argv) {
   renderer.set_asset_root(world.project().dir);
   renderer.set_vsync(vsync);
   auto light = d3::make_light2d(light_name, renderer);
-  d3::FixedClock clock(world.project().physics_hz);
+  // Fixed steps get a wall-time budget per frame (a share of the frame interval of the --fps target,
+  // else the display's refresh rate); what does not fit is dropped: the simulation slows down, the
+  // frames stay smooth (runtime/sim_pacer.h, docs/physics.md).
+  const double refresh = window.refresh_hz();
+  const double target_fps = fps_cap > 0 ? double(fps_cap) : refresh > 0.0 ? refresh : 60.0;
+  d3::SimPacer pacer(world.project().physics_hz, d3::sim_step_budget_s(target_fps));
+  d3::Log::info("simulation: {:g} Hz, step budget {:.1f} ms per frame ({:.0f} FPS target){}", world.project().physics_hz,
+                pacer.budget_s() * 1000.0, target_fps,
+                sim_cost_ms > 0 ? std::format(", --sim-cost-ms {:g} (testing)", sim_cost_ms) : std::string());
+  double slowed_since = 0.0;  // game time (since the splash) when the current slowdown began
   auto last = std::chrono::steady_clock::now();
   d3::Frame2D frame;
   Timing t_frame, t_build, t_script, t_physics, t_wait, t_pre, t_record, t_cpu, t_gpu, t_gpu_light, t_gpu_g2d;
@@ -288,10 +315,26 @@ int cmd_run(int argc, char** argv) {
     } else {
       since_splash += dt;
     }
-    for (int s = splash ? 0 : clock.steps_for(dt); s > 0; --s) {
-      world.step();
-      script_ms += world.step_timing().script_ms;
-      physics_ms += world.step_timing().physics_ms;
+    if (!splash) {  // fixed steps within the frame's budget (runtime/sim_pacer.h)
+      const bool was_slowed = pacer.slowed();
+      pacer.begin_frame(dt);
+      const auto ts = clk::now();
+      int ran = 0;
+      while (pacer.may_step(ran, ms_since(ts) / 1000.0)) {
+        world.step();
+        burn_ms(sim_cost_ms);
+        script_ms += world.step_timing().script_ms;
+        physics_ms += world.step_timing().physics_ms;
+        ++ran;
+      }
+      if (pacer.end_frame(ran)) {
+        slowed_since = since_splash;
+        d3::Log::info("simulation slowed down: {:.0f}% of real time over the last {:.1f} s (step budget {:.1f} ms "
+                      "per frame); the frames stay smooth, the notice is shown",
+                      pacer.window_ratio() * 100.0, d3::SimPacer::kWindowS, pacer.budget_s() * 1000.0);
+      } else if (was_slowed && !pacer.slowed()) {
+        d3::Log::info("simulation back at full speed after {:.1f} s", since_splash - slowed_since);
+      }
     }
     int w = 0, h = 0;
     window.drawable_size(w, h);
@@ -305,6 +348,7 @@ int cmd_run(int argc, char** argv) {
     } else if (w > 0 && h > 0) {
       world.build_frame(frame, *light, w, h, &renderer, false);
       d3::splash::append_game_fade_in(splash_settings, since_splash, w, h, frame);
+      if (pacer.slowed()) d3::append_sim_slowed_overlay(frame, w, h);  // top-right, over the game
     }
     const double build_ms = ms_since(tb);
     const auto r = renderer.present(*shown, w, h);
@@ -391,6 +435,13 @@ int cmd_run(int argc, char** argv) {
     std::fprintf(stderr,
                  "  build = scene -> sprites + light scene; light = recording the light pass; record = sprite pass,"
                  " blit, submit, present; wait = previous frame's fence + acquire\n");
+    const d3::SimPacer::Totals& st = pacer.totals();
+    const std::string cost = sim_cost_ms > 0 ? std::format(", --sim-cost-ms {:g}", sim_cost_ms) : std::string();
+    std::fprintf(stderr,
+                 "  simulation: slowed in %.1f%% of game frames, effective speed %.1f%% of real time (%llu steps in "
+                 "%.2f s, %.2f s dropped; step budget %.1f ms per frame at %.0f FPS%s)\n",
+                 st.slowed_share() * 100.0, st.speed() * 100.0, static_cast<unsigned long long>(st.steps), st.real_s,
+                 st.dropped_s, pacer.budget_s() * 1000.0, target_fps, cost.c_str());
     if (const std::string le = light->last_error(); !le.empty())
       std::fprintf(stderr, "  light error: %s\n", le.c_str());
   }

@@ -1,6 +1,7 @@
 // Text and UI quads. See ui_draw.h.
 #include "ui/ui_draw.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "core/log.h"
@@ -81,6 +82,26 @@ void append_ui_label(Frame2D& frame, const std::string& str, float x, float y, f
   push_rect(frame.ui, tex, f.white_uv(), x - pad, y - pad * 0.5f, l.width + 2 * pad, l.height + pad,
             {0.0f, 0.0f, 0.0f, 0.6f});
   push_text_screen(frame.ui, tex, l, std::round(x), std::round(y), color);
+}
+
+float sim_slowed_text_px(int height) { return std::max(11.0f, 19.0f * float(height) / 1080.0f); }
+
+void append_sim_slowed_overlay(Frame2D& frame, int width, int height) {
+  if (width <= 0 || height <= 0) return;
+  const text::FontAtlas& f = text::default_font();
+  const float size = sim_slowed_text_px(height);
+  const float margin = std::round(size * 0.8f);  // screen edge -> backing
+  const float pad_x = std::round(size * 0.6f), pad_y = std::round(size * 0.35f);
+  const float max_w = float(width) - 2.0f * (margin + pad_x);
+  const vec2 one_line = text::measure_text(f, kSimSlowedText, size, 0.0f);
+  text::TextLayout l;
+  text::layout_text(f, kSimSlowedText, size, text::Align::Right, one_line.x > max_w ? std::max(1.0f, max_w) : 0.0f, l);
+  const std::string tex = text::font_texture_key("");
+  const float x = std::round(float(width) - margin - pad_x - l.width);
+  const float y = std::round(margin + pad_y);
+  push_rect(frame.ui, tex, f.white_uv(), x - pad_x, y - pad_y, l.width + 2 * pad_x, l.height + 2 * pad_y,
+            {0.04f, 0.04f, 0.06f, 0.62f});
+  push_text_screen(frame.ui, tex, l, x, y, {1.0f, 0.93f, 0.78f, 1.0f});
 }
 
 void append_text_and_ui(const Scene& scene, const std::filesystem::path& root, Frame2D& frame, int width, int height) {

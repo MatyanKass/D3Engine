@@ -4,8 +4,11 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -289,6 +292,102 @@ TEST_CASE("text_glyphs_batch_and_gpu_time_1080p") {
                                     << " ms");
   std::printf("text_perf: base %.4f ms, 2000 glyphs %.4f ms, cost %.4f ms (1920x1080)\n", t_base, t_text, cost);
   if (t_base > 0) CHECK(cost < 0.3);
+  light.reset();
+  rr.shutdown();
+}
+
+TEST_CASE("sim_slowed_overlay_has_every_cyrillic_glyph") {
+  const text::FontAtlas& f = text::default_font();
+  const std::vector<int> cps = text::utf8_decode(kSimSlowedText);
+  int visible = 0, cyrillic = 0;
+  for (int cp : cps) {
+    CHECK_MESSAGE(f.has(cp), "no glyph for U+" << std::hex << cp);
+    visible += cp != ' ';
+    cyrillic += cp >= 0x400 && cp <= 0x45F;
+  }
+  CHECK(cyrillic == 71);
+  for (const auto& [w, h] : {std::pair{1920, 1080}, std::pair{1280, 720}, std::pair{3840, 2160}, std::pair{480, 800}}) {
+    Frame2D fr;
+    append_sim_slowed_overlay(fr, w, h);
+    REQUIRE(fr.ui.size() == std::size_t(visible) + 1);  // backing + one quad per visible character
+    const SpriteDraw& back = fr.ui[0];
+    CHECK_FALSE(back.sdf);
+    CHECK(back.color.w > 0.3f);
+    CHECK(back.color.w < 0.9f);  // semi-transparent
+    const float bx1 = back.pos.x + back.size.x * 0.5f, by0 = back.pos.y - back.size.y * 0.5f;
+    CHECK(bx1 < float(w));
+    CHECK(bx1 > float(w) - 0.03f * float(w) - 20.0f);  // small margin at the right edge
+    CHECK(by0 > 0.0f);
+    CHECK(by0 < 0.03f * float(h) + 10.0f);  // and at the top
+    for (std::size_t i = 1; i < fr.ui.size(); ++i) {
+      const SpriteDraw& g = fr.ui[i];
+      CHECK(g.sdf);
+      CHECK(g.image == text::font_texture_key(""));
+      CHECK(g.pos.x - g.size.x * 0.5f >= back.pos.x - back.size.x * 0.5f);  // inside the backing
+      CHECK(g.pos.x + g.size.x * 0.5f <= bx1);
+      CHECK(g.pos.y + g.size.y * 0.5f <= back.pos.y + back.size.y * 0.5f);
+    }
+    if (w == 1920) {
+      CHECK(sim_slowed_text_px(h) == doctest::Approx(19.0f));
+      CHECK(back.size.y < 40.0f);  // one line at 1080p
+      CHECK(back.pos.x - back.size.x * 0.5f > 960.0f);  // right half
+    }
+  }
+}
+
+TEST_CASE("sim_slowed_overlay_renders_top_right_png") {
+  // A real game frame (the sandbox: sand/water cells; the UI demo without D3 Physics) with and
+  // without the notice, rendered headless at 1080p.
+  World world;
+  std::string err;
+  if (!world.open(fs::path(KINEX_SOURCE_DIR) / "templates" / "sandbox", err)) REQUIRE_MESSAGE(world.open(kDemo, err), err);
+  for (int i = 0; i < 30; ++i) world.step();
+  Renderer2D rr;
+  REQUIRE_MESSAGE(rr.init_headless(false, err), err);
+  auto light = make_light2d("g2d", rr);
+  constexpr int W = 1920, H = 1080;
+  Frame2D f;
+  world.build_frame(f, *light, W, H, &rr, true);
+  std::vector<std::uint8_t> plain, rgba;
+  REQUIRE(rr.render_offscreen(f, W, H, plain));
+  const std::size_t game_ui = f.ui.size();
+  append_sim_slowed_overlay(f, W, H);
+  REQUIRE(f.ui.size() > game_ui + 1);
+  const SpriteDraw back = f.ui[game_ui];
+  REQUIRE(rr.render_offscreen(f, W, H, rgba));
+  const char* dir = std::getenv("KINEX_TEST_PNG_DIR");
+  const fs::path out = (dir && *dir ? fs::path(dir) : fs::temp_directory_path()) / "kinex_sim_slowed_overlay.png";
+  REQUIRE(write_png(out, rgba, W, H, err));
+  MESSAGE("slowdown notice frame: " << out.string());
+  // Inside the backing: warm-white glyph pixels, and the rest darker than the game alone.
+  const int x0 = int(back.pos.x - back.size.x * 0.5f) + 1, x1 = int(back.pos.x + back.size.x * 0.5f) - 1;
+  const int y0 = int(back.pos.y - back.size.y * 0.5f) + 1, y1 = int(back.pos.y + back.size.y * 0.5f) - 1;
+  CHECK(x0 > W / 2);
+  CHECK(y0 < 40);
+  CHECK(x1 > W - 60);
+  int text_px = 0, darker = 0, other = 0;
+  for (int y = y0; y < y1; ++y)
+    for (int x = x0; x < x1; ++x) {
+      const std::size_t i = (std::size_t(y) * W + std::size_t(x)) * 4;
+      if (rgba[i] > 220 && rgba[i + 1] > 205 && rgba[i + 2] > 160) {
+        ++text_px;
+        continue;
+      }
+      ++other;
+      const int now = rgba[i] + rgba[i + 1] + rgba[i + 2], before = plain[i] + plain[i + 1] + plain[i + 2];
+      darker += now < before || before < 60;  // darkened (or already near black)
+    }
+  CHECK(text_px > 1500);
+  CHECK(darker > other * 9 / 10);
+  // Outside the backing the frame is unchanged.
+  int changed = 0;
+  for (int y = 0; y < H; y += 3)
+    for (int x = 0; x < W; x += 3) {
+      if (x >= x0 - 2 && x <= x1 + 2 && y >= y0 - 2 && y <= y1 + 2) continue;
+      const std::size_t i = (std::size_t(y) * W + std::size_t(x)) * 4;
+      changed += rgba[i] != plain[i] || rgba[i + 1] != plain[i + 1] || rgba[i + 2] != plain[i + 2];
+    }
+  CHECK(changed < (W / 3) * (H / 3) / 100);  // (a light backend may vary a little between renders)
   light.reset();
   rr.shutdown();
 }
