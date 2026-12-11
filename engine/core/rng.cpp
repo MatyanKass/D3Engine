@@ -1,6 +1,7 @@
 #include "core/rng.h"
 
 namespace d3 {
+inline namespace kinex {
 
 Rng::Rng(std::uint64_t seed) {
   state_ = 0;
@@ -27,4 +28,5 @@ double Rng::next_double() {
   return static_cast<double>((hi << 26) | lo) * (1.0 / 9007199254740992.0);
 }
 
+}  // namespace kinex
 }  // namespace d3

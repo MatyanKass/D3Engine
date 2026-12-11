@@ -5,6 +5,9 @@
 #include <cstdint>
 
 namespace d3 {
+// Own inline namespace: D3 Physics and D3 Graphics have a different d3::Rng (d3/core/math.h).
+// Same name in two libraries of one program = ODR clash (LNK2005 once both are linked).
+inline namespace kinex {
 
 class Rng {
  public:
@@ -23,4 +26,5 @@ class Rng {
   static constexpr std::uint64_t kInc = 1442695040888963407ull;
 };
 
+}  // namespace kinex
 }  // namespace d3
