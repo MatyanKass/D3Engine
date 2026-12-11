@@ -43,6 +43,15 @@ if(KINEX_BUILD_TESTS)
   set(CMAKE_POLICY_VERSION_MINIMUM "${_kinex_saved_pvm}")
 endif()
 
+# stb (public domain / MIT): stb_truetype for text (engine/text). Header-only, pinned by
+# commit (stb has no release tags); local mirror: FETCHCONTENT_SOURCE_DIR_STB.
+FetchContent_Declare(stb
+  GIT_REPOSITORY https://github.com/nothings/stb.git
+  GIT_TAG 6b5799bae8a1fe3792691ef4b72ae26434c3e799)
+FetchContent_MakeAvailable(stb)
+kinex_verify_dep(stb "${stb_SOURCE_DIR}" 6b5799bae8a1fe3792691ef4b72ae26434c3e799)
+set(KINEX_STB_DIR "${stb_SOURCE_DIR}")
+
 # --- Runtime (task E4) ----------------------------------------------------------
 # Tags verified with `git ls-remote` on 2026-12-03.
 if(KINEX_WITH_SDL3)

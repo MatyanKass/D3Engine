@@ -16,6 +16,7 @@
 #include "scene/project.h"
 #include "scene/scene.h"
 #include "scene/serialize_json.h"
+#include "ui/ui.h"
 
 namespace d3 {
 
@@ -173,6 +174,7 @@ std::vector<Contact2> Sim::step(double dt) {
   // Input first: scripts react to this step's keys/clicks before the world moves.
   input_events_.clear();
   input_->begin_step(steps_ + 1, &input_events_);
+  update_ui(*ctx_->scene, *input_, ui_capture_, input_events_);  // buttons: hover, press, UiClick
   for (const ScriptInputEvent& e : input_events_) vm_->fire_event(e.name, e.args);
   const auto t0b = clk::now();
   physics_->step(dt);

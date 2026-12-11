@@ -12,6 +12,7 @@
 #include "core/paths.h"
 #include "d3/graphics/vk_context.h"
 #include "render2d/image_io.h"
+#include "text/font.h"
 #include "sprite_frag.h"
 #include "sprite_vert.h"
 
@@ -389,6 +390,7 @@ struct Renderer2D::Impl {
   // for the GPU queue, which must not happen in the middle of building a frame.
   void prewarm_textures(const Frame2D& frame) {
     for (const SpriteDraw& s : frame.sprites) texture_for(s.image);
+    for (const SpriteDraw& s : frame.ui) texture_for(s.image);
   }
 
   Tex* add_texture(const std::string& key, int w, int h, const std::vector<std::uint8_t>& rgba) {
@@ -477,7 +479,12 @@ struct Renderer2D::Impl {
     std::string err;
     int w = 0, h = 0;
     std::vector<std::uint8_t> px;
-    if (asset_root && !asset_root->empty() && resolve_inside(*asset_root, image, full, err) &&
+    if (std::string font; text::is_font_texture_key(image, font)) {  // a glyph atlas (engine/text)
+      if (const text::FontAtlas* f = text::font_by_name(font, asset_root ? *asset_root : std::filesystem::path(), err)) {
+        if (Tex* t = add_texture(image, f->width(), f->height(), f->rgba())) return t;
+        err = tex_error;
+      }
+    } else if (asset_root && !asset_root->empty() && resolve_inside(*asset_root, image, full, err) &&
         load_image_rgba8(full, w, h, px, err)) {
       if (Tex* t = add_texture(image, w, h, px)) return t;
       err = tex_error;
@@ -506,13 +513,16 @@ struct Renderer2D::Impl {
   }
 
   // Records the sprite pass into cmd; the target ends in TRANSFER_SRC_OPTIMAL.
+  // World sprites (sorted by layer, camera view), then the UI list (screen pixels, in order).
   void record_pass(const Frame2D& frame, int W, int H) {
     // Sort by layer (stable: equal layers keep submission order).
     std::vector<const SpriteDraw*> order;
-    order.reserve(frame.sprites.size());
+    order.reserve(frame.sprites.size() + frame.ui.size());
     for (const SpriteDraw& s : frame.sprites) order.push_back(&s);
     std::stable_sort(order.begin(), order.end(),
                      [](const SpriteDraw* a, const SpriteDraw* b) { return a->layer < b->layer; });
+    const std::size_t n_world = order.size();
+    for (const SpriteDraw& s : frame.ui) order.push_back(&s);
 
     std::vector<Tex*> tex(order.size());
     for (std::size_t i = 0; i < order.size(); ++i) tex[i] = texture_for(order[i]->image);
@@ -521,10 +531,12 @@ struct Renderer2D::Impl {
     auto* out = static_cast<GpuInst*>(inst_buf.mapped);
     for (std::size_t i = 0; i < order.size(); ++i) {
       const SpriteDraw& s = *order[i];
+      // UI quads live in Y-down pixels: a negative height keeps their images upright.
+      const float h = i < n_world ? s.size.y : -s.size.y;
       out[i] = GpuInst{{s.pos.x, s.pos.y, s.rot, 0.0f},
-                       {s.size.x, s.size.y, 0.0f, 0.0f},
+                       {s.size.x, h, s.sdf ? 1.0f : 0.0f, 0.0f},
                        {s.color.x, s.color.y, s.color.z, s.color.w},
-                       {0.0f, 0.0f, 1.0f, 1.0f}};
+                       {s.uv.x, s.uv.y, s.uv.z, s.uv.w}};
     }
     if (!order.empty()) vmaFlushAllocation(ctx.allocator, inst_buf.alloc, 0, VK_WHOLE_SIZE);
 
@@ -541,27 +553,40 @@ struct Renderer2D::Impl {
     VkRect2D sc{{0, 0}, {uint32_t(W), uint32_t(H)}};
     vkCmdSetViewport(cmd, 0, 1, &vpt);
     vkCmdSetScissor(cmd, 0, 1, &sc);
+    stats.draws = 0;
     if (!order.empty()) {
+      vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &set_inst, 0, nullptr);
+      VkPipeline bound = VK_NULL_HANDLE;
+      Tex* bound_tex = nullptr;
+      auto draw_range = [&](std::size_t from, std::size_t to, const PushConstants& pc) {
+        if (from >= to) return;
+        vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof pc, &pc);
+        std::size_t i = from;
+        while (i < to) {
+          std::size_t j = i + 1;
+          while (j < to && tex[j] == tex[i] && order[j]->blend == order[i]->blend) ++j;
+          VkPipeline p = order[i]->blend == Blend2D::Add ? pipe_add : pipe_alpha;
+          if (p != bound) {
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
+            bound = p;
+          }
+          if (tex[i] != bound_tex) {
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 1, 1, &tex[i]->set, 0, nullptr);
+            bound_tex = tex[i];
+          }
+          vkCmdDraw(cmd, 6, uint32_t(j - i), 0, uint32_t(i));
+          ++stats.draws;
+          i = j;
+        }
+      };
       const View2D& v = frame.view;
       const float vh = v.view_height > 1e-6f ? v.view_height : 10.0f;
       const float vw = vh * float(W) / float(H);
-      PushConstants pc{{v.center.x, v.center.y, std::cos(-v.rot), std::sin(-v.rot)}, {2.0f / vw, 2.0f / vh, 0, 0}};
-      vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &set_inst, 0, nullptr);
-      vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof pc, &pc);
-      VkPipeline bound = VK_NULL_HANDLE;
-      std::size_t i = 0;
-      while (i < order.size()) {
-        std::size_t j = i + 1;
-        while (j < order.size() && tex[j] == tex[i] && order[j]->blend == order[i]->blend) ++j;
-        VkPipeline p = order[i]->blend == Blend2D::Add ? pipe_add : pipe_alpha;
-        if (p != bound) {
-          vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
-          bound = p;
-        }
-        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 1, 1, &tex[i]->set, 0, nullptr);
-        vkCmdDraw(cmd, 6, uint32_t(j - i), 0, uint32_t(i));
-        i = j;
-      }
+      draw_range(0, n_world,
+                 PushConstants{{v.center.x, v.center.y, std::cos(-v.rot), std::sin(-v.rot)}, {2.0f / vw, 2.0f / vh, 0, 0}});
+      // Screen space: pixel (0,0) top-left -> NDC (-1,-1); Y grows down.
+      draw_range(n_world, order.size(),
+                 PushConstants{{float(W) * 0.5f, float(H) * 0.5f, 1.0f, 0.0f}, {2.0f / float(W), -2.0f / float(H), 0, 0}});
     }
     vkCmdEndRenderPass(cmd);
   }
@@ -896,8 +921,14 @@ bool Renderer2D::render_offscreen(const Frame2D& frame, int width, int height, s
     m.fail_next_frame = false;
     gfx::fatal("injected failure (debug_fail_next_frame)");
   }
+  if (m.queries) {
+    vkCmdResetQueryPool(m.cmd, m.queries, 0, 3);
+    vkCmdWriteTimestamp(m.cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, m.queries, 0);
+  }
   m.run_pre_passes();
+  if (m.queries) vkCmdWriteTimestamp(m.cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, m.queries, 1);
   m.record_pass(frame, width, height);
+  if (m.queries) vkCmdWriteTimestamp(m.cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, m.queries, 2);
   VkBufferImageCopy region{};
   region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
   region.imageExtent = {uint32_t(width), uint32_t(height), 1};
@@ -924,6 +955,10 @@ bool Renderer2D::render_offscreen(const Frame2D& frame, int width, int height, s
     return false;
   }
   failures_ = 0;
+  if (m.queries) {  // this frame's GPU time (the wait above means it is complete)
+    m.queries_pending = true;
+    m.fetch_queries();
+  }
   vmaInvalidateAllocation(m.ctx.allocator, m.readback_alloc, 0, VK_WHOLE_SIZE);
   rgba.resize(size_t(bytes));
   std::memcpy(rgba.data(), m.readback_ptr, size_t(bytes));

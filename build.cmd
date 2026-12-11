@@ -16,6 +16,7 @@ if exist "%MIRROR%\box2d\CMakeLists.txt" set "DEPS=%DEPS% -DFETCHCONTENT_SOURCE_
 if exist "%MIRROR%\luau\CMakeLists.txt" set "DEPS=%DEPS% -DFETCHCONTENT_SOURCE_DIR_LUAU=%MIRROR%/luau"
 if exist "%MIRROR%\json\CMakeLists.txt" set "DEPS=%DEPS% -DFETCHCONTENT_SOURCE_DIR_NLOHMANN_JSON=%MIRROR%/json"
 if exist "%MIRROR%\doctest\CMakeLists.txt" set "DEPS=%DEPS% -DFETCHCONTENT_SOURCE_DIR_DOCTEST=%MIRROR%/doctest"
+if exist "%MIRROR%\stb\stb_truetype.h" set "DEPS=%DEPS% -DFETCHCONTENT_SOURCE_DIR_STB=%MIRROR%/stb"
 rem English compiler messages: Ninja reads header dependencies from cl /showIncludes, and a
 rem localized prefix (e.g. Russian, OEM code page) recorded none, so header edits did not
 rem rebuild the units that include them (stale objects, ODR breaks in debug).

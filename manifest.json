@@ -2061,6 +2061,69 @@
                   "null"
                 ]
               },
+              "Text": {
+                "additionalProperties": false,
+                "description": "World-space text at the entity (SDF font: sharp at any zoom).",
+                "properties": {
+                  "align": {
+                    "description": "horizontal alignment around the entity position",
+                    "enum": [
+                      "left",
+                      "center",
+                      "right"
+                    ],
+                    "type": "string"
+                  },
+                  "color": {
+                    "description": "RGBA (linear)",
+                    "items": {
+                      "maximum": 1000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  },
+                  "font": {
+                    "description": "empty = default (Inter) or a project .ttf/.otf",
+                    "maxLength": 1024,
+                    "type": "string"
+                  },
+                  "size": {
+                    "description": "em size",
+                    "maximum": 10000.0,
+                    "minimum": 0.001,
+                    "type": "number",
+                    "x-units": "m"
+                  },
+                  "text": {
+                    "description": "UTF-8 text; a newline breaks the line (Latin, Cyrillic)",
+                    "maxLength": 1024,
+                    "type": "string"
+                  },
+                  "valign": {
+                    "description": "vertical alignment around the entity position",
+                    "enum": [
+                      "top",
+                      "middle",
+                      "bottom"
+                    ],
+                    "type": "string"
+                  },
+                  "wrap_width": {
+                    "description": "line width for wrapping; 0 = none",
+                    "maximum": 1000000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "m"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
               "Transform2D": {
                 "additionalProperties": false,
                 "description": "Position, rotation, scale relative to the parent.",
@@ -2100,6 +2163,270 @@
                     "maxItems": 2,
                     "minItems": 2,
                     "type": "array"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "UiButton": {
+                "additionalProperties": false,
+                "description": "Clickable UI button (needs UiRect); scripts get kinex.UiClick(id, name).",
+                "properties": {
+                  "color": {
+                    "description": "background RGBA (normal)",
+                    "items": {
+                      "maximum": 1000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  },
+                  "disabled": {
+                    "description": "ignores clicks, drawn with disabled_color",
+                    "type": "boolean"
+                  },
+                  "disabled_color": {
+                    "description": "background RGBA when disabled",
+                    "items": {
+                      "maximum": 1000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  },
+                  "font": {
+                    "description": "empty = default (Inter) or a project .ttf/.otf",
+                    "maxLength": 1024,
+                    "type": "string"
+                  },
+                  "hover_color": {
+                    "description": "background RGBA under the mouse",
+                    "items": {
+                      "maximum": 1000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  },
+                  "pressed_color": {
+                    "description": "background RGBA while held",
+                    "items": {
+                      "maximum": 1000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  },
+                  "size": {
+                    "description": "label em size",
+                    "maximum": 1000.0,
+                    "minimum": 1.0,
+                    "type": "number",
+                    "x-units": "px"
+                  },
+                  "text": {
+                    "description": "label",
+                    "maxLength": 1024,
+                    "type": "string"
+                  },
+                  "text_color": {
+                    "description": "label RGBA",
+                    "items": {
+                      "maximum": 1000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "UiLayout": {
+                "additionalProperties": false,
+                "description": "Stacks the UI children of this element (vertical or horizontal).",
+                "properties": {
+                  "direction": {
+                    "description": "stack direction",
+                    "enum": [
+                      "vertical",
+                      "horizontal"
+                    ],
+                    "type": "string"
+                  },
+                  "padding": {
+                    "description": "inner margin: left, top, right, bottom",
+                    "items": {
+                      "maximum": 100000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array",
+                    "x-units": "px"
+                  },
+                  "spacing": {
+                    "description": "gap between children",
+                    "maximum": 100000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "px"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "UiPanel": {
+                "additionalProperties": false,
+                "description": "Filled UI rectangle (needs UiRect).",
+                "properties": {
+                  "color": {
+                    "description": "RGBA",
+                    "items": {
+                      "maximum": 1000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "UiRect": {
+                "additionalProperties": false,
+                "description": "Screen-space rectangle of a UI element, relative to the parent UiRect or the screen (pixels, origin top-left, Y down): pos = parent.pos + anchor*parent.size + offset - pivot*size.",
+                "properties": {
+                  "anchor": {
+                    "description": "point of the parent rect, 0..1 (0,0 top-left; 1,1 bottom-right)",
+                    "items": {
+                      "maximum": 10.0,
+                      "minimum": -10.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "offset": {
+                    "description": "shift from the anchor",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": -1000000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array",
+                    "x-units": "px"
+                  },
+                  "pivot": {
+                    "description": "point of this rect put at the anchor, 0..1",
+                    "items": {
+                      "maximum": 10.0,
+                      "minimum": -10.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "size": {
+                    "description": "width, height; 0 = fill the parent on that axis",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array",
+                    "x-units": "px"
+                  },
+                  "visible": {
+                    "description": "false hides it and its children",
+                    "type": "boolean"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "UiText": {
+                "additionalProperties": false,
+                "description": "UI text inside the element's UiRect.",
+                "properties": {
+                  "align": {
+                    "description": "horizontal alignment in the rect",
+                    "enum": [
+                      "left",
+                      "center",
+                      "right"
+                    ],
+                    "type": "string"
+                  },
+                  "color": {
+                    "description": "RGBA",
+                    "items": {
+                      "maximum": 1000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  },
+                  "font": {
+                    "description": "empty = default (Inter) or a project .ttf/.otf",
+                    "maxLength": 1024,
+                    "type": "string"
+                  },
+                  "size": {
+                    "description": "em size",
+                    "maximum": 1000.0,
+                    "minimum": 1.0,
+                    "type": "number",
+                    "x-units": "px"
+                  },
+                  "text": {
+                    "description": "UTF-8 text; a newline breaks the line",
+                    "maxLength": 1024,
+                    "type": "string"
+                  },
+                  "valign": {
+                    "description": "vertical alignment in the rect",
+                    "enum": [
+                      "top",
+                      "middle",
+                      "bottom"
+                    ],
+                    "type": "string"
+                  },
+                  "wrap": {
+                    "description": "wrap lines at the rect width",
+                    "type": "boolean"
                   }
                 },
                 "type": [
@@ -2294,7 +2621,13 @@
               "RigidBody2D",
               "Script",
               "Sprite",
-              "Transform2D"
+              "Text",
+              "Transform2D",
+              "UiButton",
+              "UiLayout",
+              "UiPanel",
+              "UiRect",
+              "UiText"
             ]
           },
           "limit": {
@@ -2864,6 +3197,69 @@
                   "null"
                 ]
               },
+              "Text": {
+                "additionalProperties": false,
+                "description": "World-space text at the entity (SDF font: sharp at any zoom).",
+                "properties": {
+                  "align": {
+                    "description": "horizontal alignment around the entity position",
+                    "enum": [
+                      "left",
+                      "center",
+                      "right"
+                    ],
+                    "type": "string"
+                  },
+                  "color": {
+                    "description": "RGBA (linear)",
+                    "items": {
+                      "maximum": 1000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  },
+                  "font": {
+                    "description": "empty = default (Inter) or a project .ttf/.otf",
+                    "maxLength": 1024,
+                    "type": "string"
+                  },
+                  "size": {
+                    "description": "em size",
+                    "maximum": 10000.0,
+                    "minimum": 0.001,
+                    "type": "number",
+                    "x-units": "m"
+                  },
+                  "text": {
+                    "description": "UTF-8 text; a newline breaks the line (Latin, Cyrillic)",
+                    "maxLength": 1024,
+                    "type": "string"
+                  },
+                  "valign": {
+                    "description": "vertical alignment around the entity position",
+                    "enum": [
+                      "top",
+                      "middle",
+                      "bottom"
+                    ],
+                    "type": "string"
+                  },
+                  "wrap_width": {
+                    "description": "line width for wrapping; 0 = none",
+                    "maximum": 1000000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "m"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
               "Transform2D": {
                 "additionalProperties": false,
                 "description": "Position, rotation, scale relative to the parent.",
@@ -2903,6 +3299,270 @@
                     "maxItems": 2,
                     "minItems": 2,
                     "type": "array"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "UiButton": {
+                "additionalProperties": false,
+                "description": "Clickable UI button (needs UiRect); scripts get kinex.UiClick(id, name).",
+                "properties": {
+                  "color": {
+                    "description": "background RGBA (normal)",
+                    "items": {
+                      "maximum": 1000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  },
+                  "disabled": {
+                    "description": "ignores clicks, drawn with disabled_color",
+                    "type": "boolean"
+                  },
+                  "disabled_color": {
+                    "description": "background RGBA when disabled",
+                    "items": {
+                      "maximum": 1000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  },
+                  "font": {
+                    "description": "empty = default (Inter) or a project .ttf/.otf",
+                    "maxLength": 1024,
+                    "type": "string"
+                  },
+                  "hover_color": {
+                    "description": "background RGBA under the mouse",
+                    "items": {
+                      "maximum": 1000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  },
+                  "pressed_color": {
+                    "description": "background RGBA while held",
+                    "items": {
+                      "maximum": 1000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  },
+                  "size": {
+                    "description": "label em size",
+                    "maximum": 1000.0,
+                    "minimum": 1.0,
+                    "type": "number",
+                    "x-units": "px"
+                  },
+                  "text": {
+                    "description": "label",
+                    "maxLength": 1024,
+                    "type": "string"
+                  },
+                  "text_color": {
+                    "description": "label RGBA",
+                    "items": {
+                      "maximum": 1000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "UiLayout": {
+                "additionalProperties": false,
+                "description": "Stacks the UI children of this element (vertical or horizontal).",
+                "properties": {
+                  "direction": {
+                    "description": "stack direction",
+                    "enum": [
+                      "vertical",
+                      "horizontal"
+                    ],
+                    "type": "string"
+                  },
+                  "padding": {
+                    "description": "inner margin: left, top, right, bottom",
+                    "items": {
+                      "maximum": 100000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array",
+                    "x-units": "px"
+                  },
+                  "spacing": {
+                    "description": "gap between children",
+                    "maximum": 100000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "px"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "UiPanel": {
+                "additionalProperties": false,
+                "description": "Filled UI rectangle (needs UiRect).",
+                "properties": {
+                  "color": {
+                    "description": "RGBA",
+                    "items": {
+                      "maximum": 1000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "UiRect": {
+                "additionalProperties": false,
+                "description": "Screen-space rectangle of a UI element, relative to the parent UiRect or the screen (pixels, origin top-left, Y down): pos = parent.pos + anchor*parent.size + offset - pivot*size.",
+                "properties": {
+                  "anchor": {
+                    "description": "point of the parent rect, 0..1 (0,0 top-left; 1,1 bottom-right)",
+                    "items": {
+                      "maximum": 10.0,
+                      "minimum": -10.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "offset": {
+                    "description": "shift from the anchor",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": -1000000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array",
+                    "x-units": "px"
+                  },
+                  "pivot": {
+                    "description": "point of this rect put at the anchor, 0..1",
+                    "items": {
+                      "maximum": 10.0,
+                      "minimum": -10.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "size": {
+                    "description": "width, height; 0 = fill the parent on that axis",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array",
+                    "x-units": "px"
+                  },
+                  "visible": {
+                    "description": "false hides it and its children",
+                    "type": "boolean"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "UiText": {
+                "additionalProperties": false,
+                "description": "UI text inside the element's UiRect.",
+                "properties": {
+                  "align": {
+                    "description": "horizontal alignment in the rect",
+                    "enum": [
+                      "left",
+                      "center",
+                      "right"
+                    ],
+                    "type": "string"
+                  },
+                  "color": {
+                    "description": "RGBA",
+                    "items": {
+                      "maximum": 1000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  },
+                  "font": {
+                    "description": "empty = default (Inter) or a project .ttf/.otf",
+                    "maxLength": 1024,
+                    "type": "string"
+                  },
+                  "size": {
+                    "description": "em size",
+                    "maximum": 1000.0,
+                    "minimum": 1.0,
+                    "type": "number",
+                    "x-units": "px"
+                  },
+                  "text": {
+                    "description": "UTF-8 text; a newline breaks the line",
+                    "maxLength": 1024,
+                    "type": "string"
+                  },
+                  "valign": {
+                    "description": "vertical alignment in the rect",
+                    "enum": [
+                      "top",
+                      "middle",
+                      "bottom"
+                    ],
+                    "type": "string"
+                  },
+                  "wrap": {
+                    "description": "wrap lines at the rect width",
+                    "type": "boolean"
                   }
                 },
                 "type": [
@@ -2995,6 +3655,286 @@
         "type": "object"
       },
       "undoable": true
+    },
+    {
+      "doc": "Create a UI element (an entity with UiRect + UiPanel/UiText/UiButton, optionally UiLayout) on the screen or inside a parent element. Pixels, origin top-left, Y down; pos = parent.pos + anchor*parent.size + offset - pivot*size. Example: {kind:\"button\", name:\"Play\", text:\"Play\", anchor:[0.5,0.5], pivot:[0.5,0.5], size:[200,48]}. Buttons send kinex.UiClick(id, name) to scripts. Undo removes it.",
+      "effects": [
+        "scene.write"
+      ],
+      "group": "ui",
+      "name": "ui.add",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "align": {
+            "enum": [
+              "left",
+              "center",
+              "right"
+            ],
+            "type": "string"
+          },
+          "anchor": {
+            "description": "point of the parent rect 0..1 (0,0 top-left)",
+            "items": {
+              "maximum": 10.0,
+              "minimum": -10.0,
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "color": {
+            "description": "panel/button background or text colour, RGBA",
+            "items": {
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "font_size": {
+            "description": "em size, px",
+            "maximum": 1000,
+            "minimum": 1,
+            "type": "number"
+          },
+          "kind": {
+            "description": "what to create",
+            "enum": [
+              "panel",
+              "text",
+              "button"
+            ],
+            "type": "string"
+          },
+          "layout": {
+            "description": "panel: stack its children",
+            "enum": [
+              "none",
+              "vertical",
+              "horizontal"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "offset": {
+            "description": "px from the anchor",
+            "items": {
+              "maximum": 1000000.0,
+              "minimum": -1000000.0,
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "padding": {
+            "maximum": 100000.0,
+            "minimum": 0,
+            "type": "number"
+          },
+          "parent": {
+            "description": "parent UI element; 0 = the screen",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pivot": {
+            "description": "point of this rect put at the anchor, 0..1",
+            "items": {
+              "maximum": 10.0,
+              "minimum": -10.0,
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "size": {
+            "description": "px; 0 = fill the parent on that axis",
+            "items": {
+              "maximum": 1000000.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "spacing": {
+            "maximum": 100000.0,
+            "minimum": 0,
+            "type": "number"
+          },
+          "text": {
+            "description": "text / button label",
+            "maxLength": 1024,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "entity": {
+            "type": "object"
+          },
+          "id": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": true
+    },
+    {
+      "doc": "Click a UI element like a player: schedules a left click at its centre (input.inject) in the running game; the click happens during the next steps (press, release one step later).",
+      "effects": [
+        "input.inject"
+      ],
+      "group": "ui",
+      "name": "ui.click",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "step offset; 0 = the next step",
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "The topmost UI element (and button) at a screen point (px).",
+      "effects": [],
+      "group": "ui",
+      "name": "ui.hit",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "height": {
+            "description": "target height in px; default: the game's viewport (720)",
+            "maximum": 16384,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "width": {
+            "description": "target width in px; default: the game's viewport (1280)",
+            "maximum": 16384,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "x": {
+            "maximum": 1000000.0,
+            "minimum": -1000000.0,
+            "type": "number"
+          },
+          "y": {
+            "maximum": 1000000.0,
+            "minimum": -1000000.0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Where every visible UI element is on screen (px, origin top-left, Y down) for a target size, in draw order (later = on top), with kind and button state.",
+      "effects": [],
+      "group": "ui",
+      "name": "ui.layout",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "height": {
+            "description": "target height in px; default: the game's viewport (720)",
+            "maximum": 16384,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "width": {
+            "description": "target width in px; default: the game's viewport (1280)",
+            "maximum": 16384,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Size of a text box (width, height, lines) for a font size; the same layout UiText/Text use.",
+      "effects": [],
+      "group": "ui",
+      "name": "ui.measure_text",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "font": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "size": {
+            "description": "em size",
+            "maximum": 10000.0,
+            "minimum": 0.001,
+            "type": "number"
+          },
+          "text": {
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "wrap_width": {
+            "maximum": 1000000.0,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "text",
+          "size"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
     }
   ],
   "engine": "Kinex",

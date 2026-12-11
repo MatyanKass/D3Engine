@@ -1,0 +1,18 @@
+{
+  "components": {
+    "UiButton": {
+      "size": 18,
+      "text": "Settings"
+    },
+    "UiRect": {
+      "size": [
+        0,
+        44
+      ]
+    }
+  },
+  "id": 9,
+  "name": "Settings",
+  "parent": 6,
+  "tags": []
+}

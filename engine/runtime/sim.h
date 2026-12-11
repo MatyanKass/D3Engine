@@ -89,6 +89,7 @@ class Sim {
   };
   std::map<EntityId, LoadedScript> loaded_;
   std::vector<ScriptInputEvent> input_events_;  // reused every step
+  EntityId ui_capture_ = kNoEntity;              // UI button being held (engine/ui)
   void load_input_bindings(Context& ctx);
   StepTiming timing_;
   // Begin-touch events to drop on the next step: pairs that were touching before a cold restart.

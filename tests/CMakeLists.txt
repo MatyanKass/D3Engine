@@ -65,3 +65,10 @@ if(TARGET d3runtime)
   kinex_add_test(test_input test_input.cpp)
   target_link_libraries(test_input PRIVATE d3runtime)
 endif()
+
+# ---- Text and UI (engine/text, engine/ui) ---------------------------------------
+kinex_add_test(test_text test_text.cpp)
+if(TARGET d3runtime)
+  kinex_add_test(test_ui test_ui.cpp)
+  target_link_libraries(test_ui PRIVATE d3runtime)
+endif()

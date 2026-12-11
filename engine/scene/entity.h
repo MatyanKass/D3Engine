@@ -28,6 +28,13 @@ struct Entity {
   std::optional<Glass2D> glass;
   std::optional<Mirror2D> mirror;
   std::optional<Script> script;
+  // Text and UI (engine/text, engine/ui).
+  std::optional<Text> text;
+  std::optional<UiRect> ui_rect;
+  std::optional<UiPanel> ui_panel;
+  std::optional<UiText> ui_text;
+  std::optional<UiButton> ui_button;
+  std::optional<UiLayout> ui_layout;
 
   bool has_tag(std::string_view tag) const;
 };

@@ -1,0 +1,18 @@
+{
+  "components": {
+    "UiRect": {
+      "size": [
+        600,
+        0
+      ]
+    },
+    "UiText": {
+      "size": 22,
+      "text": "Kinex UI — счёт: 0"
+    }
+  },
+  "id": 12,
+  "name": "Score",
+  "parent": 5,
+  "tags": []
+}

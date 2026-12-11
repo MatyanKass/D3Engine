@@ -1,5 +1,6 @@
 #include "commands/builtin.h"
 #include "input/input_commands.h"
+#include "ui/ui_commands.h"
 
 namespace d3 {
 
@@ -11,6 +12,7 @@ void register_builtin_commands(Registry& reg) {
   register_playtest_commands(reg);
   register_project_commands(reg);
   register_scene_commands(reg);
+  register_ui_commands(reg);  // engine/ui
 }
 
 }  // namespace d3
