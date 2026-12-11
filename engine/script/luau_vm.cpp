@@ -6,7 +6,6 @@
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
-#include <regex>
 #include <set>
 #include <sstream>
 
@@ -64,12 +63,10 @@ return new, fire
 )LUA";
 
 constexpr int kMaxDepth = 64;
-// What one table passed to a command may weigh once copied out of the Luau heap
-// (the copy lives in the process heap, outside the VM's memory cap).
-constexpr std::size_t kMaxJsonNodes = 65536;
-constexpr std::size_t kMaxJsonBytes = std::size_t{4} << 20;
-constexpr std::size_t kMaxErrorBytes = 2048;   // one script error message
-constexpr std::size_t kMaxPrintBytes = 4096;   // one print() line (Log caps it as well)
+// What one table passed to a command may weigh (script_common.h).
+constexpr std::size_t kMaxJsonNodes = kMaxScriptJsonNodes;
+constexpr std::size_t kMaxJsonBytes = kMaxScriptJsonBytes;
+constexpr std::size_t kMaxErrorBytes = ScriptErrorLog::kMaxErrorBytes;
 
 struct JsonBudget {
   std::size_t nodes = kMaxJsonNodes;
@@ -297,23 +294,8 @@ int do_call(lua_State* L, const std::string& name, int params_idx) {
     JsonBudget budget;
     if (!to_json(L, params_idx, params, err, 0, budget)) luaL_errorL(L, "kinex.call(%s): %s", name.c_str(), err.c_str());
   }
-  if (name.rfind("project.", 0) == 0)
-    luaL_errorL(L, "NotAllowedFromScript: %s cannot be called from a script", name.c_str());
   if (!im->ctx || !im->ctx->registry) luaL_errorL(L, "NoSession: scripts are not bound to an engine session");
-  if (const CommandDesc* d = im->ctx->registry->find(name)) {
-    for (const std::string& e : d->effects) {
-      if (im->allowed_effects.count(e)) continue;
-      const std::string msg = "EffectDenied: " + name + " needs effect '" + e +
-                              "', which scripts of this project may not use (.d3/policy.json script_effects)";
-      luaL_errorL(L, "%s", msg.c_str());
-    }
-  }
-  Result r;
-  {
-    const Author saved = im->ctx->author;
-    r = im->ctx->registry->call(*im->ctx, name, params, Author::Script);
-    im->ctx->author = saved;
-  }
+  const Result r = script_call(*im->ctx, name, params, im->allowed_effects);
   if (!r.ok) {
     const std::string msg = r.error_code + ": " + r.error_text;
     luaL_errorL(L, "%s", msg.c_str());
@@ -402,12 +384,15 @@ bool load_chunk(lua_State* T, const std::string& chunk, const std::string& sourc
 }
 
 void set_kinex_env(lua_State* L, LuauVM::Impl* im, lua_State* T, bool with_events) {
-  // kinex = setmetatable({Heartbeat = Signal}, {__index = api}); in T's globals.
+  // kinex = setmetatable({Heartbeat = Signal, <other Global events>}, {__index = api}); in T's globals.
   lua_newtable(T);
   if (with_events) {
-    lua_getref(T, im->signal_new_ref);
-    lua_call(T, 0, 1);
-    lua_setfield(T, -2, "Heartbeat");
+    for (const ScriptEventDesc& ev : script_events()) {
+      if (ev.scope != ScriptEventDesc::Scope::Global) continue;
+      lua_getref(T, im->signal_new_ref);
+      lua_call(T, 0, 1);
+      lua_setfield(T, -2, ev.name.c_str());
+    }
   }
   lua_newtable(T);
   lua_getref(T, im->api_ref);
@@ -536,31 +521,7 @@ void install_deterministic_math(lua_State* L) {
   lua_pop(L, 1);
 }
 
-int push_dt(lua_State* L, const void* p) {
-  lua_pushnumber(L, *static_cast<const double*>(p));
-  return 1;
-}
-
-struct TouchArg {
-  EntityId other;
-  bool sensor;
-};
-int push_touch(lua_State* L, const void* p) {
-  const auto* t = static_cast<const TouchArg*>(p);
-  lua_pushnumber(L, static_cast<double>(t->other));
-  lua_pushboolean(L, t->sensor);
-  return 2;
-}
-
 }  // namespace
-
-std::string ScriptError::text() const {
-  std::string s = file;
-  if (line > 0) s += ":" + std::to_string(line);
-  s += ": " + message;
-  if (entity != kNoEntity) s += " (entity " + std::to_string(entity) + " '" + entity_name + "')";
-  return s;
-}
 
 LuauVM::LuauVM() : impl_(std::make_unique<Impl>()) {
   impl_->vm = this;
@@ -662,73 +623,17 @@ void LuauVM::set_memory_limit_bytes(std::size_t bytes) { impl_->mem_limit = byte
 std::size_t LuauVM::memory_used_bytes() const { return impl_->mem_used; }
 void LuauVM::set_allowed_effects(std::set<std::string> effects) { impl_->allowed_effects = std::move(effects); }
 
-const std::set<std::string>& default_script_effects() {
-  static const std::set<std::string> s{"physics.write", "scene.write"};
-  return s;
-}
-
-const std::set<std::string>& script_effects_ceiling() {
-  static const std::set<std::string> s{"journal.write", "physics.write", "scene.write"};
-  return s;
-}
-
-std::set<std::string> load_script_effects(const fs::path& project_root, std::string& warning) {
-  warning.clear();
-  fs::path file;
-  std::string err;
-  std::error_code ec;
-  if (project_root.empty() || !resolve_inside(project_root, ".d3/policy.json", file, err) || !fs::exists(file, ec))
-    return default_script_effects();
-  static const json schema = json::parse(R"({"type":"object","properties":{
-      "script_effects":{"type":"array","items":{"type":"string","maxLength":64},"maxItems":32}},
-      "additionalProperties":false})");
-  json j;
-  if (!read_json_file(file, j, err) || !validate_schema(schema, j, err, "policy")) {
-    warning = ".d3/policy.json: " + err + "; scripts get read-only access";
-    return {};
-  }
-  if (!j.contains("script_effects")) return default_script_effects();
-  std::set<std::string> out;
-  for (const auto& e : j["script_effects"]) {
-    const std::string name = e.get<std::string>();
-    if (script_effects_ceiling().count(name)) {
-      out.insert(name);
-    } else {
-      warning += (warning.empty() ? ".d3/policy.json: ignored effects scripts can never have: " : ", ") + name;
-    }
-  }
-  return out;
-}
-
 void LuauVM::report(const ScriptInst* inst, const std::string& raw_in) {
-  // Cut first: std::regex recurses per character and overflows the stack on a
-  // megabyte-long error message.
-  std::string raw = raw_in.substr(0, kMaxErrorBytes + 600);
+  const std::string raw = raw_in.substr(0, kMaxErrorBytes + 600);
   ScriptError e;
   if (inst) {
     e.entity = inst->entity;
     e.entity_name = inst->name;
     e.file = inst->file;
   }
-  static const std::regex re(R"(^(.+?):(\d+): ([\s\S]*)$)");
-  std::smatch m;
-  if (std::regex_match(raw, m, re)) {
-    e.file = m[1].str();
-    e.line = std::stoi(m[2].str());
-    e.message = m[3].str();
-  } else {
-    e.message = raw;
-  }
-  if (e.message.size() > kMaxErrorBytes || raw_in.size() > raw.size()) {
-    e.message.resize(std::min(e.message.size(), kMaxErrorBytes));
-    e.message += " ...[truncated]";
-  }
-  if (e.file.size() > 512) e.file.resize(512);
-  Log::error("script error: {}", e.text());
-  ++errors_total_;
-  // A script that fails every step must not grow the process: keep the newest.
-  if (errors_.size() >= kMaxErrors) errors_.erase(errors_.begin(), errors_.begin() + (errors_.size() - kMaxErrors + 1));
-  errors_.push_back(std::move(e));
+  if (!split_file_line(raw, e.file, e.line, e.message)) e.message = raw;
+  if (raw_in.size() > raw.size()) e.message += " ...[truncated]";
+  errlog_->add(std::move(e));
 }
 
 bool LuauVM::run_chunk(ScriptInst& inst, const std::string& chunk_name, const std::string& source) {
@@ -742,19 +647,24 @@ bool LuauVM::run_chunk(ScriptInst& inst, const std::string& chunk_name, const st
   lua_setfield(T, -2, "Name");
   lua_pushstring(T, inst.file.c_str());
   lua_setfield(T, -2, "File");
-  lua_getref(T, impl_->signal_new_ref);
-  lua_call(T, 0, 1);
-  lua_pushvalue(T, -1);
-  inst.touched_ref = lua_ref(T, -1);
-  lua_pop(T, 1);
-  lua_setfield(T, -2, "Touched");
+  for (const ScriptEventDesc& ev : script_events()) {  // Entity events: script.<Name>
+    if (ev.scope != ScriptEventDesc::Scope::Entity) continue;
+    lua_getref(T, impl_->signal_new_ref);
+    lua_call(T, 0, 1);
+    inst.signals.emplace_back(ev.name, lua_ref(T, -1));
+    lua_setfield(T, -2, ev.name.c_str());
+  }
   lua_setreadonly(T, -1, true);
   lua_setfield(T, LUA_GLOBALSINDEX, "script");
   set_kinex_env(L_, impl_.get(), T, true);
   lua_getfield(T, LUA_GLOBALSINDEX, "kinex");
-  lua_rawgetfield(T, -1, "Heartbeat");
-  inst.heartbeat_ref = lua_ref(T, -1);
-  lua_pop(T, 2);
+  for (const ScriptEventDesc& ev : script_events()) {  // Global events: kinex.<Name>
+    if (ev.scope != ScriptEventDesc::Scope::Global) continue;
+    lua_rawgetfield(T, -1, ev.name.c_str());
+    inst.signals.emplace_back(ev.name, lua_ref(T, -1));
+    lua_pop(T, 1);
+  }
+  lua_pop(T, 1);
   lua_pushvalue(T, LUA_GLOBALSINDEX);
   inst.env_ref = lua_ref(T, -1);
   lua_pop(T, 1);
@@ -826,8 +736,7 @@ std::size_t LuauVM::unload_script(EntityId entity) {
     }
     // Dropping the references lets the GC collect the script's environment and handlers.
     if (it->env_ref) lua_unref(L_, it->env_ref);
-    if (it->touched_ref) lua_unref(L_, it->touched_ref);
-    if (it->heartbeat_ref) lua_unref(L_, it->heartbeat_ref);
+    for (const auto& sig : it->signals) lua_unref(L_, sig.second);
     it = scripts_.erase(it);
     ++removed;
   }
@@ -867,10 +776,20 @@ void LuauVM::set_deadline_in_ms(double ms) {
       std::chrono::steady_clock::now() + std::chrono::microseconds(static_cast<long long>(ms * 1000.0));
 }
 
-void LuauVM::fire(const ScriptInst& inst, int signal_ref, int (*push_args)(lua_State*, const void*), const void* arg) {
+void LuauVM::fire(const ScriptInst& inst, const ScriptEvent& ev) {
+  int signal_ref = 0;
+  for (const auto& sig : inst.signals)
+    if (sig.first == ev.name) signal_ref = sig.second;
+  if (!signal_ref) return;
   lua_getref(L_, impl_->signal_fire_ref);
   lua_getref(L_, signal_ref);
-  const int nargs = 1 + push_args(L_, arg);
+  int nargs = 1;
+  if (ev.args.is_array()) {
+    for (const json& a : ev.args) {
+      push_json(L_, a);
+      ++nargs;
+    }
+  }
   impl_->arm(budget_ms_);
   const int rc = lua_pcall(L_, nargs, 1, 0);
   impl_->disarm();
@@ -890,20 +809,46 @@ void LuauVM::fire(const ScriptInst& inst, int signal_ref, int (*push_args)(lua_S
   lua_pop(L_, 1);
 }
 
-void LuauVM::heartbeat(double dt) {
-  for (std::size_t i = 0; i < scripts_.size(); ++i) fire(scripts_[i], scripts_[i].heartbeat_ref, push_dt, &dt);
+void LuauVM::emit_for(EntityId entity, const ScriptEvent& ev) {
+  const ScriptEventDesc* d = find_script_event(ev.name);
+  if (!d) return;
+  if (d->scope == ScriptEventDesc::Scope::Entity && ev.target != entity) return;
+  auto first = std::lower_bound(scripts_.begin(), scripts_.end(), entity,
+                                [](const ScriptInst& s, EntityId id) { return s.entity < id; });
+  for (std::size_t i = static_cast<std::size_t>(first - scripts_.begin());
+       i < scripts_.size() && scripts_[i].entity == entity; ++i)
+    fire(scripts_[i], ev);
 }
 
+void LuauVM::emit(const ScriptEvent& ev) {
+  const ScriptEventDesc* d = find_script_event(ev.name);
+  if (!d) return;
+  if (d->scope == ScriptEventDesc::Scope::Entity) {
+    emit_for(ev.target, ev);
+    return;
+  }
+  for (std::size_t i = 0; i < scripts_.size(); ++i) fire(scripts_[i], ev);
+}
+
+std::vector<EntityId> LuauVM::entities() const {
+  std::vector<EntityId> out;
+  for (const ScriptInst& s : scripts_)
+    if (out.empty() || out.back() != s.entity) out.push_back(s.entity);
+  return out;
+}
+
+void LuauVM::heartbeat(double dt) { emit(ScriptEvent{"Heartbeat", kNoEntity, json::array({dt})}); }
+
 void LuauVM::touched(EntityId a, EntityId b, bool sensor) {
-  for (std::size_t i = 0; i < scripts_.size(); ++i) {
-    const ScriptInst& s = scripts_[i];
-    if (s.entity == a) {
-      const TouchArg t{b, sensor};
-      fire(s, s.touched_ref, push_touch, &t);
-    } else if (s.entity == b) {
-      const TouchArg t{a, sensor};
-      fire(s, s.touched_ref, push_touch, &t);
-    }
+  // The lower id first, as one pass over the scripts in entity order would.
+  const ScriptEvent ea{"Touched", a, json::array({static_cast<std::int64_t>(b), sensor})};
+  const ScriptEvent eb{"Touched", b, json::array({static_cast<std::int64_t>(a), sensor})};
+  if (a <= b) {
+    emit(ea);
+    if (a != b) emit(eb);
+  } else {
+    emit(eb);
+    emit(ea);
   }
 }
 

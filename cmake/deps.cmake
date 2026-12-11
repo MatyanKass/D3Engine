@@ -96,6 +96,37 @@ if(KINEX_WITH_LUAU)
   endforeach()
 endif()
 
+if(KINEX_WITH_LUAU)
+  # QuickJS-ng v0.18.0 (MIT) — JavaScript (ES2023) scripts next to Luau (engine/script/js_vm.*).
+  # Only the engine is built (quickjs.c, libregexp, libunicode, dtoa): quickjs-libc, which
+  # holds the `std`/`os` modules (files, processes, timers), is never compiled in.
+  FetchContent_Declare(quickjs
+    GIT_REPOSITORY https://github.com/quickjs-ng/quickjs.git
+    GIT_TAG v0.18.0
+    GIT_SHALLOW ON
+    SOURCE_SUBDIR _kinex_no_cmake)  # do not run its CMakeLists (qjs, libc, global flags)
+  FetchContent_MakeAvailable(quickjs)
+  kinex_verify_dep(quickjs "${quickjs_SOURCE_DIR}" d7215b0ad3fc2c562e8317fd9bca058fd4863804)
+  add_library(kinex_quickjs STATIC
+    ${quickjs_SOURCE_DIR}/quickjs.c ${quickjs_SOURCE_DIR}/libregexp.c
+    ${quickjs_SOURCE_DIR}/libunicode.c ${quickjs_SOURCE_DIR}/dtoa.c)
+  target_include_directories(kinex_quickjs SYSTEM PUBLIC ${quickjs_SOURCE_DIR})
+  set_target_properties(kinex_quickjs PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS ON)
+  target_compile_definitions(kinex_quickjs PRIVATE QUICKJS_NG_BUILD _GNU_SOURCE)
+  if(WIN32)
+    target_compile_definitions(kinex_quickjs PRIVATE WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0601)
+  else()
+    target_link_libraries(kinex_quickjs PUBLIC m)
+  endif()
+  if(MSVC)
+    target_compile_options(kinex_quickjs PRIVATE /W0 /experimental:c11atomics)
+  else()
+    target_compile_options(kinex_quickjs PRIVATE -w)
+  endif()
+  # Script arithmetic is simulation (spec 4.11): same floating-point rules as Luau.
+  d3_deterministic_fp(kinex_quickjs)
+endif()
+
 if(KINEX_WITH_RENDER)
   find_package(Vulkan REQUIRED)
   find_program(GLSLANG_VALIDATOR NAMES glslangValidator HINTS "$ENV{VULKAN_SDK}/bin" "$ENV{VULKAN_SDK}/Bin"

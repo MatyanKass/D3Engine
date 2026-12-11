@@ -21,6 +21,7 @@ endfunction()
 kinex_add_test(test_core test_core.cpp)
 kinex_add_test(test_commands test_commands.cpp)
 kinex_add_test(test_scene test_scene.cpp)
+kinex_add_test(test_api_docs test_api_docs.cpp)  # generated kinex.d.ts and docs/api are current
 
 # ---- Runtime (task E4) ---------------------------------------------------------
 if(KINEX_WITH_BOX2D)
@@ -35,10 +36,14 @@ target_link_libraries(test_physics_conformance PRIVATE d3physics2d)
 if(TARGET d3script)
   kinex_add_test(test_script test_script.cpp)
   target_link_libraries(test_script PRIVATE d3script)
+  kinex_add_test(test_js test_js.cpp)  # JavaScript VM, ScriptHost, event bus
+  target_link_libraries(test_js PRIVATE d3script)
 endif()
 if(TARGET d3runtime AND TARGET d3platform)
   kinex_add_test(test_runtime test_runtime.cpp)
   target_link_libraries(test_runtime PRIVATE d3runtime d3platform SDL3::SDL3-static)
+  kinex_add_test(test_js_runtime test_js_runtime.cpp)  # JS determinism + parity with Luau
+  target_link_libraries(test_js_runtime PRIVATE d3runtime)
 endif()
 kinex_add_test(test_mcp test_mcp.cpp)
 target_compile_definitions(test_mcp PRIVATE KINEX_EXE="$<TARGET_FILE:kinex>")

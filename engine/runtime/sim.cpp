@@ -38,7 +38,7 @@ bool Sim::attach(Context& ctx, std::string& error) {
   ctx_ = &ctx;
   ctx.physics = physics_.get();
 
-  vm_ = std::make_unique<LuauVM>();
+  vm_ = std::make_unique<ScriptHost>();
   if (script_budget_ms_ >= 0.0) vm_->set_time_budget_ms(script_budget_ms_);
   vm_->bind(&ctx, ctx.project->dir);
   vm_->seed_random(ctx.project->seed);  // math.random replays with the world

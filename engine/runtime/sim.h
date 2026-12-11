@@ -22,7 +22,7 @@
 
 #include "commands/registry.h"
 #include "physics2d/physics2d.h"
-#include "script/luau_vm.h"
+#include "script/script_host.h"
 
 namespace d3 {
 
@@ -48,7 +48,7 @@ class Sim {
   };
   ScriptSync sync_scripts();
   // Time budget of one call into a script (top level or one handler); applies to
-  // the current VM and to the one attach() creates. Default: LuauVM's (1000 ms).
+  // the current VMs and to the ones attach() creates. Default: 1000 ms.
   void set_script_budget_ms(double ms);
 
   // One fixed step of dt seconds; returns the begin contacts of this step.
@@ -69,12 +69,12 @@ class Sim {
   std::uint64_t steps() const { return steps_; }
   IPhysics2D& physics() { return *physics_; }
   const IPhysics2D& physics() const { return *physics_; }
-  LuauVM& scripts() { return *vm_; }
+  ScriptHost& scripts() { return *vm_; }
 
  private:
   Context* ctx_ = nullptr;
   std::unique_ptr<IPhysics2D> physics_;
-  std::unique_ptr<LuauVM> vm_;
+  std::unique_ptr<ScriptHost> vm_;  // Luau + JavaScript
   std::uint64_t steps_ = 0;
   double script_budget_ms_ = -1.0;  // < 0: keep the VM default
   struct LoadedScript {

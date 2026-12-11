@@ -16,7 +16,7 @@ Test the game yourself. Do not ask the human to "try it and tell me" when the to
   The simulation (and with it the project's scripts) starts on the first `playtest_step` or `physics_*` call,
   not when the project opens: `describe`, `query`, scene edits, `screenshot` and `predict` never run scripts.
   Each call first syncs scripts with the scene and the files: a new `Script` component is loaded, a deleted
-  entity's script stops, an edited `.luau` file is reloaded (its state starts over).
+  entity's script stops, an edited script file (`.js`, `.mjs` or `.luau`) is reloaded (its state starts over).
 - `screenshot {width, height, region?, grid?, labels?}` — a PNG of the current view. `grid` draws a 1 m grid,
   `labels` marks entity origins and lists them as text. Use a `region` (meters) to zoom in on a problem.
 - `describe {id? | region?}` — the world in words: positions in meters, sizes, colliders, who touches whom.
@@ -36,8 +36,8 @@ Some builds have no render/physics runtime; then `screenshot`, `playtest_step` a
 - One script call may take 250 ms. A `BUDGET EXCEEDED` line (`deterministic: false`) means a script was cut
   off: that run depends on the machine's speed and will not repeat. Fix the script first (no long loops in one
   handler), then test again.
-- In scripts use `math.pow(x, y)` rather than `x ^ y` for simulation values: the `math` functions give the
-  same bits on every platform, the `^` operator does not (except `^2`, `^3`, `^0.5`).
+- In scripts use `math.pow(x, y)` / `Math.pow(x, y)` rather than `x ^ y` / `x ** y` for simulation values: the `math` functions give the
+  same bits on every platform, the `^` / `**` operators do not (except small integer powers).
 
 ## Loop
 

@@ -14,7 +14,7 @@ playtest and predict tools.
 
 Requirements: MSVC Build Tools (2026 / v18), CMake ≥ 3.25, Ninja, Vulkan SDK (glslangValidator, validation
 layers). Dependencies are fetched by CMake (FetchContent, exact tags: SDL 3.2.28, Box2D v3.1.1, Luau 0.748,
-nlohmann/json 3.11.3, doctest 2.4.11); `build.cmd` uses a local mirror in `D:\Projects\_deps` when it exists.
+nlohmann/json 3.11.3, doctest 2.4.11, QuickJS-ng v0.18.0); `build.cmd` uses a local mirror in `D:\Projects\_deps` when it exists.
 D3Graphics (Vulkan context, VMA, stb) is a git submodule:
 
 ```bat
@@ -42,6 +42,8 @@ across Windows and Android. Use `d3::detmath::sin/cos/sqrt`, `d3::Rng` and `d3::
 ```bat
 kinex --version
 kinex --dump-manifest > manifest.json
+kinex --dump-dts > kinex.d.ts        :: script API types (also copy to templates/2d-empty)
+kinex --dump-docs docs/api          :: API reference pages
 kinex run templates/2d-empty [--light g2d|raypath] [--validation]  :: window, Esc to quit
 kinex shot templates/2d-empty --out shot.png --steps 120 [--width 1280 --height 720]  :: headless PNG
 kinex --mcp <project_dir>      :: MCP server on stdio for AI agents, confined to project_dir
@@ -53,9 +55,14 @@ and the security model are described in [`docs/mcp.md`](docs/mcp.md). Agent skil
 
 Logs go to stderr; stdout is reserved for machine output (manifest, MCP).
 
-Scripts (Luau, `Script` component) see `kinex.call(name, params)` and `kinex.<group>.<command>(params)` for every
-registry command, `kinex.Heartbeat:Connect(fn(dt))`, `script.Touched:Connect(fn(otherId, isSensor))`. No io/os/
-debug/loadstring; `require` only inside the project. Errors read `file:line: message (entity N 'Name')`.
+Scripts (`Script` component) are JavaScript (ES2023 on QuickJS-ng 0.18: `.js`, `.mjs`, `.cjs`) or Luau (`.luau`);
+the extension picks the VM. Both see `kinex.call(name, params)` and `kinex.<group>.<command>(params)` for every
+registry command and the same events (`kinex.Heartbeat.connect(dt => ...)`, `script.Touched.connect(...)`; Luau
+`:Connect`), sandboxed (no files/OS, no `eval`/`loadstring`, `require`/`import` only inside the project) and
+deterministic (seeded random, simulation-time clock, engine math). Errors read `file:line: message (entity N 'Name')`.
+Guide: [`docs/scripting.md`](docs/scripting.md). Generated API reference: [`docs/api/`](docs/api/index.md)
+(`kinex --dump-docs docs/api`); TypeScript declarations: `kinex --dump-dts > kinex.d.ts` (checked in; tests fail
+when either is stale).
 
 `manifest.json` (all commands, their parameter schemas, effects, undo support) is checked in; a test fails if it
 is out of date. Regenerate it with the command above after changing a command.
@@ -67,7 +74,7 @@ engine/core       log, detmath, rng, fixed clock, hash64, paths
 engine/commands   registry, schema validator, journal (undo/redo/why), built-in commands
 engine/scene      entity tree, components, scene, JSON folder (de)serialization, describe
 engine/physics2d  IPhysics2D, backend list by name, Box2D v3 backend (fixed 60 Hz, state hash)
-engine/script     Luau VM: sandbox, registry-generated API, events
+engine/script     ScriptHost: Luau + JavaScript (QuickJS-ng) VMs, shared event bus, effect policy, generated docs/d.ts
 engine/render2d   Vulkan sprite renderer, ILight2DBackend (d3graphics2d via g2d_bridge, CPU ray-path fallback), PNG I/O
 engine/light2p    2D+ light CPU reference (layers as slabs, light maps), scene bridge
 engine/platform   SDL3 window and input

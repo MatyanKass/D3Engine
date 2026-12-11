@@ -10,7 +10,7 @@ description: How to build good-looking Kinex (D3 Engine) worlds as an agent — 
 **If a script creates or generates the world (terrain, levels, object placement) — stop.**
 
 Worlds put together by generator scripts usually come out bad: uniform, unreadable, with no composition and
-nothing a player wants to look at. Do not write a Luau script, a loop of tool calls driven by random numbers,
+nothing a player wants to look at. Do not write a JavaScript or Luau script, a loop of tool calls driven by random numbers,
 or any other generator to lay out terrain, levels or props.
 
 Instead:

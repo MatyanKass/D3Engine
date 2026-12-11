@@ -68,7 +68,7 @@ shows each of them once, as the tool named here. `render.screenshot` writes a fi
 `screenshot`, `playtest_step` and `predict` need the render/physics runtime (`engine/runtime/mcp_runtime.h`);
 a build without it answers `Error NotAvailable: ... not available in this build`. With it:
 
-- The live simulation (physics + the project's Luau scripts) starts **lazily**: only `playtest_step` and the
+- The live simulation (physics + the project's JavaScript and Luau scripts) starts **lazily**: only `playtest_step` and the
   `physics_*` tools start it. Starting it runs the top level of every project script, so opening a project,
   `guide`, `describe`, `query`, scene edits, `screenshot`, `predict` and `logs_read` never start it — reading or
   editing a project does not execute its code. After `project_open`/`project_create`/`project_set_physics_backend`
@@ -135,7 +135,9 @@ a build without it answers `Error NotAvailable: ... not available in this build`
   nesting deeper than 64 levels is refused, tool text output is capped at 1 MB and screenshots at 16 MB.
 - **Clean stdout.** Before serving, the real stdout is moved to a private handle and fd 1 is pointed at stderr,
   so stray prints can never corrupt the protocol; logs go to stderr and to `logs_read`.
-- **Scripts.** Luau scripts run sandboxed (no io/os/debug/load, frozen globals and signal metatables, 250 ms per
+- **Scripts.** JavaScript scripts (QuickJS-ng; no `std`/`os` modules, no `eval`/`new Function`, project-only
+  `require`/`import`, one realm per script) and Luau scripts run sandboxed — details in `docs/scripting.md`
+  (guide topic `scripting-guide`). Luau: no io/os/debug/load, frozen globals and signal metatables, 250 ms per
   call under MCP and 1 s in `kinex run`, 256 MB heap). They run only once a playtest starts (see above). What a
   script can push into the process outside its heap is capped: one log line 4 KB, 2048 log lines, the newest 256
   script errors (2 KB each), a table passed to a command 65536 values / 4 MB of text. `math.sin/cos/tan/asin/

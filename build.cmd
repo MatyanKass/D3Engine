@@ -14,6 +14,7 @@ set "DEPS="
 if exist "%MIRROR%\sdl3\CMakeLists.txt" set "DEPS=%DEPS% -DFETCHCONTENT_SOURCE_DIR_SDL3=%MIRROR%/sdl3"
 if exist "%MIRROR%\box2d\CMakeLists.txt" set "DEPS=%DEPS% -DFETCHCONTENT_SOURCE_DIR_BOX2D=%MIRROR%/box2d"
 if exist "%MIRROR%\luau\CMakeLists.txt" set "DEPS=%DEPS% -DFETCHCONTENT_SOURCE_DIR_LUAU=%MIRROR%/luau"
+if exist "%MIRROR%\quickjs\quickjs.c" set "DEPS=%DEPS% -DFETCHCONTENT_SOURCE_DIR_QUICKJS=%MIRROR%/quickjs"
 if exist "%MIRROR%\json\CMakeLists.txt" set "DEPS=%DEPS% -DFETCHCONTENT_SOURCE_DIR_NLOHMANN_JSON=%MIRROR%/json"
 if exist "%MIRROR%\doctest\CMakeLists.txt" set "DEPS=%DEPS% -DFETCHCONTENT_SOURCE_DIR_DOCTEST=%MIRROR%/doctest"
 rem English compiler messages: Ninja reads header dependencies from cl /showIncludes, and a
