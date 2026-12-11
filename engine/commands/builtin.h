@@ -15,6 +15,11 @@ void register_project_commands(Registry& reg);
 // physics.set_gravity, physics.get_gravity, physics.apply_impulse, physics.raycast
 // (need Context::physics, i.e. a running world)
 void register_physics_commands(Registry& reg);
+// physics.explain, joint_add/remove, rope_add, soft_add, extras_clear, wind_set, extras
+// (IPhysics2D::extra; D3 Physics only, Unsupported elsewhere). Called by register_physics_commands.
+void register_physics_extra_commands(Registry& reg);
+// cells.* (engine/cells/builtin_cells.cpp): the CellWorld2D cell world (Context::cells)
+void register_cells_commands(Registry& reg);
 
 // All of the above. The manifest is generated from this set.
 // layer.set/delete/list, scene.set_lighting, light2p.render/probe (2D+, spec 4.15).

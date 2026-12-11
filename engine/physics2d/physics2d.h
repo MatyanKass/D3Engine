@@ -93,6 +93,24 @@ class IPhysics2D {
   // the engine then rebuilds the live world and the copy from the scene instead, which
   // makes them agree but resets the live solver's warm start.
   virtual std::unique_ptr<IPhysics2D> clone() const { return nullptr; }
+  // Backend-specific verbs behind the `physics.*` commands that only some backends have
+  // (D3 Physics: "explain", "joint_add", "joint_remove", "rope_add", "soft_add", "extras_clear",
+  // "wind_set", "extras"). params are already schema-validated by the command. A backend
+  // without the verb answers ok = false, code "Unsupported".
+  struct ExtraResult {
+    bool ok = false;
+    nlohmann::json value = nlohmann::json::object();
+    std::string code, text;
+  };
+  virtual ExtraResult extra(const std::string& verb, const nlohmann::json& params) {
+    (void)params;
+    return {false, nlohmann::json::object(), "Unsupported",
+            std::string("physics backend '") + backend_name() + "' has no '" + verb +
+                "' (switch with project.set_physics_backend {\"backend\":\"d3physics\"})"};
+  }
+  // World-space segments of things that are not entities (ropes, soft bodies) for drawing.
+  virtual void extra_lines(std::vector<std::pair<vec2, vec2>>& out) const { (void)out; }
+
   // Pose and velocity of a body; false if the entity has no body.
   virtual bool body_state(EntityId id, vec2& pos, float& rot, vec2& vel) const = 0;
   // Live linear (m/s) and angular (rad/s) velocity; set_motion overrides them

@@ -88,6 +88,10 @@ class Renderer2D {
 
   // Creates or replaces a texture usable as SpriteDraw::image = key (RGBA8, top row first).
   bool set_texture_rgba(const std::string& key, int width, int height, const std::vector<std::uint8_t>& rgba);
+  // Rewrites the rectangle (x, y, w, h) of a texture made by set_texture_rgba (top row first,
+  // w*h*4 bytes); the rest of the image is kept. Keys starting with "pixel:" are sampled
+  // nearest (cell worlds), others linear. False: no such texture or the rectangle is outside.
+  bool update_texture_region(const std::string& key, int x, int y, int w, int h, const std::uint8_t* rgba);
   // GPU memory of the textures this renderer owns (sprite images, set_texture_rgba)
   // is capped: a texture that would exceed the budget is not created (sprites using
   // it draw white) and last_texture_error() says why. External views are not counted.

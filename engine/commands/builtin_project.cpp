@@ -115,7 +115,7 @@ Result project_info(const Context& ctx) {
                               {"seed", ctx.project->seed},
                               {"main_scene", ctx.project->main_scene},
                               {"physics_backend", ctx.project->physics_backend.empty()
-                                                      ? std::string(kDefaultPhysicsBackend)
+                                                      ? default_physics_backend()
                                                       : ctx.project->physics_backend},
                               {"entities", ctx.scene->size()}});
 }
@@ -285,7 +285,9 @@ void register_project_commands(Registry& reg) {
           const Entity* cur = scene.find(id);
           if (!want(id) || !cur || entity_to_json(*cur) == entity_to_json(e)) continue;
           json comps = components_to_json(e);
-          for (const auto& [name, value] : components_to_json(*cur).items())
+          // Named local: items() of a temporary dangles inside a range-for (empty keys on MSVC).
+          const json current = components_to_json(*cur);
+          for (const auto& [name, value] : current.items())
             if (!comps.contains(name)) comps[name] = nullptr;
           if (run("scene.set", json{{"id", id}, {"name", e.name}, {"parent", e.parent}, {"tags", e.tags},
                                     {"components", std::move(comps)}}))
@@ -350,7 +352,7 @@ void register_project_commands(Registry& reg) {
         set_backend(ctx, want);
         ctx.undo_data = json{{"previous", previous}};
         return Result::success(json{{"backend", want},
-                                    {"previous", previous.empty() ? std::string(kDefaultPhysicsBackend) : previous}});
+                                    {"previous", previous.empty() ? default_physics_backend() : previous}});
       },
       [set_backend](Context& ctx, const json& u) {
         if (Result r = need_session(ctx); !r.ok) return r;

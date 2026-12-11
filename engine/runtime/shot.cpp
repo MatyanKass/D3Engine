@@ -82,7 +82,10 @@ bool render_shot(const std::filesystem::path& project_dir, const ShotOptions& op
 
   const std::uint32_t errors_before = Renderer2D::validation_errors();
   SceneShooter shooter;
-  if (!shooter.shoot(world.scene(), world.project().dir, opt, FrameOptions{}, out, error)) return false;
+  FrameOptions fo;
+  fo.physics = &world.physics();
+  fo.cells = world.sim_cells();
+  if (!shooter.shoot(world.scene(), world.project().dir, opt, fo, out, error)) return false;
   out.validation_errors = Renderer2D::validation_errors() - errors_before;  // include device start-up
   return true;
 }

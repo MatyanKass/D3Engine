@@ -98,14 +98,14 @@ TEST_CASE("conformance_has_a_default_backend") {
   const auto list = backends();
   REQUIRE_MESSAGE(!list.empty(), "this build has no physics backend");
   bool has_default = false;
-  for (const auto& b : list) has_default = has_default || b.name == kDefaultPhysicsBackend;
-  CHECK_MESSAGE(has_default, "kDefaultPhysicsBackend is not built in");
+  for (const auto& b : list) has_default = has_default || b.name == default_physics_backend();
+  CHECK_MESSAGE(has_default, "default_physics_backend() is not built in");
 
   std::string err;
   CHECK(make_physics("no-such-backend", err) == nullptr);
   CHECK(err.find("no-such-backend") != std::string::npos);
   CHECK(err.find(list.front().name) != std::string::npos);  // lists what is available
-  CHECK(!register_physics_backend(PhysicsBackendInfo{"Bad Name", "", [] { return make(kDefaultPhysicsBackend); }}));
+  CHECK(!register_physics_backend(PhysicsBackendInfo{"Bad Name", "", [] { return make(default_physics_backend()); }}));
   CHECK(!register_physics_backend(PhysicsBackendInfo{list.front().name, "duplicate", list.front().create}));
 }
 
@@ -368,19 +368,19 @@ TEST_CASE("commands_physics_info_and_set_backend") {
   Result r = reg.call(ctx, "physics.info", json::object(), Author::Agent);
   REQUIRE(r.ok);
   CHECK(r.value["running"] == false);
-  CHECK(r.value["project_backend"] == kDefaultPhysicsBackend);
+  CHECK(r.value["project_backend"] == default_physics_backend());
   CHECK(r.value["available"].size() == physics_backends().size());
   CHECK_FALSE(r.value.contains("backend"));
 
   // With a world: its name, body count and extensions.
-  auto world = make(kDefaultPhysicsBackend);
+  auto world = make(default_physics_backend());
   add_floor(scene);
   std::string err;
   REQUIRE(world->build(scene, err));
   ctx.physics = world.get();
   r = reg.call(ctx, "physics.info", json::object(), Author::Agent);
   REQUIRE(r.ok);
-  CHECK(r.value["backend"] == kDefaultPhysicsBackend);
+  CHECK(r.value["backend"] == default_physics_backend());
   CHECK(r.value["bodies"] == 1);
   CHECK(r.value["extensions"].is_array());
 
@@ -389,9 +389,9 @@ TEST_CASE("commands_physics_info_and_set_backend") {
   r = reg.call(ctx, "project.set_physics_backend", json{{"backend", "no-such"}}, Author::Agent);
   CHECK(r.error_code == "NotFound");
   CHECK(ctx.scene_epoch == epoch);
-  r = reg.call(ctx, "project.set_physics_backend", json{{"backend", kDefaultPhysicsBackend}}, Author::Agent);
+  r = reg.call(ctx, "project.set_physics_backend", json{{"backend", default_physics_backend()}}, Author::Agent);
   REQUIRE(r.ok);
-  CHECK(project.physics_backend == kDefaultPhysicsBackend);
+  CHECK(project.physics_backend == default_physics_backend());
   CHECK(ctx.scene_epoch == epoch + 1);
   REQUIRE(journal.undo().ok);
   CHECK(project.physics_backend.empty());  // back to "follow the engine default"

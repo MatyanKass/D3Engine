@@ -47,10 +47,10 @@ void register_physics_commands(Registry& reg) {
         for (const PhysicsBackendInfo& b : physics_backends())
           available.push_back(json{{"name", b.name}, {"description", b.description}});
         json out{{"running", ctx.physics != nullptr},
-                 {"default", kDefaultPhysicsBackend},
+                 {"default", default_physics_backend()},
                  {"project_backend", ctx.project && !ctx.project->physics_backend.empty()
                                          ? ctx.project->physics_backend
-                                         : std::string(kDefaultPhysicsBackend)},
+                                         : default_physics_backend()},
                  {"available", std::move(available)}};
         if (ctx.physics) {
           json ext = json::array();
@@ -154,6 +154,7 @@ void register_physics_commands(Registry& reg) {
                                     {"fraction", float_json(h.fraction)}});
       },
       nullptr});
+  register_physics_extra_commands(reg);
 }
 
 }  // namespace d3

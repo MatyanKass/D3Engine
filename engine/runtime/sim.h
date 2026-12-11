@@ -20,6 +20,7 @@
 #include <string>
 #include <vector>
 
+#include "cells/cell_sim.h"
 #include "commands/registry.h"
 #include "physics2d/physics2d.h"
 #include "script/luau_vm.h"
@@ -62,6 +63,7 @@ class Sim {
   // Wall time of the last step() (ms): physics = step + write-back, scripts = Touched + Heartbeat.
   struct StepTiming {
     double physics_ms = 0, script_ms = 0;
+    double cells_ms = 0;  // cell world ticks + coupling forces (part of physics_ms)
   };
   const StepTiming& last_timing() const { return timing_; }
 
@@ -70,11 +72,18 @@ class Sim {
   IPhysics2D& physics() { return *physics_; }
   const IPhysics2D& physics() const { return *physics_; }
   LuauVM& scripts() { return *vm_; }
+  // The running cell world (first entity with CellWorld2D, id order); null without one.
+  ICellSim* cells() { return cells_.get(); }
+  // Brings the cell world in line with the CellWorld2D component (attach and every step
+  // call it): created, rebuilt after a size/seed change, settings applied, moved, dropped.
+  void sync_cells();
 
  private:
   Context* ctx_ = nullptr;
   std::unique_ptr<IPhysics2D> physics_;
   std::unique_ptr<LuauVM> vm_;
+  std::unique_ptr<ICellSim> cells_;
+  std::string cells_error_;  // last creation error (logged once)
   std::uint64_t steps_ = 0;
   double script_budget_ms_ = -1.0;  // < 0: keep the VM default
   struct LoadedScript {

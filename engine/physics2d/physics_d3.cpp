@@ -5,6 +5,7 @@
 #include "physics2d/physics_d3.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <map>
@@ -12,6 +13,8 @@
 #include <utility>
 #include <vector>
 
+#include "d3/physics/d2/particles.h"
+#include "d3/physics/d2/wind.h"
 #include "d3/physics/d2/world.h"
 
 #include "core/detmath.h"
@@ -24,6 +27,11 @@ namespace d3 {
 namespace {
 
 namespace p2 = ::d3::phys::d2;
+
+std::uint64_t next_generation() {
+  static std::atomic<std::uint64_t> n{0};
+  return ++n;
+}
 
 p2::Vec2 to_p2(vec2 v) { return {v.x, v.y}; }
 vec2 from_p2(p2::Vec2 v) { return {v.x, v.y}; }
@@ -49,14 +57,23 @@ class PhysicsD3 final : public IPhysics2D {
   const char* backend_name() const override { return "d3physics"; }
 
   std::vector<PhysicsExtension> extensions() const override {
-    return {{"d3.explain", "0.1", "why two bodies do or do not collide (World::explainContact)", nlohmann::json::object()},
-            {"d3.snapshot", "0.1", "exact copy of the world with the solver state (clone)", nlohmann::json::object()}};
+    return {{"d3.explain", "0.1", "why two bodies do or do not collide: physics.explain", nlohmann::json::object()},
+            {"d3.snapshot", "0.1", "exact copy of the world with the solver state (clone)", nlohmann::json::object()},
+            {"d3.joints", "0.1", "revolute (motor, limits), weld, distance, rope joints: physics.joint_add/joint_remove",
+             nlohmann::json::object()},
+            {"d3.ropes", "0.1", "XPBD ropes and soft bodies (ball, sheet) that collide with bodies: physics.rope_add/soft_add",
+             nlohmann::json::object()},
+            {"d3.wind", "0.1", "steady wind with gusts and quadratic air drag on bodies and ropes: physics.wind_set",
+             nlohmann::json::object()},
+            {"d3.cells", "0.1", "cell world (powders, liquids, gases, heat, fire) coupled to bodies: CellWorld2D, cells.*",
+             nlohmann::json::object()}};
   }
 
   std::unique_ptr<IPhysics2D> clone() const override { return std::make_unique<PhysicsD3>(*this); }
 
   bool build(const Scene& scene, std::string& error) override {
     destroy();
+    generation_ = next_generation();  // unique across all worlds: a new world never looks like an old one
     world_.params.gravity = to_p2(gravity_);
 
     for (const auto& [id, e] : scene.entities()) {  // std::map: id order
@@ -66,6 +83,7 @@ class PhysicsD3 final : public IPhysics2D {
         return false;
       }
     }
+    refresh_joints();
     return true;
   }
 
@@ -133,10 +151,18 @@ class PhysicsD3 final : public IPhysics2D {
       std::string err;
       if (!create_body(scene, id, *e, carry, err)) Log::warn("physics: {}", err);
     }
+    refresh_joints();
   }
 
   void step(double dt) override {
-    world_.step(static_cast<float>(dt));
+    const float h = static_cast<float>(dt);
+    if (wind_on_) wind_.apply(world_, world_.time());
+    world_.step(h);
+    if (particles_.count() > 0) {
+      particles_.params.gravity = to_p2(gravity_);
+      if (wind_on_) wind_.apply(particles_, world_.time(), h);
+      particles_.step(h, &world_);
+    }
     collect_events();
   }
 
@@ -300,8 +326,25 @@ class PhysicsD3 final : public IPhysics2D {
       h = hash64_append(h, &id, sizeof id);
       h = hash64_append(h, vals, sizeof vals);
     }
+    if (particles_.count() > 0) {  // ropes and soft bodies (absent: the hash is the same as before them)
+      const std::uint64_t ph = particles_.stateHash();
+      h = hash64_append(h, &ph, sizeof ph);
+    }
     return h;
   }
+
+  ExtraResult extra(const std::string& verb, const nlohmann::json& p) override;
+
+  void extra_lines(std::vector<std::pair<vec2, vec2>>& out) const override {
+    for (int k = 0; k < particles_.distanceCount(); ++k) {
+      int a = 0, b = 0;
+      particles_.distanceEnds(k, a, b);
+      out.push_back({from_p2(particles_.position(a)), from_p2(particles_.position(b))});
+    }
+  }
+
+  p2::World& d3_world() { return world_; }
+  std::uint64_t generation() const { return generation_; }
 
  private:
   // Everything about an entity that shapes its body, except the pose.
@@ -338,6 +381,7 @@ class PhysicsD3 final : public IPhysics2D {
 
   struct Body {
     int id = -1;
+    std::uint64_t serial = 0;  // unique per created world body: joints die with the body they hang on
     BodyType type = BodyType::Static;
     Signature sig;
     std::vector<PartSig> parts;
@@ -461,11 +505,12 @@ class PhysicsD3 final : public IPhysics2D {
                             ? world_.addCircle(body, {pc.local[0], pc.local[1]}, c.radius * std::max(pc.sx, pc.sy), sd)
                             : world_.addBox(body, c.half.x * pc.sx, c.half.y * pc.sy, sd, {pc.local[0], pc.local[1]}, pc.local[2]);
       if (shape < 0) continue;
-      if (shape_entity_.size() <= static_cast<std::size_t>(shape)) shape_entity_.resize(static_cast<std::size_t>(shape) + 1, kNoEntity);
-      shape_entity_[static_cast<std::size_t>(shape)] = pc.e->id;
+      if (shape_entity_.size() <= static_cast<std::size_t>(shape))
+        shape_entity_.resize(static_cast<std::size_t>(shape) + 1, {kNoEntity, -1});
+      shape_entity_[static_cast<std::size_t>(shape)] = {pc.e->id, body};
     }
     for (const PartSig& ps : parts) parts_[ps.id] = id;
-    bodies_.emplace(id, Body{body, type, signature(e, w), std::move(parts), w});
+    bodies_.emplace(id, Body{body, ++serial_, type, signature(e, w), std::move(parts), w});
     return true;
   }
 
@@ -514,13 +559,72 @@ class PhysicsD3 final : public IPhysics2D {
     }
   }
 
+  // Shape slots are reused by the world, also for bodies that are no entity's (cell
+  // terrain): the entry counts only while the shape still belongs to the recorded body.
   EntityId shape_entity(int shape) const {
-    return shape >= 0 && static_cast<std::size_t>(shape) < shape_entity_.size() ? shape_entity_[static_cast<std::size_t>(shape)]
-                                                                                : kNoEntity;
+    if (shape < 0 || static_cast<std::size_t>(shape) >= shape_entity_.size() || !world_.shapeAlive(shape)) return kNoEntity;
+    const auto& [entity, body] = shape_entity_[static_cast<std::size_t>(shape)];
+    return world_.shapeBody(shape) == body ? entity : kNoEntity;
+  }
+
+  // The world body that carries `id` (its own, or its owner's for a collider-only part); -1 = none.
+  int body_of(EntityId id, std::uint64_t* serial = nullptr) const {
+    auto it = bodies_.find(id);
+    if (it == bodies_.end()) {
+      const auto part = parts_.find(id);
+      it = part == parts_.end() ? bodies_.end() : bodies_.find(part->second);
+    }
+    if (it == bodies_.end()) return -1;
+    if (serial) *serial = it->second.serial;
+    return it->second.id;
+  }
+
+  // A joint between two entities, kept as a description: when either body is recreated
+  // (scene edit, rebuild) the joint is made again at the same local anchors.
+  struct JointSpec {
+    std::string kind;  // revolute | weld | distance | rope
+    EntityId a = kNoEntity, b = kNoEntity;
+    p2::Vec2 local_a{}, local_b{};  // anchors in the frames of the two bodies
+    float length = -1.0f;
+    bool motor = false, limits = false;
+    float motor_speed = 0, max_torque = 0, lower = 0, upper = 0;
+    int live = -1;  // world joint id, -1 = not made (a body is missing)
+    std::uint64_t serial_a = 0, serial_b = 0;
+  };
+
+  void make_joint(JointSpec& j) {
+    std::uint64_t sa = 0, sb = 0;
+    const int ba = body_of(j.a, &sa), bb = body_of(j.b, &sb);
+    j.live = -1;
+    if (ba < 0 || bb < 0 || ba == bb) return;
+    const p2::Vec2 wa = world_.worldPoint(ba, j.local_a), wb = world_.worldPoint(bb, j.local_b);
+    if (j.kind == "revolute") j.live = world_.createRevoluteJoint(ba, bb, wa);
+    else if (j.kind == "weld") j.live = world_.createWeldJoint(ba, bb, wa);
+    else j.live = world_.createDistanceJoint(ba, bb, wa, wb, j.length, j.kind == "rope");
+    if (j.live < 0) return;
+    if (j.kind == "revolute") {
+      if (j.limits) world_.setJointLimits(j.live, true, j.lower, j.upper);
+      if (j.motor) world_.setJointMotor(j.live, true, j.motor_speed, j.max_torque);
+    }
+    j.serial_a = sa;
+    j.serial_b = sb;
+  }
+
+  // After build/sync: a joint whose body was recreated died with it; make it again.
+  void refresh_joints() {
+    for (auto& [handle, j] : joints_) {
+      std::uint64_t sa = 0, sb = 0;
+      const int ba = body_of(j.a, &sa), bb = body_of(j.b, &sb);
+      if (j.live >= 0 && ba >= 0 && bb >= 0 && sa == j.serial_a && sb == j.serial_b) continue;  // still there
+      make_joint(j);
+    }
   }
 
   void destroy() {
     world_ = p2::World{};
+    particles_ = p2::Particles{};
+    soft_count_ = rope_count_ = 0;
+    for (auto& [handle, j] : joints_) j.live = -1;
     shape_entity_.clear();
     bodies_.clear();
     parts_.clear();
@@ -528,15 +632,187 @@ class PhysicsD3 final : public IPhysics2D {
   }
 
   mutable p2::World world_;  // mutable: write_back() (const) teleports carried static bodies
-  std::vector<EntityId> shape_entity_;  // world shape index -> the entity whose collider it is
+  std::vector<std::pair<EntityId, int>> shape_entity_;  // world shape index -> (entity, world body) of its collider
+  p2::Particles particles_;  // ropes and soft bodies (physics.rope_add / soft_add)
+  int rope_count_ = 0, soft_count_ = 0;
+  p2::Wind wind_;
+  bool wind_on_ = false;
+  std::map<int, JointSpec> joints_;  // handle -> joint
+  int next_joint_ = 1;
+  std::uint64_t serial_ = 0, generation_ = 0;
   std::map<EntityId, Body> bodies_;
   std::map<EntityId, EntityId> parts_;  // collider-only descendant -> the entity whose body carries it
   std::vector<Contact2> contacts_;
   vec2 gravity_{0.0f, -9.8f};
 };
 
+constexpr int kMaxParticles = 20000;
+
+vec2 jvec(const nlohmann::json& p, const char* key, vec2 fallback) {
+  if (!p.contains(key)) return fallback;
+  return {p[key][0].get<float>(), p[key][1].get<float>()};
+}
+nlohmann::json jout(vec2 v) { return nlohmann::json::array({v.x, v.y}); }
+bool finite(vec2 v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::fabs(v.x) < 1e7f && std::fabs(v.y) < 1e7f; }
+
+IPhysics2D::ExtraResult fail(const char* code, std::string text) {
+  return {false, nlohmann::json::object(), code, std::move(text)};
+}
+IPhysics2D::ExtraResult done(nlohmann::json v) { return {true, std::move(v), {}, {}}; }
+
+IPhysics2D::ExtraResult PhysicsD3::extra(const std::string& verb, const nlohmann::json& p) {
+  using nlohmann::json;
+  const auto no_body = [](EntityId id) { return fail("NotFound", "entity " + std::to_string(id) + " has no body"); };
+
+  if (verb == "explain") {
+    const EntityId a = p.at("a").get<EntityId>(), b = p.at("b").get<EntityId>();
+    const int ba = body_of(a), bb = body_of(b);
+    if (ba < 0) return no_body(a);
+    if (bb < 0) return no_body(b);
+    bool touching = false;
+    for (const Contact2& c : this->touching())
+      touching = touching || (c.a == std::min(a, b) && c.b == std::max(a, b));
+    std::string text = world_.explainContact(ba, bb);
+    const std::string why = world_.whyNotColliding(ba, bb);
+    if (!why.empty() && why != text) text += (text.empty() ? "" : "\n") + why;
+    return done(json{{"touching", touching}, {"text", text}});
+  }
+
+  if (verb == "joint_add") {
+    JointSpec j;
+    j.kind = p.at("kind").get<std::string>();
+    j.a = p.at("a").get<EntityId>();
+    j.b = p.at("b").get<EntityId>();
+    const int ba = body_of(j.a), bb = body_of(j.b);
+    if (ba < 0) return no_body(j.a);
+    if (bb < 0) return no_body(j.b);
+    if (ba == bb) return fail("InvalidParams", "a and b are the same body");
+    const vec2 wa = jvec(p, "anchor", from_p2(world_.position(ba)));
+    const vec2 wb = jvec(p, "anchor_b", from_p2(world_.position(bb)));
+    if (!finite(wa) || !finite(wb)) return fail("InvalidParams", "anchors must be finite and within 1e7 m");
+    // World anchor -> the bodies' own frames (the joint is remade from these after edits).
+    const auto to_local = [&](int body, vec2 w) {
+      const p2::Vec2 o = world_.position(body);
+      const double c = detmath::cos(world_.angle(body)), s = detmath::sin(world_.angle(body));
+      const double dx = double(w.x) - o.x, dy = double(w.y) - o.y;
+      return p2::Vec2{float(c * dx + s * dy), float(-s * dx + c * dy)};
+    };
+    j.local_a = to_local(ba, wa);
+    j.local_b = to_local(bb, j.kind == "revolute" || j.kind == "weld" ? wa : wb);
+    j.length = p.value("length", -1.0f);
+    if (p.contains("motor_speed") || p.contains("max_torque")) {
+      j.motor = true;
+      j.motor_speed = p.value("motor_speed", 0.0f);
+      j.max_torque = p.value("max_torque", 0.0f);
+    }
+    if (p.contains("limits")) {
+      j.limits = true;
+      j.lower = p["limits"][0].get<float>();
+      j.upper = p["limits"][1].get<float>();
+      if (j.lower > j.upper) return fail("InvalidParams", "limits: lower must be <= upper");
+    }
+    if ((j.motor || j.limits) && j.kind != "revolute")
+      return fail("InvalidParams", "motor and limits are for revolute joints only");
+    if (joints_.size() >= 10000) return fail("LimitReached", "at most 10000 joints");
+    make_joint(j);
+    if (j.live < 0) return fail("InvalidParams", "D3 Physics refused the joint (check the bodies)");
+    const int handle = next_joint_++;
+    joints_.emplace(handle, j);
+    return done(json{{"joint", handle}});
+  }
+
+  if (verb == "joint_remove") {
+    const int handle = p.at("joint").get<int>();
+    auto it = joints_.find(handle);
+    if (it == joints_.end()) return fail("NotFound", "no joint " + std::to_string(handle));
+    std::uint64_t sa = 0, sb = 0;
+    const int ba = body_of(it->second.a, &sa), bb = body_of(it->second.b, &sb);
+    if (it->second.live >= 0 && ba >= 0 && bb >= 0 && sa == it->second.serial_a && sb == it->second.serial_b)
+      world_.destroyJoint(it->second.live);
+    joints_.erase(it);
+    return done(json{{"removed", handle}});
+  }
+
+  if (verb == "rope_add") {
+    const vec2 from = jvec(p, "from", {}), to = jvec(p, "to", {});
+    const int segments = p.value("segments", 20);
+    const float mass = p.value("mass", 0.5f), compliance = p.value("compliance", 0.0f);
+    if (!finite(from) || !finite(to)) return fail("InvalidParams", "from/to must be finite and within 1e7 m");
+    if (particles_.count() + segments + 1 > kMaxParticles) return fail("LimitReached", "at most 20000 rope/soft particles");
+    const int first = particles_.makeRope(to_p2(from), to_p2(to), segments, mass, compliance, p.value("pin_first", true));
+    if (p.value("pin_last", false)) particles_.pin(first + segments);
+    ++rope_count_;
+    return done(json{{"rope", rope_count_}, {"first_particle", first}, {"particles", segments + 1}});
+  }
+
+  if (verb == "soft_add") {
+    const std::string shape = p.value("shape", std::string("ball"));
+    const float mass = p.value("mass", 1.0f), compliance = p.value("compliance", 0.0f);
+    const vec2 at = jvec(p, "at", {});
+    if (!finite(at)) return fail("InvalidParams", "at must be finite and within 1e7 m");
+    int first = 0, n = 0;
+    if (shape == "ball") {
+      n = p.value("points", 24);
+      if (particles_.count() + n > kMaxParticles) return fail("LimitReached", "at most 20000 rope/soft particles");
+      first = particles_.makeBall(to_p2(at), p.value("radius", 0.5f), n, mass, p.value("pressure", 1.0f), compliance);
+    } else {
+      const int nx = p.value("nx", 8), ny = p.value("ny", 4);
+      n = nx * ny;
+      if (particles_.count() + n > kMaxParticles) return fail("LimitReached", "at most 20000 rope/soft particles");
+      first = particles_.makeSheet(to_p2(at), p.value("width", 1.0f), p.value("height", 0.5f), nx, ny, mass, compliance);
+    }
+    ++soft_count_;
+    return done(json{{"soft_body", soft_count_}, {"first_particle", first}, {"particles", n}});
+  }
+
+  if (verb == "extras_clear") {
+    const int had = particles_.count();
+    particles_ = p2::Particles{};
+    rope_count_ = soft_count_ = 0;
+    return done(json{{"removed_particles", had}});
+  }
+
+  if (verb == "wind_set") {
+    const vec2 v = jvec(p, "velocity", from_p2(wind_.velocity));
+    if (!finite(v)) return fail("InvalidParams", "velocity must be finite");
+    wind_.velocity = to_p2(v);
+    wind_.gust = p.value("gust", wind_.gust);
+    wind_.gustLength = p.value("gust_length", wind_.gustLength);
+    wind_.gustPeriod = p.value("gust_period", wind_.gustPeriod);
+    wind_.airDensity = p.value("air_density", wind_.airDensity);
+    wind_.dragCoefficient = p.value("drag", wind_.dragCoefficient);
+    wind_on_ = v.x != 0.0f || v.y != 0.0f || wind_.gust != 0.0f;
+  }
+
+  if (verb == "wind_set" || verb == "extras") {
+    json joints = json::array();
+    for (const auto& [handle, j] : joints_)
+      joints.push_back(json{{"joint", handle}, {"kind", j.kind}, {"a", j.a}, {"b", j.b}, {"active", j.live >= 0}});
+    return done(json{{"wind",
+                      {{"velocity", jout(from_p2(wind_.velocity))},
+                       {"gust", wind_.gust},
+                       {"gust_length", wind_.gustLength},
+                       {"gust_period", wind_.gustPeriod},
+                       {"air_density", wind_.airDensity},
+                       {"drag", wind_.dragCoefficient},
+                       {"on", wind_on_}}},
+                     {"joints", std::move(joints)},
+                     {"ropes", rope_count_},
+                     {"soft_bodies", soft_count_},
+                     {"particles", particles_.count()}});
+  }
+  return IPhysics2D::extra(verb, p);
+}
+
 }  // namespace
 
 std::unique_ptr<IPhysics2D> make_physics_d3() { return std::make_unique<PhysicsD3>(); }
+
+phys::d2::World* d3_world_of(IPhysics2D* physics, std::uint64_t* generation) {
+  auto* d3 = dynamic_cast<PhysicsD3*>(physics);
+  if (!d3) return nullptr;
+  if (generation) *generation = d3->generation();
+  return &d3->d3_world();
+}
 
 }  // namespace d3

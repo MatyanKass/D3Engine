@@ -113,6 +113,23 @@ struct Script {
   std::string file;  // project-relative .luau
 };
 
+// A cell world (D3 Physics, the ReaBox core): a grid of materials (powders, liquids,
+// gases, solids) with heat, gas pressure, phase changes, burning and reaction rules.
+// The entity's world position is the lower-left corner of cell (0, 0); rotation and
+// scale are ignored. Runs inside the fixed physics step; cells.* commands edit it.
+struct CellWorld2D {
+  enum MaterialSet { Standard };
+  int width = 256, height = 144;  // cells
+  float cell_size = 0.05f;        // m
+  MaterialSet materials = Standard;
+  int seed = 1;
+  int ticks_per_step = 1;  // cell ticks per physics step; 0 = paused
+  bool movement = true, levels = true, pressure = true, heat = true, electricity = true, reactions = true;
+  float heat_speed = 1.0f;     // multiplies conduction (1 = physical, slow at cm scale)
+  float ambient_k = 293.15f;   // K
+  bool couple_bodies = true;   // solid/powder cells hold bodies, liquids float them, gas pushes them (D3 Physics)
+};
+
 // Component names as used in JSON / commands, sorted.
 const std::vector<std::string>& component_names();
 

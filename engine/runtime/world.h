@@ -27,6 +27,11 @@ struct FrameOptions {
   vec2 region_min{}, region_max{};
   bool grid = false;    // 1 m coordinate grid (axes brighter)
   bool labels = false;  // a marker at every named entity origin
+  // Running simulation parts that are not entities: ropes and soft bodies of the physics
+  // backend (IPhysics2D::extra_lines) and the cell world (drawn as a nearest-sampled
+  // texture "pixel:cells/<id>", uploaded by dirty rectangles; needs the renderer).
+  const IPhysics2D* physics = nullptr;
+  ICellSim* cells = nullptr;
 };
 
 // Light-relevant content of a scene in world space.
@@ -53,8 +58,11 @@ class World {
   // Camera (first entity with Camera2D), sprites, mirror/glass outlines and the light.
   // renderer: lets a GPU light backend upload its image; offline = screenshot quality.
   void build_frame(Frame2D& frame, ILight2DBackend& light, int width, int height, Renderer2D* renderer = nullptr,
-                   bool offline = false) const {
-    build_scene_frame(scene_, frame, light, width, height, renderer, offline);
+                   bool offline = false) {
+    FrameOptions fo;
+    fo.physics = sim_.attached() ? &sim_.physics() : nullptr;
+    fo.cells = sim_.cells();
+    build_scene_frame(scene_, frame, light, width, height, renderer, offline, &fo);
   }
   // Light-relevant content of the scene in world space.
   Light2DScene light_scene() const { return light_scene_of(scene_); }
@@ -65,6 +73,7 @@ class World {
   const Project& project() const { return project_; }
   IPhysics2D& physics() { return sim_.physics(); }
   LuauVM& scripts() { return sim_.scripts(); }
+  ICellSim* sim_cells() { return sim_.cells(); }
 
  private:
   Registry registry_;

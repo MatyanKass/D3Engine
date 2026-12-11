@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 #include "commands/builtin.h"
 #include "core/log.h"
@@ -137,6 +138,39 @@ void add_grid(Frame2D& f, int width, int height) {
     const float y = y0 + static_cast<float>(i);
     line_sprite(f.sprites, {x0, y}, {x1, y}, px, color(y), 1999);
   }
+}
+
+// The cell world as one sprite with a nearest-sampled texture. Only the rectangle that
+// changed since this renderer's last frame is uploaded (ICellSim::take_image_dirty).
+void add_cells(const Scene& scene, ICellSim& cells, Frame2D& f, Renderer2D* renderer) {
+  const std::string key = "pixel:cells/" + std::to_string(cells.entity());
+  const int w = cells.width(), h = cells.height();
+  if (renderer) {
+    const CellRect r = cells.take_image_dirty(renderer);
+    if (!r.empty()) {
+      const std::vector<std::uint8_t>& img = cells.rgba();
+      bool ok = false;
+      const bool whole = r.x0 == 0 && r.y0 == 0 && r.x1 == w - 1 && r.y1 == h - 1;
+      if (!whole) {
+        const int rw = r.x1 - r.x0 + 1, rh = r.y1 - r.y0 + 1;
+        std::vector<std::uint8_t> part(std::size_t(rw) * std::size_t(rh) * 4);
+        for (int y = 0; y < rh; ++y)
+          std::memcpy(part.data() + std::size_t(y) * std::size_t(rw) * 4,
+                      img.data() + (std::size_t(r.y0 + y) * std::size_t(w) + std::size_t(r.x0)) * 4, std::size_t(rw) * 4);
+        ok = renderer->update_texture_region(key, r.x0, r.y0, rw, rh, part.data());
+      }
+      if (!ok) renderer->set_texture_rgba(key, w, h, img);  // first frame, or the texture was lost
+    }
+  }
+  const Entity* e = scene.find(cells.entity());
+  const vec2 o = cells.origin();
+  const float cs = cells.cell_size();
+  SpriteDraw s;
+  s.size = {float(w) * cs, float(h) * cs};
+  s.pos = {o.x + 0.5f * s.size.x, o.y + 0.5f * s.size.y};
+  s.layer = e && e->transform ? e->transform->layer : 0;
+  s.image = key;
+  f.sprites.push_back(s);
 }
 
 }  // namespace
@@ -306,6 +340,12 @@ void build_scene_frame(const Scene& scene, Frame2D& f, ILight2DBackend& light, i
       for (std::size_t i = 0; i < local.size(); ++i)
         line_sprite(f.sprites, to_world(w, local[i]), to_world(w, local[(i + 1) % local.size()]), 0.03f, c, w.layer);
     }
+  }
+  if (opt && opt->cells) add_cells(scene, *opt->cells, f, renderer);
+  if (opt && opt->physics) {  // ropes and soft bodies
+    std::vector<std::pair<vec2, vec2>> lines;
+    opt->physics->extra_lines(lines);
+    for (const auto& [a, b] : lines) line_sprite(f.sprites, a, b, 0.03f, vec4{0.86f, 0.74f, 0.52f, 1.0f}, 10);
   }
   if (opt && opt->grid) add_grid(f, width, height);
   if (opt && opt->labels) {
