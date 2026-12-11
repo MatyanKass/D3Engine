@@ -59,8 +59,9 @@ TEST_CASE("d3physics_pile_has_the_recorded_hash") {
   const std::uint64_t ha = run(*a, s, 300), hb = run(*b, s, 300);
   CHECK(ha == hb);
   std::printf("d3physics pile hash: 0x%016llx\n", static_cast<unsigned long long>(ha));
-  // Recorded on Linux x64 (GCC). D3 Physics is bit-exact across its own CI platforms
-  // (Linux GCC/Clang, Windows MSVC, arm64); a different value here means the solver or the adapter changed.
+  // Recorded on Linux x64 (GCC); the same value on Windows x64 MSVC (debug, release, ASan; 2026-12-11).
+  // D3 Physics is bit-exact across its own CI platforms (Linux GCC/Clang, Windows MSVC, arm64);
+  // a different value here means the solver or the adapter changed.
   CHECK(ha == 0xbabf0cafdbf56fd6ull);
 }
 

@@ -1,0 +1,474 @@
+// Cell world (CellWorld2D over D3 Physics, cells.* commands, coupling with bodies, the
+// image by dirty rectangles) and the D3 Physics extras (physics.explain, joints, ropes,
+// soft bodies, wind). Built only with KINEX_WITH_D3PHYSICS.
+#include <doctest/doctest.h>
+
+#include <chrono>
+#include <cstdio>
+#include <filesystem>
+
+#include "cells/cell_sim.h"
+#include "commands/builtin.h"
+#include "commands/journal.h"
+#include "commands/registry.h"
+#include "physics2d/backends.h"
+#include "physics2d/builtin_backends.h"
+#include "scene/project.h"
+#include "scene/scene.h"
+#if defined(KINEX_TEST_RUNTIME)
+#include "runtime/shot.h"
+#include "runtime/world.h"
+#endif
+
+using nlohmann::json;
+using namespace d3;
+
+namespace {
+
+std::unique_ptr<ICellSim> make_cells(int w, int h, float cell = 0.05f, int seed = 1) {
+  register_builtin_physics_backends();
+  CellWorld2D c;
+  c.width = w;
+  c.height = h;
+  c.cell_size = cell;
+  c.seed = seed;
+  std::string err;
+  auto s = make_cell_sim(7, c, {0.0f, 0.0f}, 1.0 / 60.0, err);
+  REQUIRE_MESSAGE(s, err);
+  return s;
+}
+
+std::unique_ptr<IPhysics2D> make_backend(const std::string& name) {
+  register_builtin_physics_backends();
+  std::string err;
+  auto p = make_physics(name, err);
+  REQUIRE_MESSAGE(p, err);
+  return p;
+}
+
+// Sand, water and fire: a wall floor, a sand block that slumps, a water pool, a wood stack
+// heated above its ignition point, a line of fire.
+void sand_water_fire(ICellSim& c) {
+  const auto m = [&](const char* n) {
+    const int id = c.find_material(n);
+    REQUIRE_MESSAGE(id >= 0, n);
+    return id;
+  };
+  c.fill(m("wall"), 0, 0, 127, 3);
+  c.fill(m("sand"), 10, 4, 40, 30);
+  c.fill(m("wall"), 60, 4, 61, 30);
+  c.fill(m("wall"), 110, 4, 111, 30);
+  c.fill(m("water"), 62, 4, 109, 20);
+  c.fill(m("wood"), 45, 4, 55, 15);
+  c.set_temperature(45, 13, 55, 15, 900.0f);
+  c.fill(m("fire"), 44, 16, 56, 16);
+}
+
+struct Session {
+  Registry reg;
+  Journal journal{reg};
+  Scene scene;
+  Project project;
+  Context ctx;
+  std::unique_ptr<ICellSim> cells;
+  Session() {
+    register_builtin_commands(reg);
+    const EntityId id = scene.create("Cells");
+    scene.find(id)->cells = CellWorld2D{};
+    scene.find(id)->cells->width = 64;
+    scene.find(id)->cells->height = 48;
+    scene.find(id)->transform = Transform2D{{-1.0f, -2.0f}, 0.0f, {1, 1}, 0};
+    std::string err;
+    register_builtin_physics_backends();
+    cells = make_cell_sim(id, *scene.find(id)->cells, {-1.0f, -2.0f}, 1.0 / 60.0, err);
+    REQUIRE_MESSAGE(cells, err);
+    ctx.registry = &reg;
+    ctx.journal = &journal;
+    ctx.scene = &scene;
+    ctx.project = &project;
+    ctx.cells = cells.get();
+    journal.bind(ctx);
+  }
+  Result call(const char* name, json p) { return reg.call(ctx, name, p, Author::Agent); }
+};
+
+}  // namespace
+
+TEST_CASE("cells_sand_water_fire_hash_is_recorded") {
+  std::uint64_t h[2]{};
+  for (int run = 0; run < 2; ++run) {
+    auto c = make_cells(128, 96);
+    sand_water_fire(*c);
+    for (int i = 0; i < 600; ++i) c->step(nullptr);
+    h[run] = c->hash();
+    const CellStats s = c->stats();
+    CHECK(s.ticks == 600);
+    CHECK(s.by_material.count("smoke") == 1);  // the wood burned
+  }
+  CHECK(h[0] == h[1]);
+  std::printf("cells sand+water+fire hash (600 ticks): 0x%016llx\n", static_cast<unsigned long long>(h[0]));
+  // Recorded on Windows x64 / MSVC 2026-12-11 (D3 Physics claude/stage0 2fecf3e).
+  CHECK(h[0] == 0x90beda0842f597f2ull);
+}
+
+TEST_CASE("cells_commands_paint_read_stats_phases") {
+  Session s;
+  Result r = s.call("cells.info", json::object());
+  REQUIRE_MESSAGE(r.ok, r.error_text);
+  CHECK(r.value["width"] == 64);
+  CHECK(r.value["materials"].size() >= 10);
+
+  r = s.call("cells.fill", json{{"material", "wall"}, {"from", {0, 0}}, {"to", {63, 1}}});
+  REQUIRE_MESSAGE(r.ok, r.error_text);
+  CHECK(r.value["cells_set"] == 128);
+  r = s.call("cells.paint", json{{"material", "sand"}, {"at", {20, 30}}, {"radius", 3}});
+  REQUIRE(r.ok);
+  CHECK(r.value["cells_set"].get<int>() > 20);
+  // World meters: origin (-1, -2), cells of 5 cm -> cell (20, 30) is at (0.025, -0.475).
+  r = s.call("cells.read", json{{"at", {0.025, -0.475}}, {"units", "m"}});
+  REQUIRE(r.ok);
+  CHECK(r.value["cell"] == json::array({20, 30}));
+  CHECK(r.value["material"] == "sand");
+  CHECK(r.value["temperature_k"].get<double>() == doctest::Approx(293.15).epsilon(1e-4));
+  r = s.call("cells.read", json{{"at", {500, 500}}});
+  CHECK(r.value["inside"] == false);
+  r = s.call("cells.paint", json{{"material", "unobtainium"}, {"at", {1, 1}}});
+  CHECK(r.error_code == "NotFound");
+
+  // Sand falls onto the wall floor.
+  REQUIRE(s.call("cells.step", json{{"ticks", 120}}).ok);
+  r = s.call("cells.read", json{{"at", {20, 2}}});
+  CHECK(r.value["material"] == "sand");
+  r = s.call("cells.stats", json::object());
+  REQUIRE(r.ok);
+  CHECK(r.value["ticks"] == 120);
+  CHECK(r.value["by_material"]["wall"] == 128);
+  CHECK(r.value["powder"].get<int>() > 20);
+
+  // Phases go through scene.set: saved in the component and undoable.
+  r = s.call("cells.set_phases", json{{"movement", false}, {"ticks_per_step", 0}});
+  REQUIRE_MESSAGE(r.ok, r.error_text);
+  CHECK(s.scene.find(s.cells->entity())->cells->movement == false);
+  CHECK(s.cells->settings().ticks_per_step == 0);
+  REQUIRE(s.call("cells.paint", json{{"material", "sand"}, {"at", {40, 40}}}).ok);
+  s.cells->step(nullptr);  // paused: nothing happens
+  CHECK(s.call("cells.read", json{{"at", {40, 40}}}).value["material"] == "sand");
+  REQUIRE(s.call("cells.step", json{{"ticks", 30}}).ok);  // ticks, but movement is off
+  CHECK(s.call("cells.read", json{{"at", {40, 40}}}).value["material"] == "sand");
+  REQUIRE(s.journal.undo().ok);
+  CHECK(s.scene.find(s.cells->entity())->cells->movement == true);
+
+  // Temperature field; erase.
+  r = s.call("cells.set_temperature", json{{"from", {0, 10}}, {"to", {5, 12}}, {"kelvin", 400}});
+  CHECK(r.value["cells_set"] == 18);
+  CHECK(s.call("cells.read", json{{"at", {3, 11}}}).value["temperature_k"].get<double>() == doctest::Approx(400.0));
+  REQUIRE(s.call("cells.erase", json{{"at", {20, 2}}, {"radius", 1}}).ok);
+  CHECK(s.call("cells.read", json{{"at", {20, 2}}}).value["material"] == "air");
+}
+
+TEST_CASE("cells_commands_without_a_cell_world_fail_cleanly") {
+  Registry reg;
+  register_builtin_commands(reg);
+  Context ctx;
+  ctx.registry = &reg;
+  const Result r = reg.call(ctx, "cells.stats", json::object(), Author::Agent);
+  CHECK(r.error_code == "NoCellWorld");
+}
+
+TEST_CASE("cells_image_follows_dirty_rectangles") {
+  auto c = make_cells(32, 16);
+  const int x = 0;
+  const void* gpu_a = &x;
+  const void* gpu_b = &c;
+  CellRect r = c->take_image_dirty(gpu_a);  // a new consumer gets everything
+  CHECK((r.x0 == 0 && r.y0 == 0 && r.x1 == 31 && r.y1 == 15));
+  CHECK(c->take_image_dirty(gpu_a).empty());
+  const int sand = c->find_material("sand");
+  c->paint(sand, 5, 2, 1);  // cells (4..6, 1..3): image rows 16-1-3 .. 16-1-1
+  r = c->take_image_dirty(gpu_a);
+  CHECK(r.x0 == 4);
+  CHECK(r.x1 == 6);
+  CHECK(r.y0 == 12);
+  CHECK(r.y1 == 14);
+  // The image has the sand color there, air is transparent.
+  const std::vector<std::uint8_t>& img = c->rgba();
+  const std::size_t at = (std::size_t(16 - 1 - 2) * 32 + 5) * 4;
+  CHECK(img[at + 3] == 255);
+  CHECK(img[at + 0] == 0xD8);
+  CHECK(img[3] == 0);
+  // A second consumer starts with the whole image; the first one is not disturbed.
+  CHECK(!c->take_image_dirty(gpu_b).empty());
+  CHECK(c->take_image_dirty(gpu_a).empty());
+  c->step(nullptr);  // the sand falls: both consumers see it
+  CHECK(!c->take_image_dirty(gpu_a).empty());
+  CHECK(!c->take_image_dirty(gpu_b).empty());
+}
+
+TEST_CASE("cells_hold_float_and_ignore_box2d") {
+  // A heavy box rests on a wall floor made of cells; a light ball floats in cell water.
+  Scene s;
+  const EntityId box = s.create("Box");
+  s.find(box)->transform = Transform2D{{1.0f, 1.0f}, 0.0f, {1, 1}, 0};
+  s.find(box)->body = RigidBody2D{};
+  s.find(box)->body->mass = 2000.0f * 0.16f;
+  s.find(box)->collider = Collider2D{};
+  s.find(box)->collider->half = {0.2f, 0.2f};
+  const EntityId ball = s.create("Ball");
+  s.find(ball)->transform = Transform2D{{4.0f, 1.2f}, 0.0f, {1, 1}, 0};
+  s.find(ball)->body = RigidBody2D{};
+  s.find(ball)->body->mass = 500.0f * 3.14159f * 0.04f;  // half as dense as water (per metre of depth)
+  s.find(ball)->collider = Collider2D{};
+  s.find(ball)->collider->shape = ColliderShape::Circle;
+  s.find(ball)->collider->radius = 0.2f;
+
+  // Cells: 5 m x 2 m at the origin; wall floor top at y = 0.5 m, water surface at 1.3 m.
+  for (const char* backend : {"d3physics", "box2d"}) {
+    CAPTURE(backend);
+    auto p = make_backend(backend);
+    std::string err;
+    REQUIRE(p->build(s, err));
+    auto cells = make_cells(100, 40, 0.05f);
+    cells->fill(cells->find_material("wall"), 0, 0, 99, 9);
+    cells->fill(cells->find_material("wall"), 60, 10, 61, 30);
+    cells->fill(cells->find_material("water"), 62, 10, 99, 25);
+    for (int i = 0; i < 240; ++i) {
+      cells->step(p.get());
+      p->step(1.0 / 60.0);
+    }
+    vec2 pos{}, vel{};
+    float rot = 0;
+    REQUIRE(p->body_state(box, pos, rot, vel));
+    if (std::string(backend) == "d3physics") {
+      CHECK(pos.y == doctest::Approx(0.7f).epsilon(0.03));  // resting on the cell floor
+      CHECK(cells->stats().terrain_boxes > 0);
+      REQUIRE(p->body_state(ball, pos, rot, vel));
+      CHECK(pos.y > 1.0f);  // floats near the surface (1.3 m)
+      CHECK(pos.y < 1.6f);
+    } else {
+      CHECK(pos.y < 0.0f);  // Box2D: no coupling, the box falls through the cells
+      CHECK(cells->stats().terrain_boxes == 0);
+    }
+  }
+}
+
+TEST_CASE("d3extras_explain_joints_ropes_soft_wind") {
+  Scene s;
+  const EntityId floor = s.create("Floor");
+  s.find(floor)->transform = Transform2D{{0.0f, -0.5f}, 0.0f, {1, 1}, 0};
+  s.find(floor)->collider = Collider2D{};
+  s.find(floor)->collider->half = {20.0f, 0.5f};
+  const EntityId box = s.create("Box");
+  s.find(box)->transform = Transform2D{{0.0f, 0.5f}, 0.0f, {1, 1}, 0};
+  s.find(box)->body = RigidBody2D{};
+  s.find(box)->collider = Collider2D{};
+  const EntityId hanging = s.create("Hanging");
+  s.find(hanging)->transform = Transform2D{{5.0f, 3.0f}, 0.0f, {1, 1}, 0};
+  s.find(hanging)->body = RigidBody2D{};
+  s.find(hanging)->collider = Collider2D{};
+  s.find(hanging)->collider->half = {0.2f, 0.2f};
+  const EntityId hook = s.create("Hook");
+  s.find(hook)->transform = Transform2D{{5.0f, 5.0f}, 0.0f, {1, 1}, 0};
+  s.find(hook)->collider = Collider2D{};
+  s.find(hook)->collider->half = {0.1f, 0.1f};
+
+  Registry reg;
+  register_builtin_commands(reg);
+  Journal journal{reg};
+  auto p = make_backend("d3physics");
+  std::string err;
+  REQUIRE(p->build(s, err));
+  Context ctx;
+  ctx.registry = &reg;
+  ctx.journal = &journal;
+  ctx.scene = &s;
+  ctx.physics = p.get();
+  journal.bind(ctx);
+  const auto call = [&](const char* n, json j) { return reg.call(ctx, n, j, Author::Agent); };
+  // A rope joint from the hook holds the hanging box 1 m below it.
+  Result r = call("physics.joint_add", json{{"kind", "rope"}, {"a", hook}, {"b", hanging}, {"length", 1.0}});
+  REQUIRE_MESSAGE(r.ok, r.error_text);
+  const int joint = r.value["joint"].get<int>();
+  for (int i = 0; i < 60; ++i) p->step(1.0 / 60.0);
+
+  r = call("physics.explain", json{{"a", box}, {"b", floor}});
+  REQUIRE_MESSAGE(r.ok, r.error_text);
+  CHECK(r.value["touching"] == true);
+  CHECK(!r.value["text"].get<std::string>().empty());
+  r = call("physics.explain", json{{"a", hanging}, {"b", floor}});
+  REQUIRE(r.ok);
+  CHECK(r.value["touching"] == false);
+
+  for (int i = 0; i < 180; ++i) p->step(1.0 / 60.0);
+  vec2 pos{}, vel{};
+  float rot = 0;
+  REQUIRE(p->body_state(hanging, pos, rot, vel));
+  CHECK(pos.y == doctest::Approx(4.0f).epsilon(0.03));
+  // An edit that recreates the body keeps the joint (made again at the same anchor).
+  s.find(hanging)->collider->friction = 0.3f;
+  p->sync(s, {hanging});
+  for (int i = 0; i < 120; ++i) p->step(1.0 / 60.0);
+  REQUIRE(p->body_state(hanging, pos, rot, vel));
+  CHECK(pos.y > 3.5f);
+  REQUIRE(call("physics.joint_remove", json{{"joint", joint}}).ok);
+  for (int i = 0; i < 60; ++i) p->step(1.0 / 60.0);
+  REQUIRE(p->body_state(hanging, pos, rot, vel));
+  CHECK(pos.y < 3.0f);  // falls once the joint is gone
+  CHECK(call("physics.joint_remove", json{{"joint", joint}}).error_code == "NotFound");
+
+  // A rope pinned at one end hangs down; a soft ball lands on the floor.
+  r = call("physics.rope_add", json{{"from", {-5, 4}}, {"to", {-3, 4}}, {"segments", 10}});
+  REQUIRE_MESSAGE(r.ok, r.error_text);
+  r = call("physics.soft_add", json{{"shape", "ball"}, {"at", {-8, 2}}, {"radius", 0.4}});
+  REQUIRE_MESSAGE(r.ok, r.error_text);
+  const std::uint64_t before = p->state_hash();
+  for (int i = 0; i < 120; ++i) p->step(1.0 / 60.0);
+  CHECK(p->state_hash() != before);
+  std::vector<std::pair<vec2, vec2>> lines;
+  p->extra_lines(lines);
+  CHECK(lines.size() >= 10 + 24);
+  float lowest = 1e9f;
+  for (const auto& [a, b] : lines) lowest = std::min({lowest, a.y, b.y});
+  CHECK(lowest < 2.5f);   // the free end of the rope swung down
+  CHECK(lowest > -0.1f);  // the ball stays above the floor
+
+  // Wind pushes a dynamic body sideways.
+  r = call("physics.wind_set", json{{"velocity", {30, 0}}});
+  REQUIRE(r.ok);
+  CHECK(r.value["wind"]["on"] == true);
+  REQUIRE(p->body_state(box, pos, rot, vel));
+  const float x0 = pos.x;
+  for (int i = 0; i < 60; ++i) p->step(1.0 / 60.0);
+  REQUIRE(p->body_state(box, pos, rot, vel));
+  CHECK(pos.x > x0 + 0.05f);
+  r = call("physics.extras", json::object());
+  CHECK(r.value["ropes"] == 1);
+  CHECK(r.value["soft_bodies"] == 1);
+  REQUIRE(call("physics.extras_clear", json::object()).ok);
+  lines.clear();
+  p->extra_lines(lines);
+  CHECK(lines.empty());
+
+  // Box2D does not have them: a clear error, not a crash.
+  auto b2 = make_backend("box2d");
+  REQUIRE(b2->build(s, err));
+  ctx.physics = b2.get();
+  CHECK(call("physics.rope_add", json{{"from", {0, 0}}, {"to", {1, 0}}}).error_code == "Unsupported");
+  CHECK(call("physics.explain", json{{"a", box}, {"b", floor}}).error_code == "Unsupported");
+}
+
+TEST_CASE("d3extras_ropes_and_wind_are_deterministic") {
+  std::uint64_t h[2]{};
+  for (int run = 0; run < 2; ++run) {
+    Scene s;
+    const EntityId floor = s.create("Floor");
+    s.find(floor)->transform = Transform2D{{0.0f, -0.5f}, 0.0f, {1, 1}, 0};
+    s.find(floor)->collider = Collider2D{};
+    s.find(floor)->collider->half = {20.0f, 0.5f};
+    auto p = make_backend("d3physics");
+    std::string err;
+    REQUIRE(p->build(s, err));
+    REQUIRE(p->extra("rope_add", json{{"from", {-2, 3}}, {"to", {2, 3}}, {"segments", 20}}).ok);
+    REQUIRE(p->extra("soft_add", json{{"shape", "sheet"}, {"at", {-1, 5}}}).ok);
+    REQUIRE(p->extra("wind_set", json{{"velocity", {4, 0}}, {"gust", 2}}).ok);
+    for (int i = 0; i < 300; ++i) p->step(1.0 / 60.0);
+    h[run] = p->state_hash();
+  }
+  CHECK(h[0] == h[1]);
+}
+
+TEST_CASE("perf_cells_and_bodies") {
+  // Not a pass/fail limit: the numbers for docs/perf/2026-12-09-physics.md.
+  using clk = std::chrono::steady_clock;
+  auto c = make_cells(512, 288, 0.03125f);
+  const auto m = [&](const char* n) { return c->find_material(n); };
+  c->fill(m("wall"), 0, 0, 511, 7);
+  c->fill(m("sand"), 20, 8, 200, 120);
+  c->fill(m("wall"), 240, 8, 243, 120);
+  c->fill(m("wall"), 460, 8, 463, 120);
+  c->fill(m("water"), 244, 8, 459, 100);
+  c->fill(m("wood"), 205, 8, 235, 60);
+  c->set_temperature(205, 58, 235, 60, 900.0f);
+  c->fill(m("oil"), 470, 8, 505, 40);
+  for (int i = 0; i < 30; ++i) c->step(nullptr);  // warm-up
+  const int kTicks = 240;
+  auto t0 = clk::now();
+  for (int i = 0; i < kTicks; ++i) c->step(nullptr);
+  const double cells_ms = std::chrono::duration<double, std::milli>(clk::now() - t0).count() / kTicks;
+  std::printf("cells 512x288 (sand, water, burning wood, oil): %.3f ms per tick (60 Hz budget 16.7 ms)\n", cells_ms);
+  // The full image (as the first upload would) and a typical dirty-rectangle refresh.
+  int x = 0;
+  t0 = clk::now();
+  const CellRect full = c->take_image_dirty(&x);
+  c->step(nullptr);
+  const CellRect part = c->take_image_dirty(&x);
+  std::printf("dirty rectangle after one tick: %dx%d of 512x288\n", part.x1 - part.x0 + 1, part.y1 - part.y0 + 1);
+  CHECK(!full.empty());
+
+  Scene s;
+  const EntityId floor = s.create("Floor");
+  s.find(floor)->transform = Transform2D{{0.0f, -0.5f}, 0.0f, {1, 1}, 0};
+  s.find(floor)->collider = Collider2D{};
+  s.find(floor)->collider->half = {60.0f, 0.5f};
+  for (int i = 0; i < 1000; ++i) {
+    const EntityId id = s.create("B" + std::to_string(i));
+    Entity& e = *s.find(id);
+    e.transform = Transform2D{{-50.0f + 2.5f * float(i % 40), 1.0f + 1.2f * float(i / 40)}, 0.1f * float(i % 7), {1, 1}, 0};
+    e.body = RigidBody2D{};
+    e.collider = Collider2D{};
+    if (i % 3 == 0) {
+      e.collider->shape = ColliderShape::Circle;
+      e.collider->radius = 0.4f;
+    } else {
+      e.collider->half = {0.45f, 0.35f};
+    }
+  }
+  for (const char* backend : {"d3physics", "box2d"}) {
+    auto p = make_backend(backend);
+    std::string err;
+    REQUIRE(p->build(s, err));
+    t0 = clk::now();
+    for (int i = 0; i < 300; ++i) p->step(1.0 / 60.0);
+    const double ms = std::chrono::duration<double, std::milli>(clk::now() - t0).count() / 300.0;
+    std::printf("%-10s 1000 bodies falling into a pile, 300 steps: %.3f ms per step\n", backend, ms);
+  }
+}
+
+#if defined(KINEX_TEST_RUNTIME)
+TEST_CASE("cells_sandbox_template_runs_and_draws") {
+  const std::filesystem::path dir = std::filesystem::path(KINEX_SOURCE_DIR) / "templates" / "sandbox";
+  World world;
+  std::string err;
+  REQUIRE_MESSAGE(world.open(dir, err), err);
+  REQUIRE(world.sim_cells() != nullptr);
+  CHECK(std::string(world.physics().backend_name()) == "d3physics");
+  for (int i = 0; i < 120; ++i) world.step();
+  CHECK(world.scripts().errors().empty());
+  const CellStats st = world.sim_cells()->stats();
+  CHECK(st.ticks == 120);
+  CHECK(st.by_material.at("sand") > 1000);
+  CHECK(st.terrain_boxes > 0);
+  // The crate came to rest on the sand heap (not through it to the floor at y = -4).
+  const Entity* crate = world.scene().find(3);
+  REQUIRE(crate);
+  CHECK(crate->transform->pos.y > -3.0f);
+
+  ShotOptions opt;
+  opt.steps = 60;
+  opt.width = 320;
+  opt.height = 180;
+  opt.light = "raypath";
+  ShotResult shot;
+  if (!render_shot(dir, opt, shot, err)) {
+    MESSAGE("no GPU for the shot: " << err);
+    return;
+  }
+  int sandy = 0, watery = 0;
+  for (std::size_t i = 0; i + 3 < shot.rgba.size(); i += 4) {
+    const int r = shot.rgba[i], g = shot.rgba[i + 1], b = shot.rgba[i + 2];
+    if (r > 150 && g > 120 && b < 150 && r > b + 40) ++sandy;
+    if (b > 150 && r < 90) ++watery;
+  }
+  CHECK(sandy > 500);
+  CHECK(watery > 500);
+}
+#endif
