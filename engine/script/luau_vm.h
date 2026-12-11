@@ -14,6 +14,7 @@
 //   kinex.scene.set({...}), kinex.physics.apply_impulse({...}) ...  -- same, per command
 //   kinex.commands()                    -- sorted list of command names
 //   kinex.Heartbeat:Connect(function(dt) end)   -- every fixed step, dt in seconds
+//   kinex.SoundEnded:Connect(function(voiceId, entityId, reason) end)  -- a voice finished (audio.*)
 //   script.Id, script.Name, script.Touched:Connect(function(otherId, isSensor) end)
 // Commands from scripts are journaled with author "script". project.* is not
 // callable from scripts (it would replace the running world), and commands
@@ -89,6 +90,9 @@ class LuauVM {
   void heartbeat(double dt);
   // Fires script.Touched of a (with b) and of b (with a).
   void touched(EntityId a, EntityId b, bool sensor);
+  // Fires kinex.SoundEnded(voice, entity or 0, reason) in every script; reason
+  // "ended" | "stopped" | "stolen".
+  void sound_ended(std::uint32_t voice, EntityId entity, const std::string& reason);
 
   // The newest kMaxErrors errors, oldest first. errors_total() counts every error
   // since the VM started (it only grows), so "errors since X" survives the cap.
@@ -123,6 +127,7 @@ class LuauVM {
     EntityId entity = kNoEntity;
     std::string name, file;
     int env_ref = 0, touched_ref = 0, heartbeat_ref = 0;  // lua_ref handles
+    int sound_ended_ref = 0;
   };
   bool run_chunk(ScriptInst& inst, const std::string& chunk_name, const std::string& source);
   void add_instance(ScriptInst inst);

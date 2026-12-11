@@ -11,6 +11,7 @@
 
 #include "core/clock.h"
 #include "core/log.h"
+#include "audio/engine.h"
 #include "platform/window_sdl.h"
 #include "render2d/image_io.h"
 #include "render2d/light2d.h"
@@ -98,12 +99,14 @@ int cmd_run(int argc, char** argv) {
   int max_frames = 0;  // 0 = until closed
   bool report = false;
   bool vsync = true;
+  bool audio = true;
   int win_w = 1280, win_h = 720;
   for (int i = 1; i < argc; ++i) {
     const std::string_view a = argv[i];
     if (a == "--validation") validation = true;
     else if (a == "--report") report = true;
     else if (a == "--no-vsync") vsync = false;
+    else if (a == "--no-audio") audio = false;
     else if (a == "--width" && i + 1 < argc) {
       if (!parse_int(argv[++i], win_w) || win_w < 64 || win_w > 8192)
         return std::fprintf(stderr, "kinex run: bad --width\n"), 2;
@@ -120,7 +123,7 @@ int cmd_run(int argc, char** argv) {
   if (dir.empty()) {
     std::fprintf(stderr,
                  "usage: kinex run <project_dir> [--light g2d|raypath] [--validation] [--frames N] [--report] "
-                 "[--no-vsync] [--width W] [--height H]\n");
+                 "[--no-vsync] [--no-audio] [--width W] [--height H]\n");
     return 2;
   }
   d3::World world;
@@ -134,6 +137,7 @@ int cmd_run(int argc, char** argv) {
     std::fprintf(stderr, "kinex run: %s\n", err.c_str());
     return 1;
   }
+  if (audio && !world.audio().open_device(err)) d3::Log::warn("kinex run: no sound ({})", err);
   int restarts = 0;
   d3::Renderer2D renderer;
   if (!renderer.init_window(

@@ -48,8 +48,8 @@ struct McpOptions {
   std::size_t max_image_bytes = 16u << 20;        // PNG of one screenshot
   std::size_t max_json_depth = 64;                // nesting of one incoming message
   std::size_t group_threshold = kDefaultGroupThreshold;
-  std::set<std::string> allowed_effects{"scene.write", "fs.read", "fs.write", "journal.write", "physics.write",
-                                        "project.write", "sim.control"};
+  std::set<std::string> allowed_effects{"audio.write",   "scene.write",   "fs.read",    "fs.write",
+                                        "journal.write", "physics.write", "project.write", "sim.control"};
 };
 
 class McpServer {

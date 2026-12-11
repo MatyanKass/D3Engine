@@ -401,7 +401,8 @@ TEST_CASE("schema_unknown_keywords_fail_loudly") {
   bad.params_schema = json::parse(R"({"type":"object","properties":{"a":{"oneOf":[{"type":"string"}]}}})");
   CHECK_FALSE(reg.add(bad));
   d3::register_builtin_commands(reg);
-  for (const auto& c : reg.manifest().at("commands")) {
+  const json manifest = reg.manifest();  // a named copy: the loop must not iterate a destroyed temporary
+  for (const auto& c : manifest.at("commands")) {
     CAPTURE(c.at("name").get<std::string>());
     CHECK_MESSAGE(d3::schema_supported(c.at("params"), err), err);
     CHECK_MESSAGE(d3::schema_supported(c.at("result"), err), err);

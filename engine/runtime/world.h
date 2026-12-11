@@ -65,6 +65,7 @@ class World {
   const Project& project() const { return project_; }
   IPhysics2D& physics() { return sim_.physics(); }
   LuauVM& scripts() { return sim_.scripts(); }
+  audio::AudioEngine& audio() { return sim_.audio(); }  // open_device() for real output
 
  private:
   Registry registry_;

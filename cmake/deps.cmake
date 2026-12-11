@@ -96,6 +96,15 @@ if(KINEX_WITH_LUAU)
   endforeach()
 endif()
 
+# stb (public domain / MIT): stb_vorbis for Ogg Vorbis audio (engine/audio). No tag
+# upstream; pinned by commit (stb_vorbis v1.25).
+FetchContent_Declare(stb
+  GIT_REPOSITORY https://github.com/nothings/stb.git
+  GIT_TAG 6b5799bae8a1fe3792691ef4b72ae26434c3e799)
+FetchContent_MakeAvailable(stb)
+kinex_verify_dep(stb "${stb_SOURCE_DIR}" 6b5799bae8a1fe3792691ef4b72ae26434c3e799)
+set(KINEX_STB_DIR "${stb_SOURCE_DIR}")
+
 if(KINEX_WITH_RENDER)
   find_package(Vulkan REQUIRED)
   find_program(GLSLANG_VALIDATOR NAMES glslangValidator HINTS "$ENV{VULKAN_SDK}/bin" "$ENV{VULKAN_SDK}/Bin"

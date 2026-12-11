@@ -408,6 +408,9 @@ void set_kinex_env(lua_State* L, LuauVM::Impl* im, lua_State* T, bool with_event
     lua_getref(T, im->signal_new_ref);
     lua_call(T, 0, 1);
     lua_setfield(T, -2, "Heartbeat");
+    lua_getref(T, im->signal_new_ref);
+    lua_call(T, 0, 1);
+    lua_setfield(T, -2, "SoundEnded");
   }
   lua_newtable(T);
   lua_getref(T, im->api_ref);
@@ -541,6 +544,19 @@ int push_dt(lua_State* L, const void* p) {
   return 1;
 }
 
+struct SoundArg {
+  std::uint32_t voice;
+  EntityId entity;
+  const std::string* reason;
+};
+int push_sound(lua_State* L, const void* p) {
+  const auto* a = static_cast<const SoundArg*>(p);
+  lua_pushnumber(L, static_cast<double>(a->voice));
+  lua_pushnumber(L, static_cast<double>(a->entity));
+  lua_pushstring(L, a->reason->c_str());
+  return 3;
+}
+
 struct TouchArg {
   EntityId other;
   bool sensor;
@@ -632,7 +648,7 @@ void LuauVM::bind(Context* ctx, fs::path project_root) {
       const auto dot = c->name.find('.');
       if (dot == std::string::npos) continue;
       const std::string group = c->name.substr(0, dot), action = c->name.substr(dot + 1);
-      if (group == "call" || group == "commands" || group == "Heartbeat") continue;
+      if (group == "call" || group == "commands" || group == "Heartbeat" || group == "SoundEnded") continue;
       lua_getfield(L_, -1, group.c_str());
       if (lua_isnil(L_, -1)) {
         lua_pop(L_, 1);
@@ -663,12 +679,12 @@ std::size_t LuauVM::memory_used_bytes() const { return impl_->mem_used; }
 void LuauVM::set_allowed_effects(std::set<std::string> effects) { impl_->allowed_effects = std::move(effects); }
 
 const std::set<std::string>& default_script_effects() {
-  static const std::set<std::string> s{"physics.write", "scene.write"};
+  static const std::set<std::string> s{"audio.write", "physics.write", "scene.write"};
   return s;
 }
 
 const std::set<std::string>& script_effects_ceiling() {
-  static const std::set<std::string> s{"journal.write", "physics.write", "scene.write"};
+  static const std::set<std::string> s{"audio.write", "journal.write", "physics.write", "scene.write"};
   return s;
 }
 
@@ -754,6 +770,9 @@ bool LuauVM::run_chunk(ScriptInst& inst, const std::string& chunk_name, const st
   lua_getfield(T, LUA_GLOBALSINDEX, "kinex");
   lua_rawgetfield(T, -1, "Heartbeat");
   inst.heartbeat_ref = lua_ref(T, -1);
+  lua_pop(T, 1);
+  lua_rawgetfield(T, -1, "SoundEnded");
+  inst.sound_ended_ref = lua_ref(T, -1);
   lua_pop(T, 2);
   lua_pushvalue(T, LUA_GLOBALSINDEX);
   inst.env_ref = lua_ref(T, -1);
@@ -828,6 +847,7 @@ std::size_t LuauVM::unload_script(EntityId entity) {
     if (it->env_ref) lua_unref(L_, it->env_ref);
     if (it->touched_ref) lua_unref(L_, it->touched_ref);
     if (it->heartbeat_ref) lua_unref(L_, it->heartbeat_ref);
+    if (it->sound_ended_ref) lua_unref(L_, it->sound_ended_ref);
     it = scripts_.erase(it);
     ++removed;
   }
@@ -892,6 +912,11 @@ void LuauVM::fire(const ScriptInst& inst, int signal_ref, int (*push_args)(lua_S
 
 void LuauVM::heartbeat(double dt) {
   for (std::size_t i = 0; i < scripts_.size(); ++i) fire(scripts_[i], scripts_[i].heartbeat_ref, push_dt, &dt);
+}
+
+void LuauVM::sound_ended(std::uint32_t voice, EntityId entity, const std::string& reason) {
+  const SoundArg arg{voice, entity, &reason};
+  for (std::size_t i = 0; i < scripts_.size(); ++i) fire(scripts_[i], scripts_[i].sound_ended_ref, push_sound, &arg);
 }
 
 void LuauVM::touched(EntityId a, EntityId b, bool sensor) {
