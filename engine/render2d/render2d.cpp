@@ -934,6 +934,7 @@ void Renderer2D::shutdown() {
   }
   ready_ = false;
   lost_ = false;
+  surface_lost_ = false;
   failures_ = 0;
 }
 
@@ -1013,6 +1014,7 @@ Renderer2D::PresentResult Renderer2D::present(const Frame2D& frame, int dw, int 
   if (dw <= 0 || dh <= 0) return PresentResult::Skipped;  // minimized: touch nothing
   if (!m.swapchain || m.sc_dirty || m.sc_asked_w != dw || m.sc_asked_h != dh) {
     const PresentResult r = m.recreate_swapchain(dw, dh);
+    if (r == PresentResult::Error) ++failures_;  // e.g. the surface is gone: counts toward a restart
     if (r != PresentResult::Recreated) return r;
   }
   using clk = std::chrono::steady_clock;
@@ -1029,7 +1031,9 @@ Renderer2D::PresentResult Renderer2D::present(const Frame2D& frame, int dw, int 
   if (ar != VK_SUCCESS && ar != VK_SUBOPTIMAL_KHR) {
     Log::error("render2d: vkAcquireNextImageKHR failed ({})", int(ar));
     m.sc_dirty = true;
-    lost_ = lost_ || ar == VK_ERROR_DEVICE_LOST;
+    // A lost surface (Android: the app went to the background) also needs a new renderer + surface.
+    surface_lost_ = surface_lost_ || ar == VK_ERROR_SURFACE_LOST_KHR;
+    lost_ = lost_ || ar == VK_ERROR_DEVICE_LOST || surface_lost_;
     ++failures_;
     return PresentResult::Error;
   }
@@ -1088,9 +1092,17 @@ Renderer2D::PresentResult Renderer2D::present(const Frame2D& frame, int dw, int 
   m.stats.cpu_wait_ms = ms(t0, t1);
   m.stats.cpu_pre_ms = ms(t1, t2);
   m.stats.cpu_record_ms = ms(t2, t3);
-  if (pr == VK_ERROR_OUT_OF_DATE_KHR || pr == VK_SUBOPTIMAL_KHR || ar == VK_SUBOPTIMAL_KHR) m.sc_dirty = true;
-  else if (pr != VK_SUCCESS) {
-    lost_ = lost_ || pr == VK_ERROR_DEVICE_LOST;
+#ifdef __ANDROID__
+  // Identity pre-transform on a rotated display (landscape on a portrait panel) reports SUBOPTIMAL on
+  // every present: the compositor rotates. Only OUT_OF_DATE (or a size change) needs a new swapchain.
+  const bool suboptimal = false;
+#else
+  const bool suboptimal = pr == VK_SUBOPTIMAL_KHR || ar == VK_SUBOPTIMAL_KHR;
+#endif
+  if (pr == VK_ERROR_OUT_OF_DATE_KHR || suboptimal) m.sc_dirty = true;
+  else if (pr != VK_SUCCESS && pr != VK_SUBOPTIMAL_KHR) {
+    surface_lost_ = surface_lost_ || pr == VK_ERROR_SURFACE_LOST_KHR;
+    lost_ = lost_ || pr == VK_ERROR_DEVICE_LOST || surface_lost_;
     ++failures_;
     return PresentResult::Error;
   }

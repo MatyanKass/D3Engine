@@ -8,3 +8,4 @@ prototypes/splash/render/_frames/
 *.mp4
 _frames/
 manifest.tmp.json
+dist/
