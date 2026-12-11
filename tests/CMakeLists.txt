@@ -72,3 +72,9 @@ if(TARGET d3runtime)
   kinex_add_test(test_ui test_ui.cpp)
   target_link_libraries(test_ui PRIVATE d3runtime)
 endif()
+
+# ---- "Made with Kinex" splash (engine/splash) ----------------------------------
+if(TARGET d3runtime)
+  kinex_add_test(test_splash test_splash.cpp)
+  target_link_libraries(test_splash PRIVATE d3runtime)
+endif()

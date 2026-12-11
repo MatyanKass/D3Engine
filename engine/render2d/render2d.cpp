@@ -533,8 +533,8 @@ struct Renderer2D::Impl {
       const SpriteDraw& s = *order[i];
       // UI quads live in Y-down pixels: a negative height keeps their images upright.
       const float h = i < n_world ? s.size.y : -s.size.y;
-      out[i] = GpuInst{{s.pos.x, s.pos.y, s.rot, 0.0f},
-                       {s.size.x, h, s.sdf ? 1.0f : 0.0f, 0.0f},
+      out[i] = GpuInst{{s.pos.x, s.pos.y, s.rot, s.sdf ? s.sdf_bold : 0.0f},
+                       {s.size.x, h, s.sdf ? 1.0f : 0.0f, s.sdf ? s.sdf_soft : 0.0f},
                        {s.color.x, s.color.y, s.color.z, s.color.w},
                        {s.uv.x, s.uv.y, s.uv.z, s.uv.w}};
     }

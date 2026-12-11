@@ -3,6 +3,8 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -17,6 +19,9 @@
 #include "render2d/render2d.h"
 #include "runtime/shot.h"
 #include "runtime/world.h"
+#include "scene/project.h"
+#include "splash/splash.h"
+#include "splash/splash_draw.h"
 #include "subcommands.h"
 
 namespace kinex_cli {
@@ -49,15 +54,76 @@ struct Timing {
   }
 };
 
+// The project's splash settings (defaults when absent or invalid).
+d3::splash::Settings project_splash(const d3::Project& p) {
+  d3::splash::Settings s;
+  std::string err;
+  if (p.splash.is_object() && !d3::splash::apply_json(p.splash, s, err))
+    std::fprintf(stderr, "kinex: splash settings: %s (using the defaults)\n", err.c_str());
+  return s;
+}
+
+bool parse_seconds(const char* s, double& out) {
+  char* end = nullptr;
+  const double v = std::strtod(s, &end);
+  if (!end || *end != '\0' || !(v >= 0.0) || v > 60.0) return false;
+  out = v;
+  return true;
+}
+
+// `kinex shot [dir] --splash <style> --time <s>`: one splash frame (project settings if dir is given).
+int shot_splash(const std::string& dir, const std::string& style, double t, const std::string& palette, bool demo,
+                bool trail, const d3::ShotOptions& opt, const std::string& out) {
+  d3::splash::Settings s;
+  std::filesystem::path root;
+  std::string err;
+  if (!dir.empty()) {
+    d3::Project p;
+    if (!d3::load_project_file(dir, p, err)) return std::fprintf(stderr, "kinex shot: %s\n", err.c_str()), 1;
+    s = project_splash(p);
+    root = p.dir;
+  }
+  if (!d3::splash::is_style(style))
+    return std::fprintf(stderr, "kinex shot: unknown splash style '%s'\n", style.c_str()), 2;
+  s.style = style;
+  if (!palette.empty()) {
+    if (!d3::splash::find_palette(palette))
+      return std::fprintf(stderr, "kinex shot: unknown palette '%s'\n", palette.c_str()), 2;
+    s.palette = palette;
+  }
+  if (demo) s.demo_game = true;
+  if (trail) s.trail = true;
+  d3::ShotResult r;
+  d3::splash::FrameInfo info;
+  if (!d3::splash::render_shot(s, t, root, opt, r, err, &info) || !d3::write_png(out, r.rgba, r.width, r.height, err)) {
+    std::fprintf(stderr, "kinex shot: %s\n", err.c_str());
+    return 1;
+  }
+  std::fprintf(stderr,
+               "kinex shot: splash '%s' at %.3f s, %dx%d -> %s (light: %s, %s, quads: %zu, validation errors: %u)\n",
+               style.c_str(), t, r.width, r.height, out.c_str(), r.light_backend.c_str(),
+               info.light ? "real light" : "no light / stand-in", info.quads, r.validation_errors);
+  if (!info.light_error.empty()) std::fprintf(stderr, "kinex shot: light error: %s\n", info.light_error.c_str());
+  return 0;
+}
+
 }  // namespace
 
 int cmd_shot(int argc, char** argv) {
-  std::string dir, out;
+  std::string dir, out, splash_style, splash_palette;
+  double splash_time = 1.6;
+  bool splash_demo = false, splash_trail = false;
   d3::ShotOptions opt;
   for (int i = 1; i < argc; ++i) {
     const std::string_view a = argv[i];
     const bool has_value = i + 1 < argc;
     if (a == "--out" && has_value) out = argv[++i];
+    else if (a == "--splash" && has_value) splash_style = argv[++i];
+    else if (a == "--time" && has_value) {
+      if (!parse_seconds(argv[++i], splash_time)) return std::fprintf(stderr, "kinex shot: bad --time (0..60 s)\n"), 2;
+    } else if (a == "--palette" && has_value) splash_palette = argv[++i];
+    else if (a == "--demo-game") splash_demo = true;
+    else if (a == "--trail") splash_trail = true;
     else if (a == "--steps" && has_value) {
       if (!parse_int(argv[++i], opt.steps)) return std::fprintf(stderr, "kinex shot: bad --steps\n"), 2;
     } else if (a == "--width" && has_value) {
@@ -70,8 +136,14 @@ int cmd_shot(int argc, char** argv) {
     else if (dir.empty() && !a.starts_with("--")) dir = argv[i];
     else return std::fprintf(stderr, "kinex shot: unexpected argument '%s'\n", argv[i]), 2;
   }
+  if (!splash_style.empty() && !out.empty())
+    return shot_splash(dir, splash_style, splash_time, splash_palette, splash_demo, splash_trail, opt, out);
   if (dir.empty() || out.empty()) {
-    std::fprintf(stderr, "usage: kinex shot <project_dir> --out x.png [--steps N] [--width W] [--height H] [--light g2d|raypath] [--validation]\n");
+    std::fprintf(stderr,
+                 "usage: kinex shot <project_dir> --out x.png [--steps N] [--width W] [--height H] [--light g2d|raypath] "
+                 "[--validation]\n"
+                 "       kinex shot [project_dir] --splash rise|oled|assemble|prism --time S --out x.png [--palette ID] "
+                 "[--demo-game] [--trail] [--width W --height H] [--validation]\n");
     return 2;
   }
   d3::ShotResult r;
@@ -99,9 +171,16 @@ int cmd_run(int argc, char** argv) {
   bool report = false;
   bool vsync = true;
   int win_w = 1280, win_h = 720;
+  bool no_splash = false;
+  int fps_cap = 0;  // 0 = as fast as present allows (vsync)
   for (int i = 1; i < argc; ++i) {
     const std::string_view a = argv[i];
     if (a == "--validation") validation = true;
+    else if (a == "--no-splash") no_splash = true;
+    else if (a == "--fps" && i + 1 < argc) {
+      if (!parse_int(argv[++i], fps_cap) || (fps_cap != 0 && (fps_cap < 10 || fps_cap > 1000)))
+        return std::fprintf(stderr, "kinex run: bad --fps (30, 60, 120, ... or 0)\n"), 2;
+    }
     else if (a == "--report") report = true;
     else if (a == "--no-vsync") vsync = false;
     else if (a == "--width" && i + 1 < argc) {
@@ -120,7 +199,8 @@ int cmd_run(int argc, char** argv) {
   if (dir.empty()) {
     std::fprintf(stderr,
                  "usage: kinex run <project_dir> [--light g2d|raypath] [--validation] [--frames N] [--report] "
-                 "[--no-vsync] [--width W] [--height H]\n");
+                 "[--no-vsync] [--width W] [--height H] [--no-splash] [--fps 30|60|120]\n");
+
     return 2;
   }
   d3::World world;
@@ -156,10 +236,22 @@ int cmd_run(int argc, char** argv) {
   };
   int last_w = 0, last_h = 0;
   std::vector<std::pair<std::string, Timing>> t_passes;  // light library passes (GPU ms)
+  // "Made with Kinex" plays first (the world is already loaded and waits); player input
+  // during it only skips it. Then the game fades in from the splash background.
+  const d3::splash::Settings splash_settings = project_splash(world.project());
+  std::optional<d3::splash::Player> splash;
+  if (!no_splash && splash_settings.enabled) splash.emplace(splash_settings, world.project().dir);
+  double since_splash = splash ? 0.0 : 1e9;
+  d3::Frame2D splash_frame;
+  const auto period = fps_cap > 0 ? std::chrono::duration_cast<clk::duration>(std::chrono::duration<double>(1.0 / fps_cap))
+                                  : clk::duration::zero();
+  auto next_frame = clk::now();
   for (int n = 0; max_frames == 0 || n < max_frames; ++n) {
     const auto t0 = clk::now();
     if (window.poll().quit) break;
-    {  // Player input -> the world's input queue (applied at the next fixed step).
+    if (splash) {
+      for (const d3::InputEvent& ie : window.take_input_events()) splash->on_input(ie);
+    } else {  // Player input -> the world's input queue (applied at the next fixed step).
       int vw = 0, vh = 0;
       window.drawable_size(vw, vh);
       if (vw > 0 && vh > 0 && (vw != world.input().viewport_width() || vh != world.input().viewport_height())) {
@@ -175,7 +267,16 @@ int cmd_run(int argc, char** argv) {
     const double dt = std::chrono::duration<double>(now - last).count();
     last = now;
     double script_ms = 0, physics_ms = 0;
-    for (int s = clock.steps_for(dt); s > 0; --s) {
+    if (splash) {
+      splash->advance(dt);
+      if (splash->done()) {
+        splash.reset();
+        since_splash = 0.0;
+      }
+    } else {
+      since_splash += dt;
+    }
+    for (int s = splash ? 0 : clock.steps_for(dt); s > 0; --s) {
       world.step();
       script_ms += world.step_timing().script_ms;
       physics_ms += world.step_timing().physics_ms;
@@ -183,9 +284,25 @@ int cmd_run(int argc, char** argv) {
     int w = 0, h = 0;
     window.drawable_size(w, h);
     const auto tb = clk::now();
-    if (w > 0 && h > 0) world.build_frame(frame, *light, w, h, &renderer, false);
+    d3::Frame2D* shown = &frame;
+    if (splash) {
+      splash_frame.sprites.clear();
+      splash_frame.ui.clear();
+      if (w > 0 && h > 0) splash->build(splash_frame, light.get(), &renderer, w, h);
+      shown = &splash_frame;
+    } else if (w > 0 && h > 0) {
+      world.build_frame(frame, *light, w, h, &renderer, false);
+      d3::splash::append_game_fade_in(splash_settings, since_splash, w, h, frame);
+    }
     const double build_ms = ms_since(tb);
-    const auto r = renderer.present(frame, w, h);
+    const auto r = renderer.present(*shown, w, h);
+    if (period > clk::duration::zero()) {  // --fps: pace frames (30/60/120); animations are time-based
+      next_frame += period;
+      const auto now2 = clk::now();
+      if (next_frame < now2 - period) next_frame = now2;  // fell behind: do not try to catch up
+      std::this_thread::sleep_until(next_frame);
+    }
+
     if (report && n >= kWarmup && r == d3::Renderer2D::PresentResult::Ok) {
       const double frame_ms = ms_since(t0);
       const d3::Renderer2D::FrameStats& fs = renderer.frame_stats();

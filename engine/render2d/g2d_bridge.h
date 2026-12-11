@@ -30,6 +30,7 @@ struct Light {
   int kind = 0;  // 0 point, 1 beam, 2 spot
   float px = 0, py = 0, dx = 1, dy = 0, width = 0, spread = 0, power = 1, temperature_k = 6504;
   bool spectral = false;
+  float softness = 0;  // beam/spot edge: 0 hard, 1 soft
   bool operator==(const Light&) const = default;
 };
 

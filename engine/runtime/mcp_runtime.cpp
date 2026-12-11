@@ -17,6 +17,8 @@
 #include "render2d/image_io.h"
 #include "scene/project.h"
 #include "scene/scene.h"
+#include "splash/splash.h"
+#include "splash/splash_draw.h"
 
 namespace d3 {
 
@@ -165,7 +167,28 @@ Result McpRuntime::screenshot_png(Context& ctx, const json& args, std::vector<st
   opt.width = args.value("width", 960);
   opt.height = args.value("height", 540);
   opt.light = light_;
+  if (args.contains("splash")) {  // a frame of the "Made with Kinex" splash
+    splash::Settings s;
+    std::string err;
+    if (ctx.project && ctx.project->splash.is_object() && !splash::apply_json(ctx.project->splash, s, err))
+      return Result::failure("InvalidParams", "the project's splash settings: " + err);
+    json over = args["splash"];
+    const double t = over["time"].get<double>();
+    over.erase("time");
+    if (!splash::apply_json(over, s, err)) return Result::failure("InvalidParams", err);
+    const std::filesystem::path root = ctx.project && !ctx.project->dir.empty() ? ctx.project->dir : ctx.fs_root;
+    ShotResult shot;
+    splash::FrameInfo info;
+    if (!splash::shoot(shooter_, s, t, root, opt, shot, err, &info)) return Result::failure("RenderError", err);
+    png = encode_png(shot.rgba, shot.width, shot.height);
+    json value{{"width", shot.width}, {"height", shot.height}, {"light", shot.light_backend},
+               {"splash", {{"style", s.style}, {"time", t}, {"duration", splash::duration(s)},
+                           {"demo_line", info.demo_line}, {"real_light", info.light}}}};
+    if (!info.light_error.empty()) value["light_error"] = info.light_error;
+    return Result::success(std::move(value));
+  }
   FrameOptions fo;
+
   if (args.contains("camera")) {
     fo.camera = args["camera"].get<EntityId>();
     const Entity* cam = ctx.scene->find(fo.camera);

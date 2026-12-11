@@ -28,8 +28,8 @@ struct Subcommand {
 };
 constexpr Subcommand kSubcommands[] = {
 #ifdef KINEX_HAS_RUNTIME
-    {"run", kinex_cli::cmd_run, "run <dir> [--light g2d|raypath] [--validation] [--frames N] [--report] [--no-vsync] [--width W] [--height H]  open in a window"},
-    {"shot", kinex_cli::cmd_shot, "shot <dir> --out x.png [--steps N] [--width W --height H]  headless PNG"},
+    {"run", kinex_cli::cmd_run, "run <dir> [--light g2d|raypath] [--validation] [--frames N] [--report] [--no-vsync] [--width W] [--height H] [--no-splash] [--fps 30|60|120]  open in a window (plays the Made with Kinex splash first)"},
+    {"shot", kinex_cli::cmd_shot, "shot <dir> --out x.png [--steps N] [--width W --height H]  headless PNG\n  kinex shot [dir] --splash rise|oled|assemble|prism --time S --out x.png [--palette ID] [--demo-game] [--trail]  splash frame"},
 #endif
     {nullptr, nullptr, nullptr},
 };

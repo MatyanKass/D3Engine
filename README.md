@@ -42,8 +42,9 @@ across Windows and Android. Use `d3::detmath::sin/cos/sqrt`, `d3::Rng` and `d3::
 ```bat
 kinex --version
 kinex --dump-manifest > manifest.json
-kinex run templates/2d-empty [--light g2d|raypath] [--validation]  :: window, Esc to quit
+kinex run templates/2d-empty [--light g2d|raypath] [--validation] [--no-splash] [--fps 60]  :: window, Esc to quit
 kinex shot templates/2d-empty --out shot.png --steps 120 [--width 1280 --height 720]  :: headless PNG
+kinex shot --splash prism --time 1.6 --out splash.png  :: a frame of the "Made with Kinex" splash
 kinex --mcp <project_dir>      :: MCP server on stdio for AI agents, confined to project_dir
 ```
 
@@ -59,7 +60,8 @@ debug/loadstring; `require` only inside the project. Errors read `file:line: mes
 
 Input (keyboard, mouse with world position, multi-touch, gamepads, named actions; injectable and replayable):
 [`docs/input.md`](docs/input.md). Text and UI (SDF fonts with Cyrillic, world `Text`, screen-space panels,
-labels, buttons, stacks; `templates/ui-demo`): [`docs/ui.md`](docs/ui.md).
+labels, buttons, stacks; `templates/ui-demo`): [`docs/ui.md`](docs/ui.md). The "Made with Kinex" splash played at
+game start (styles, palettes, demo-game line, `splash.*` commands): [`docs/splash.md`](docs/splash.md).
 
 `manifest.json` (all commands, their parameter schemas, effects, undo support) is checked in; a test fails if it
 is out of date. Regenerate it with the command above after changing a command.
@@ -78,6 +80,7 @@ engine/platform   SDL3 window and input
 engine/input      input events, per-step state, actions, injection/recording, input.* commands
 engine/text       TrueType -> SDF glyph atlas (stb_truetype), UTF-8 text layout
 engine/ui         UI layout (anchors, stacks), buttons, ui.* commands, text/UI quads
+engine/splash     "Made with Kinex" splash: settings, splash.* commands, styles drawn as a function of time
 assets/fonts      Inter Regular (SIL OFL 1.1), embedded as the default font
 engine/runtime    World (project + physics + scripts, fixed step), headless shot
 engine/mcp        MCP stdio server, tools generated from the registry, guide (embedded skills)

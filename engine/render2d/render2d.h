@@ -38,6 +38,10 @@ struct SpriteDraw {
   Blend2D blend = Blend2D::Alpha;
   vec4 uv{0.0f, 0.0f, 1.0f, 1.0f};  // u0, v0, u1, v1 of the image (top-left origin); glyphs use a part of the atlas
   bool sdf = false;                  // the image's alpha is a signed distance field (text): sharp edge at 0.5
+  // SDF only, in field units (1 = the atlas' whole +-4 px spread): sdf_bold moves the edge outwards
+  // (emboldens; ~0.1 = regular -> bold), sdf_soft widens it (a blur, up to ~0.4).
+  float sdf_bold = 0.0f;
+  float sdf_soft = 0.0f;
 };
 
 struct View2D {

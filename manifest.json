@@ -1535,6 +1535,147 @@
             ],
             "type": "object"
           },
+          "splash": {
+            "additionalProperties": false,
+            "description": "render the Made with Kinex splash at `time` s instead of the scene (project settings + these overrides, e.g. {\"time\":1.6,\"style\":\"prism\",\"demo_game\":true})",
+            "properties": {
+              "colors": {
+                "additionalProperties": false,
+                "description": "custom colours over the palette; null removes an override",
+                "properties": {
+                  "accent": {
+                    "description": "#rrggbb; null = the palette's colour",
+                    "maxLength": 7,
+                    "minLength": 7,
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "bg": {
+                    "description": "#rrggbb; null = the palette's colour",
+                    "maxLength": 7,
+                    "minLength": 7,
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "fg": {
+                    "description": "#rrggbb; null = the palette's colour",
+                    "maxLength": 7,
+                    "minLength": 7,
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "sub": {
+                    "description": "#rrggbb; null = the palette's colour",
+                    "maxLength": 7,
+                    "minLength": 7,
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              "demo_game": {
+                "description": "D3 - Demonstration game: adds the bottom line KINEX: DEMONSTRATION GAME",
+                "type": "boolean"
+              },
+              "enabled": {
+                "description": "play the splash at game start (default true)",
+                "type": "boolean"
+              },
+              "font": {
+                "description": "KINEX font: default (Inter) or a project-relative .ttf/.otf",
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "hold": {
+                "description": "extra seconds before the fade-out (default 0)",
+                "maximum": 3,
+                "minimum": 0,
+                "type": "number"
+              },
+              "line": {
+                "description": "draw the line under KINEX",
+                "type": "boolean"
+              },
+              "made_with": {
+                "description": "show MADE WITH above KINEX",
+                "type": "boolean"
+              },
+              "palette": {
+                "description": "the prototype's palettes",
+                "enum": [
+                  "graphite",
+                  "paper",
+                  "oled",
+                  "concrete",
+                  "sunset",
+                  "mint",
+                  "crimson"
+                ]
+              },
+              "scale": {
+                "description": "KINEX size (default 1)",
+                "maximum": 1.4,
+                "minimum": 0.6,
+                "type": "number"
+              },
+              "style": {
+                "description": "rise | oled | assemble | prism",
+                "enum": [
+                  "rise",
+                  "oled",
+                  "assemble",
+                  "prism"
+                ]
+              },
+              "subtitle": {
+                "description": "line under KINEX (default D3 ENGINE)",
+                "maxLength": 64,
+                "type": "string"
+              },
+              "time": {
+                "description": "seconds",
+                "maximum": 60,
+                "minimum": 0,
+                "type": "number"
+              },
+              "trail": {
+                "description": "OLED ghost trail on every style (always on in oled)",
+                "type": "boolean"
+              },
+              "trail_length_ms": {
+                "description": "lag between trail ghosts, ms (default 40)",
+                "maximum": 80,
+                "minimum": 15,
+                "type": "number"
+              },
+              "trail_strength": {
+                "description": "trail opacity (default 0.75)",
+                "maximum": 1,
+                "minimum": 0.2,
+                "type": "number"
+              },
+              "weight": {
+                "description": "KINEX boldness 0..1 (default 0.5)",
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              }
+            },
+            "required": [
+              "time"
+            ],
+            "type": "object"
+          },
           "width": {
             "description": "pixels; default 960",
             "maximum": 4096,
@@ -3650,6 +3791,219 @@
           },
           "lighting": {
             "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": true
+    },
+    {
+      "doc": "The project's \"Made with Kinex\" splash settings (style, palette, colours, font, subtitle, trail, demo-game line...) and the timeline: total duration, when the fade-out starts, when the player may skip it.",
+      "effects": [],
+      "group": "splash",
+      "name": "splash.get",
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "duration": {
+            "type": "number"
+          },
+          "outro_start": {
+            "type": "number"
+          },
+          "settings": {
+            "type": "object"
+          },
+          "skip_after": {
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Splash styles and colour palettes to choose from (ids for splash.set).",
+      "effects": [],
+      "group": "splash",
+      "name": "splash.list",
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "palettes": {
+            "type": "array"
+          },
+          "styles": {
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Change the splash settings; only the given fields change (reset: true starts from the defaults). demo_game: true adds the bottom line \"KINEX: DEMONSTRATION GAME\" (the owner's demo games). Undoable; saved by project.save. See a frame with the screenshot tool's `splash` argument.",
+      "effects": [
+        "project.write"
+      ],
+      "group": "splash",
+      "name": "splash.set",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "colors": {
+            "additionalProperties": false,
+            "description": "custom colours over the palette; null removes an override",
+            "properties": {
+              "accent": {
+                "description": "#rrggbb; null = the palette's colour",
+                "maxLength": 7,
+                "minLength": 7,
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "bg": {
+                "description": "#rrggbb; null = the palette's colour",
+                "maxLength": 7,
+                "minLength": 7,
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "fg": {
+                "description": "#rrggbb; null = the palette's colour",
+                "maxLength": 7,
+                "minLength": 7,
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sub": {
+                "description": "#rrggbb; null = the palette's colour",
+                "maxLength": 7,
+                "minLength": 7,
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "demo_game": {
+            "description": "D3 - Demonstration game: adds the bottom line KINEX: DEMONSTRATION GAME",
+            "type": "boolean"
+          },
+          "enabled": {
+            "description": "play the splash at game start (default true)",
+            "type": "boolean"
+          },
+          "font": {
+            "description": "KINEX font: default (Inter) or a project-relative .ttf/.otf",
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "hold": {
+            "description": "extra seconds before the fade-out (default 0)",
+            "maximum": 3,
+            "minimum": 0,
+            "type": "number"
+          },
+          "line": {
+            "description": "draw the line under KINEX",
+            "type": "boolean"
+          },
+          "made_with": {
+            "description": "show MADE WITH above KINEX",
+            "type": "boolean"
+          },
+          "palette": {
+            "description": "the prototype's palettes",
+            "enum": [
+              "graphite",
+              "paper",
+              "oled",
+              "concrete",
+              "sunset",
+              "mint",
+              "crimson"
+            ]
+          },
+          "reset": {
+            "description": "start from the engine defaults before applying the other fields",
+            "type": "boolean"
+          },
+          "scale": {
+            "description": "KINEX size (default 1)",
+            "maximum": 1.4,
+            "minimum": 0.6,
+            "type": "number"
+          },
+          "style": {
+            "description": "rise | oled | assemble | prism",
+            "enum": [
+              "rise",
+              "oled",
+              "assemble",
+              "prism"
+            ]
+          },
+          "subtitle": {
+            "description": "line under KINEX (default D3 ENGINE)",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "trail": {
+            "description": "OLED ghost trail on every style (always on in oled)",
+            "type": "boolean"
+          },
+          "trail_length_ms": {
+            "description": "lag between trail ghosts, ms (default 40)",
+            "maximum": 80,
+            "minimum": 15,
+            "type": "number"
+          },
+          "trail_strength": {
+            "description": "trail opacity (default 0.75)",
+            "maximum": 1,
+            "minimum": 0.2,
+            "type": "number"
+          },
+          "weight": {
+            "description": "KINEX boldness 0..1 (default 0.5)",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "duration": {
+            "type": "number"
+          },
+          "outro_start": {
+            "type": "number"
+          },
+          "settings": {
+            "type": "object"
+          },
+          "skip_after": {
+            "type": "number"
           }
         },
         "type": "object"
