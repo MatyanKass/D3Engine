@@ -742,7 +742,8 @@ TEST_CASE("mcp_old_protocol_gets_no_newer_fields") {
     const json init = send(f.server, req(1, "initialize", json{{"protocolVersion", "2024-11-05"}}));
     CHECK(init["result"]["protocolVersion"] == "2024-11-05");
     CHECK_FALSE(init["result"]["serverInfo"].contains("title"));
-    for (const json& t : send(f.server, req(2, "tools/list"))["result"]["tools"]) {
+    const json tools_list = send(f.server, req(2, "tools/list"));  // a range-for over part of a temporary dangles
+    for (const json& t : tools_list["result"]["tools"]) {
       CAPTURE(t["name"]);
       CHECK_FALSE(t.contains("title"));
       CHECK_FALSE(t.contains("annotations"));
@@ -758,7 +759,8 @@ TEST_CASE("mcp_old_protocol_gets_no_newer_fields") {
     CountingRuntime rt2;
     Fixture f({}, &rt2);
     send(f.server, req(1, "initialize", json{{"protocolVersion", "2025-03-26"}}));
-    for (const json& t : send(f.server, req(2, "tools/list"))["result"]["tools"]) {
+    const json tools_list = send(f.server, req(2, "tools/list"));  // a range-for over part of a temporary dangles
+    for (const json& t : tools_list["result"]["tools"]) {
       CHECK_FALSE(t.contains("title"));
       CHECK(t.contains("annotations"));  // annotations exist since 2025-03-26
     }
@@ -769,7 +771,8 @@ TEST_CASE("mcp_old_protocol_gets_no_newer_fields") {
     Fixture f({}, &rt2);
     const json init = send(f.server, req(1, "initialize", json{{"protocolVersion", "2025-06-18"}}));
     CHECK(init["result"]["serverInfo"].contains("title"));
-    for (const json& t : send(f.server, req(2, "tools/list"))["result"]["tools"]) CHECK(t.contains("title"));
+    const json tools_list = send(f.server, req(2, "tools/list"));  // a range-for over part of a temporary dangles
+    for (const json& t : tools_list["result"]["tools"]) CHECK(t.contains("title"));
     CHECK(send(f.server, call_req(3, "predict"))["result"].contains("structuredContent"));
   }
 }

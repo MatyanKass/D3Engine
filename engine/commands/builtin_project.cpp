@@ -285,7 +285,8 @@ void register_project_commands(Registry& reg) {
           const Entity* cur = scene.find(id);
           if (!want(id) || !cur || entity_to_json(*cur) == entity_to_json(e)) continue;
           json comps = components_to_json(e);
-          for (const auto& [name, value] : components_to_json(*cur).items())
+          const json cur_comps = components_to_json(*cur);  // .items() of a temporary dangles in range-for
+          for (const auto& [name, value] : cur_comps.items())
             if (!comps.contains(name)) comps[name] = nullptr;
           if (run("scene.set", json{{"id", id}, {"name", e.name}, {"parent", e.parent}, {"tags", e.tags},
                                     {"components", std::move(comps)}}))
