@@ -761,6 +761,50 @@
       "undoable": false
     },
     {
+      "doc": "Watch a rectangle of cells: every material change inside it (melting, freezing, burning, reactions) fires kinex.CellChanged(x, y, from, to) in scripts (at most 256 per step). Without `from`/`to` the focus is cleared (the default: no events). Not saved.",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "cells",
+      "name": "cells.set_focus",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "description": "one corner",
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "to": {
+            "description": "opposite corner",
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "units": {
+            "description": "what the coordinates are: cell indices (default) or world meters",
+            "enum": [
+              "cells",
+              "m"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
       "doc": "Set the humidity (0 = dry, 1 = soaked) of every cell in a rectangle. Not undoable.",
       "effects": [
         "physics.write"

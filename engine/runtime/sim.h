@@ -94,6 +94,7 @@ class Sim {
   std::unique_ptr<IPhysics2D> physics_;
   std::unique_ptr<ScriptHost> vm_;  // Luau + JavaScript
   std::unique_ptr<ICellSim> cells_;
+  std::vector<CellStateEvent> cell_events_;  // reused every step
   std::string cells_error_;  // last creation error (logged once)
   std::unique_ptr<InputSystem> input_ = std::make_unique<InputSystem>();
   std::unique_ptr<audio::AudioEngine> audio_;

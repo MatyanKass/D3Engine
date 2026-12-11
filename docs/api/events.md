@@ -33,6 +33,35 @@ end)
 -- later: c.Disconnect()
 ```
 
+## `CellChanged`
+
+A cell inside the focus rectangle (cells.set_focus; none by default) changed its material: melted, froze, burned, reacted, was moved by a machine. After the physics step, before Touched; at most 256 per step.
+
+- Scope: global (`kinex.CellChanged`)
+
+| Argument | Type | Units | Description |
+|---|---|---|---|
+| `x` | integer |  | cell column |
+| `y` | integer |  | cell row (0 = bottom) |
+| `from` | string |  | material before |
+| `to` | string |  | material after |
+
+```js
+// JavaScript
+const c = kinex.CellChanged.connect((x, y, from, to) => {
+  print("CellChanged", x, y, from, to);
+});
+// later: c.disconnect();
+```
+
+```lua
+-- Luau
+local c = kinex.CellChanged:Connect(function(x, y, from, to)
+  print("CellChanged", x, y, from, to)
+end)
+-- later: c.Disconnect()
+```
+
 ## `Heartbeat`
 
 Every fixed simulation step (60 Hz), after physics and Touched events, in entity id order.

@@ -254,6 +254,18 @@ type CellsSetDirectionParams = {
 /** Result of `cells.set_direction`. */
 type CellsSetDirectionResult = Record<string, any>;
 
+/** Parameters of `cells.set_focus`. */
+type CellsSetFocusParams = {
+  /** one corner. */
+  from?: [number, number];
+  /** opposite corner. */
+  to?: [number, number];
+  /** what the coordinates are: cell indices (default) or world meters. */
+  units?: "cells" | "m";
+};
+/** Result of `cells.set_focus`. */
+type CellsSetFocusResult = Record<string, any>;
+
 /** Parameters of `cells.set_humidity`. */
 type CellsSetHumidityParams = {
   /** one corner. */
@@ -1923,6 +1935,7 @@ interface KinexCommands {
   "cells.read": { params: CellsReadParams; result: CellsReadResult };
   "cells.set_control": { params: CellsSetControlParams; result: CellsSetControlResult };
   "cells.set_direction": { params: CellsSetDirectionParams; result: CellsSetDirectionResult };
+  "cells.set_focus": { params: CellsSetFocusParams; result: CellsSetFocusResult };
   "cells.set_humidity": { params: CellsSetHumidityParams; result: CellsSetHumidityResult };
   "cells.set_optimization": { params: CellsSetOptimizationParams; result: CellsSetOptimizationResult };
   "cells.set_phases": { params: CellsSetPhasesParams; result: CellsSetPhasesResult };
@@ -2008,6 +2021,14 @@ declare namespace kinex {
    * @param value 0..1, the largest of its sources
    */
   const Action: KinexSignal<[name: string, down: boolean, value: number]>;
+  /**
+   * A cell inside the focus rectangle (cells.set_focus; none by default) changed its material: melted, froze, burned, reacted, was moved by a machine. After the physics step, before Touched; at most 256 per step.
+   * @param x cell column
+   * @param y cell row (0 = bottom)
+   * @param from material before
+   * @param to material after
+   */
+  const CellChanged: KinexSignal<[x: number, y: number, from: string, to: string]>;
   /**
    * Every fixed simulation step (60 Hz), after physics and Touched events, in entity id order.
    * @param dt length of the step (1/60 s) (s)
@@ -2187,6 +2208,13 @@ declare namespace kinex {
      * @throws {KinexCommandError} see docs/api/cells.md
      */
     set_direction(params: CellsSetDirectionParams): CellsSetDirectionResult;
+    /**
+     * Watch a rectangle of cells: every material change inside it (melting, freezing, burning, reactions) fires kinex.CellChanged(x, y, from, to) in scripts (at most 256 per step). Without `from`/`to` the focus is cleared (the default: no events). Not saved.
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/cells.md
+     */
+    set_focus(params?: CellsSetFocusParams): CellsSetFocusResult;
     /**
      * Set the humidity (0 = dry, 1 = soaked) of every cell in a rectangle. Not undoable.
      *

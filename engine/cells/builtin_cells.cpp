@@ -11,6 +11,7 @@
 #include "commands/registry.h"
 #include "scene/components.h"
 #include "scene/project.h"
+#include "script/script_common.h"
 #include "scene/scene.h"
 
 namespace d3 {
@@ -133,6 +134,19 @@ void add(Registry& reg, const char* name, const char* doc, json params, std::vec
 }  // namespace
 
 void register_cells_commands(Registry& reg) {
+  if (!find_script_event("CellChanged")) {
+    ScriptEventDesc d;
+    d.name = "CellChanged";
+    d.scope = ScriptEventDesc::Scope::Global;
+    d.doc = "A cell inside the focus rectangle (cells.set_focus; none by default) changed its material: melted, "
+            "froze, burned, reacted, was moved by a machine. After the physics step, before Touched; at most 256 "
+            "per step.";
+    d.args = {{"x", "integer", "", "cell column"},
+              {"y", "integer", "", "cell row (0 = bottom)"},
+              {"from", "string", "", "material before"},
+              {"to", "string", "", "material after"}};
+    add_script_event(std::move(d));
+  }
   add(reg, "cells.info",
       "The running cell world: size, cell size, world position of its lower-left corner, materials (name, state, "
       "color), settings and the tick count.",
@@ -295,6 +309,25 @@ void register_cells_commands(Registry& reg) {
         if (ctx.scene)
           if (const Entity* e = ctx.scene->find(c.entity()); e && e->cells) c.apply_settings(*e->cells);
         return Result::success(json{{"changed", true}});
+      });
+
+  add(reg, "cells.set_focus",
+      "Watch a rectangle of cells: every material change inside it (melting, freezing, burning, reactions) fires "
+      "kinex.CellChanged(x, y, from, to) in scripts (at most 256 per step). Without `from`/`to` the focus is "
+      "cleared (the default: no events). Not saved.",
+      object({{"from", vec2_schema("one corner")}, {"to", vec2_schema("opposite corner")}, {"units", units_schema()}}),
+      {"physics.write"}, [](Context&, ICellSim& c, const json& p) {
+        if (!p.contains("from") || !p.contains("to")) {
+          c.set_focus(0, 0, -1, -1);
+          return Result::success(json{{"focus", nullptr}});
+        }
+        int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+        if (!to_cell(c, p, "from", x0, y0) || !to_cell(c, p, "to", x1, y1))
+          return Result::failure("InvalidParams", "params.from/to: must be finite");
+        if (x0 > x1) std::swap(x0, x1);
+        if (y0 > y1) std::swap(y0, y1);
+        c.set_focus(x0, y0, x1, y1);
+        return Result::success(json{{"focus", {{x0, y0}, {x1, y1}}}});
       });
 
   const json radius_schema = json{{"type", "integer"}, {"minimum", 0}, {"maximum", 256}, {"description", "cells"}};

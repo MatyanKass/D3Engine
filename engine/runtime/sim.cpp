@@ -315,6 +315,12 @@ std::vector<Contact2> Sim::step(double dt) {
   }
   if (approximate) approximate_contact_sounds(contacts, before);
   const auto t1 = clk::now();
+  if (cells_) {  // cell changes inside the focus rectangle (cells.set_focus), before Touched
+    cell_events_.clear();
+    cells_->take_events(cell_events_);
+    for (const CellStateEvent& e : cell_events_)
+      vm_->emit(ScriptEvent{"CellChanged", kNoEntity, nlohmann::json::array({e.x, e.y, e.from, e.to})});
+  }
   for (const Contact2& c : contacts) vm_->touched(c.a, c.b, c.sensor);
   vm_->heartbeat(dt);
   const auto t2 = clk::now();

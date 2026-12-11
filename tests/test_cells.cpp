@@ -623,6 +623,34 @@ TEST_CASE("cells_move_uncouple_remove_keep_the_body_world") {
   CHECK(world.sim_cells() == nullptr);
 }
 
+TEST_CASE("cells_changes_reach_luau_and_javascript") {
+  const std::filesystem::path dir = std::filesystem::path(KINEX_SOURCE_DIR) / "templates" / "sandbox";
+  World world;
+  std::string err;
+  REQUIRE_MESSAGE(world.open(dir, err), err);
+  REQUIRE(world.sim_cells() != nullptr);
+  REQUIRE(world.scripts().run_string(1, "Js", "watch.js", R"JS(
+globalThis.n = 0;
+kinex.CellChanged.connect((x, y, from, to) => { if (n++ === 0) kinex.scene.set({ id: 1, name: `js ${from}->${to}` }); });
+)JS"));
+  REQUIRE(world.scripts().run_string(2, "Luau", "watch.luau", R"LUA(
+local n = 0
+kinex.CellChanged:Connect(function(x, y, from, to)
+  n += 1
+  if n == 1 then kinex.scene.set({ id = 2, name = "luau " .. from .. "->" .. to }) end
+end)
+)LUA"));
+  const int w = world.sim_cells()->width(), h = world.sim_cells()->height();
+  const Result r = world.registry().call(world.context(), "cells.set_focus",
+                                         json{{"from", {0, 0}}, {"to", {w - 1, h - 1}}}, Author::Agent);
+  REQUIRE_MESSAGE(r.ok, r.error_text);
+  for (int i = 0; i < 120; ++i) world.step();  // the wood burns
+  CHECK(world.scripts().errors().empty());
+  CHECK(world.scene().find(1)->name.rfind("js ", 0) == 0);
+  CHECK(world.scene().find(2)->name.rfind("luau ", 0) == 0);
+  CHECK(find_script_event("CellChanged") != nullptr);
+}
+
 TEST_CASE("cells_sandbox_template_runs_and_draws") {
   const std::filesystem::path dir = std::filesystem::path(KINEX_SOURCE_DIR) / "templates" / "sandbox";
   World world;

@@ -12,6 +12,7 @@ callable from JavaScript (`kinex.cells.<name>(params)` or `kinex.call("cells.<na
 - [`cells.read`](#cellsread)
 - [`cells.set_control`](#cellsset_control)
 - [`cells.set_direction`](#cellsset_direction)
+- [`cells.set_focus`](#cellsset_focus)
 - [`cells.set_humidity`](#cellsset_humidity)
 - [`cells.set_optimization`](#cellsset_optimization)
 - [`cells.set_phases`](#cellsset_phases)
@@ -383,6 +384,47 @@ const r = kinex.cells.set_direction({ direction: "up", from: [1.0, 1.0], to: [1.
 ```lua
 -- Luau
 local r = kinex.cells.set_direction({ direction = "up", from = { 1.0, 1.0 }, to = { 1.0, 1.0 }, units = "cells" })
+```
+
+<a id="cellsset_focus"></a>
+
+## `cells.set_focus`
+
+Watch a rectangle of cells: every material change inside it (melting, freezing, burning, reactions) fires kinex.CellChanged(x, y, from, to) in scripts (at most 256 per step). Without `from`/`to` the focus is cleared (the default: no events). Not saved.
+
+- Effects: `physics.write`
+- Undoable: no
+- From scripts: yes
+
+### Parameters
+
+| Name | Type | Units | Range | Default | Required | Description |
+|---|---|---|---|---|---|---|
+| `from` | number[2] |  |  |  |  | one corner |
+| `to` | number[2] |  |  |  |  | opposite corner |
+| `units` | `"cells"` \| `"m"` |  |  |  |  | what the coordinates are: cell indices (default) or world meters |
+
+### Result
+
+An object (fields not described).
+
+### Errors
+
+- `InvalidParams`: the parameters do not match the schema (the message names the exact field).
+- `EffectDenied` (scripts): the project's `.d3/policy.json` does not grant the effect.
+
+The codes listed per group are the ones its commands use; the error text explains the case.
+
+### Example
+
+```js
+// JavaScript
+const r = kinex.cells.set_focus({ from: [1.0, 1.0], to: [1.0, 1.0] });
+```
+
+```lua
+-- Luau
+local r = kinex.cells.set_focus({ from = { 1.0, 1.0 }, to = { 1.0, 1.0 } })
 ```
 
 <a id="cellsset_humidity"></a>

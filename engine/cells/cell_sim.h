@@ -43,6 +43,14 @@ struct CellProbe {
   std::string carried;        // what a carrier holds ("" none)
 };
 
+// A cell inside the focus rectangle changed its material (phase change, burning, a
+// reaction, a machine): delivered to scripts as kinex.CellChanged(x, y, from, to).
+struct CellStateEvent {
+  int x = 0, y = 0;
+  std::string from, to;  // material names
+};
+inline constexpr std::size_t kMaxCellEventsPerStep = 256;
+
 // A ready-made scene (D3 Physics presets: "reactor", "small-reactor").
 struct CellPresetInfo {
   std::string id, name_ru, name_en, about_ru, about_en;
@@ -130,6 +138,11 @@ class ICellSim {
   // nothing else in that world changes (no restart). Call before dropping the cell world
   // or turning couple_bodies off.
   virtual void detach_bodies(IPhysics2D* physics) = 0;
+  // Cells whose changes become CellChanged events (inclusive; empty = none, the default).
+  virtual void set_focus(int x0, int y0, int x1, int y1) = 0;
+  // Moves the events gathered since the last call into `out` (at most kMaxCellEventsPerStep
+  // are kept per call; the rest are counted in the return value as dropped).
+  virtual std::size_t take_events(std::vector<CellStateEvent>& out) = 0;
 
   // `n` cell ticks now (also while paused).
   virtual void tick(int n) = 0;

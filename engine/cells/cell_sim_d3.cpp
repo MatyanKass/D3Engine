@@ -271,7 +271,23 @@ class CellSimD3 final : public ICellSim {
   std::uint64_t hash() const override { return W().stateHash(); }
 
   void tick(int n) override {
-    for (int i = 0; i < n; ++i) W().tick();
+    for (int i = 0; i < n; ++i) {
+      W().tick();
+      for (const auto& e : W().stateEvents()) {  // cleared by every tick: gather now
+        if (events_.size() >= kMaxCellEventsPerStep) {
+          ++dropped_;
+          continue;
+        }
+        events_.push_back({e.x, e.y, W().material(e.from).name, W().material(e.to).name});
+      }
+    }
+  }
+
+  void set_focus(int x0, int y0, int x1, int y1) override { W().setFocus(x0, y0, x1, y1); }
+  std::size_t take_events(std::vector<CellStateEvent>& out) override {
+    out.insert(out.end(), events_.begin(), events_.end());
+    events_.clear();
+    return std::exchange(dropped_, std::size_t{0});
   }
 
   void step(IPhysics2D* physics) override {
@@ -366,6 +382,8 @@ class CellSimD3 final : public ICellSim {
   vec2 origin_;
   double dt_;
   int threads_ = 0, optimization_ = 1;
+  std::vector<CellStateEvent> events_;
+  std::size_t dropped_ = 0;
   std::unique_ptr<pc::CellWorld> world_ptr_;  // never null after the constructor
   std::unique_ptr<pc::CellBodies> bodies_;
   phys::d2::World* coupled_ = nullptr;
