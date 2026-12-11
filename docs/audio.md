@@ -103,7 +103,9 @@ position, impulse, approach speed, body sizes and the materials' sound speed and
 
 * **D3 Physics** knows exact impulses and materials: its backend forwards `d3::phys::emitSoundEvents`
   through `D3PhysicsSoundBridge` (`engine/audio/d3physics_sound_bridge.h`) and reports
-  `emits_contact_sounds() == true`.
+  `emits_contact_sounds() == true`. Entities are those of the touching colliders (the cell terrain
+  is `kNoEntity`); sensors make no sound; nothing is computed while nobody listens, and a `clone()`
+  (`predict`) is silent. Slides are delivered too; the engine plays impacts only.
 * **Box2D** has no sound events: Sim turns begin contacts into impacts, with the approach speed from
   the bodies' velocities before the step and the pair's effective mass (an approximation).
 

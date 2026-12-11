@@ -13,7 +13,7 @@ out of date. The guide is [`docs/scripting.md`](../scripting.md); TypeScript/Jav
 | [`layer`](layer.md) | `delete`, `list`, `set` |
 | [`light2p`](light2p.md) | `probe`, `render` |
 | [`logs`](logs.md) | `read` |
-| [`physics`](physics.md) | `apply_impulse`, `explain`, `extras`, `extras_clear`, `get_gravity`, `info`, `joint_add`, `joint_remove`, `raycast`, `rope_add`, `set_gravity`, `soft_add`, `wind_set` |
+| [`physics`](physics.md) | `apply_impulse`, `explain`, `extras`, `extras_clear`, `get_gravity`, `info`, `joint_add`, `joint_remove`, `raycast`, `rope_add`, `rope_detach`, `set_gravity`, `soft_add`, `wind_set` |
 | [`playtest`](playtest.md) | `predict`, `reset`, `step` |
 | [`project`](project.md) | `create`, `open`, `save`, `set_physics_backend`, `sync_files` |
 | [`render`](render.md) | `screenshot` |

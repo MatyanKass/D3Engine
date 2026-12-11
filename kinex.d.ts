@@ -640,13 +640,17 @@ type PhysicsRaycastResult = {
 
 /** Parameters of `physics.rope_add`. */
 type PhysicsRopeAddParams = {
+  /** glue the first end to this entity's body (it follows the body and pulls on it); excludes pin_first. Range: 1 .. inf. Integer. */
+  attach_first?: number;
+  /** glue the last end to this entity's body; excludes pin_last. Range: 1 .. inf. Integer. */
+  attach_last?: number;
   /** 0 = inextensible; larger = stretchier (1/stiffness). Units: m/N. Range: 0.0 .. 1.0. */
   compliance?: number;
   /** first end. Units: m. */
   from: [number, number];
   /** total mass. Units: kg. Range: 0.001 .. 100000.0. */
   mass?: number;
-  /** hold the first end in place (default true). */
+  /** hold the first end in place (default true unless attach_first). */
   pin_first?: boolean;
   /** hold the last end in place (default false). */
   pin_last?: boolean;
@@ -657,6 +661,16 @@ type PhysicsRopeAddParams = {
 };
 /** Result of `physics.rope_add`. */
 type PhysicsRopeAddResult = Record<string, any>;
+
+/** Parameters of `physics.rope_detach`. */
+type PhysicsRopeDetachParams = {
+  /** which end (default both). */
+  end?: "first" | "last" | "both";
+  /** rope handle from physics.rope_add. Range: 1 .. 2147483648. Integer. */
+  rope: number;
+};
+/** Result of `physics.rope_detach`. */
+type PhysicsRopeDetachResult = Record<string, any>;
 
 /** Parameters of `physics.set_gravity`. */
 type PhysicsSetGravityParams = {
@@ -1827,6 +1841,7 @@ interface KinexCommands {
   "physics.joint_remove": { params: PhysicsJointRemoveParams; result: PhysicsJointRemoveResult };
   "physics.raycast": { params: PhysicsRaycastParams; result: PhysicsRaycastResult };
   "physics.rope_add": { params: PhysicsRopeAddParams; result: PhysicsRopeAddResult };
+  "physics.rope_detach": { params: PhysicsRopeDetachParams; result: PhysicsRopeDetachResult };
   "physics.set_gravity": { params: PhysicsSetGravityParams; result: PhysicsSetGravityResult };
   "physics.soft_add": { params: PhysicsSoftAddParams; result: PhysicsSoftAddResult };
   "physics.wind_set": { params: PhysicsWindSetParams; result: PhysicsWindSetResult };
@@ -2290,6 +2305,13 @@ declare namespace kinex {
      * @throws {KinexCommandError} see docs/api/physics.md
      */
     rope_add(params: PhysicsRopeAddParams): PhysicsRopeAddResult;
+    /**
+     * Unglue the ends of a rope from the bodies they were attached to (physics.rope_add attach_first / attach_last): they hang free. Pinned ends stay pinned. D3 Physics backend only (other backends answer Unsupported). Not undoable (changes the running simulation).
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics.md
+     */
+    rope_detach(params: PhysicsRopeDetachParams): PhysicsRopeDetachResult;
     /**
      * Set world gravity (m/s^2). Default (0, -9.8).
      *

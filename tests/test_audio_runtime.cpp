@@ -12,6 +12,8 @@
 #include "commands/builtin.h"
 #include "commands/journal.h"
 #include "commands/registry.h"
+#include "physics2d/backends.h"
+#include "physics2d/builtin_backends.h"
 #include "runtime/sim.h"
 #include "scene/project.h"
 #include "scene/scene.h"
@@ -117,4 +119,62 @@ TEST_CASE("audio_in_a_running_world_impacts_scripts_and_commands") {
   CHECK(r.error_code == "InvalidParams");
   sim.detach();
   CHECK(ctx.audio == nullptr);
+}
+
+TEST_CASE("audio_d3physics_impacts_come_from_the_exact_events") {
+  register_builtin_physics_backends();
+  bool have_d3 = false;
+  for (const PhysicsBackendInfo& b : physics_backends()) have_d3 = have_d3 || b.name == "d3physics";
+  if (!have_d3) return;  // build without D3 Physics: only the approximation exists
+  TempProject tp;
+  std::vector<float> knock(4800, 0.25f);
+  std::string err;
+  REQUIRE(audio::write_wav(tp.dir / "sfx/knock.wav", knock.data(), knock.size(), 1, 48000, 16, err));
+
+  Registry reg;
+  register_builtin_commands(reg);
+  Journal journal(reg);
+  Scene scene;
+  Project project;
+  project.dir = tp.dir;
+  project.physics_backend = "d3physics";
+  Context ctx;
+  ctx.registry = &reg;
+  ctx.journal = &journal;
+  ctx.scene = &scene;
+  ctx.project = &project;
+  ctx.fs_root = tp.dir;
+  journal.bind(ctx);
+
+  const EntityId floor = scene.create("Floor");
+  scene.find(floor)->transform = Transform2D{};
+  scene.find(floor)->collider = Collider2D{};
+  scene.find(floor)->collider->half = {10.0f, 0.5f};
+  const EntityId crate = scene.create("Crate");
+  Entity& c = *scene.find(crate);
+  c.transform = Transform2D{};
+  c.transform->pos = {2.0f, 2.0f};
+  c.body = RigidBody2D{};
+  c.collider = Collider2D{};
+  AudioSource s;
+  s.clip = "sfx/knock.wav";
+  s.impact = true;
+  s.impact_impulse = 1.0f;
+  c.audio_source = s;
+  const EntityId ears = scene.create("Ears");
+  scene.find(ears)->transform = Transform2D{};
+  scene.find(ears)->audio_listener = AudioListener{};
+
+  Sim sim;
+  REQUIRE(sim.attach(ctx, err));
+  CHECK(std::string(sim.physics().backend_name()) == "d3physics");
+  CHECK(sim.physics().emits_contact_sounds());  // Sim does not approximate
+  bool crate_voice = false;
+  for (int i = 0; i < 90; ++i) {
+    sim.step(1.0 / 60.0);
+    for (const AudioVoiceInfo& v : sim.audio().voices()) crate_voice = crate_voice || (v.entity == crate && !v.modal);
+  }
+  CHECK(sim.audio().stats().contact_sounds >= 1);
+  CHECK(crate_voice);  // the crate's own impact clip, played for the crate
+  sim.detach();
 }

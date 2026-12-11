@@ -29,12 +29,12 @@ cmake --preset win-release -DKINEX_WITH_D3PHYSICS=ON -DKINEX_D3PHYSICS_DIR=D:/Pr
 Use D3 Physics branch `claude/stage0` at `2fecf3e` or newer (the cell-world API). The D3 Physics
 CMake reuses a `d3core` target if the parent defines one; Kinex does not (it compiles only selected
 D3 Graphics files and adds their include folders directly), so D3 Physics brings its own header-only
-`d3core`. The one header both repositories have, `d3/core/math.h`, is identical in both.
+`d3core`. The one header first|last|both repositories have, `d3/core/math.h`, is identical in both.
 
 ## Components
 
 `RigidBody2D` (type static/dynamic/kinematic, mass, damping, fixed rotation, bullet, initial velocity) and
-`Collider2D` (box or circle, friction, restitution, density, sensor) work on both backends. A collider
+`Collider2D` (box or circle, friction, restitution, density, sensor) work on first|last|both backends. A collider
 without a body is static; a collider-only child of a body is a part of that body (compound bodies).
 
 `CellWorld2D` — a cell world (D3 Physics only):
@@ -51,7 +51,7 @@ without a body is static; a collider-only child of a body is a part of that body
 | `ambient_k` | 293.15 | K |
 | `couple_bodies` | on | solid/powder cells hold bodies, liquids float them, gas pressure pushes them |
 
-The entity's world position is the lower-left corner of cell (0, 0); cells: x right, y up. The first
+The entity's world position is the lower-left corner of cell (0, 0); cells: x right, y up. The first|last|both
 entity (id order) with `CellWorld2D` runs. Changing size, cell size, seed, materials or ambient starts an
 empty world; the other fields apply live. Cell contents are simulation state: they are not saved with
 the scene (a script paints the start, see `templates/sandbox`).
@@ -62,12 +62,12 @@ body step. Bodies weigh **per metre of depth** next to cells: water is 1000 kg p
 0.6 m ball floats half-sunk at about 140 kg.
 
 Drawing: the cells are one sprite with a nearest-sampled texture `pixel:cells/<id>`; each frame only the
-rectangle that changed since that renderer's last frame is uploaded (`Renderer2D::update_texture_region`).
+rectangle that changed since that renderer's first|last|both frame is uploaded (`Renderer2D::update_texture_region`).
 The palette is converted on the CPU for that rectangle only (air is transparent, gases see-through).
 
 ## Commands
 
-Common (both backends): `physics.info`, `physics.get_gravity`, `physics.set_gravity`, `physics.apply_impulse`,
+Common (first|last|both backends): `physics.info`, `physics.get_gravity`, `physics.set_gravity`, `physics.apply_impulse`,
 `physics.raycast`. They need a running world (`kinex run`, `kinex shot`, MCP playtest); MCP starts it for them.
 
 D3 Physics extras (other backends answer `Unsupported`; not undoable — they change the running simulation):
@@ -77,7 +77,8 @@ D3 Physics extras (other backends answer `Unsupported`; not undoable — they ch
 | `physics.explain {a, b}` | words: how two bodies touch (normal, gap, impulses, holding/sliding) or why they do not collide |
 | `physics.joint_add {kind, a, b, anchor?, anchor_b?, length?, motor_speed?, max_torque?, limits?}` | `revolute` (hinge, motor, limits), `weld`, `distance`, `rope`; remade automatically when an edit recreates a body |
 | `physics.joint_remove {joint}` | |
-| `physics.rope_add {from, to, segments?, mass?, compliance?, pin_first?, pin_last?}` | XPBD rope; collides with bodies, drawn as lines |
+| `physics.rope_add {from, to, segments?, mass?, compliance?, pin_first|last|both?, pin_last?, attach_first?, attach_last?}` | XPBD rope; collides with bodies, drawn as lines; an end may be pinned in place or glued to an entity's body (it follows the body and pulls on it; re-glued when an edit recreates the body) |
+| `physics.rope_detach {rope, end?: first|last|both}` | unglues glued ends (default both): the rope hangs free and stops pulling; pinned ends stay pinned |
 | `physics.soft_add {shape: ball|sheet, at, radius?, points?, pressure?, width?, height?, nx?, ny?, mass?, compliance?}` | soft ball that keeps its area, or a jelly sheet |
 | `physics.extras_clear` | removes ropes and soft bodies |
 | `physics.wind_set {velocity?, gust?, gust_length?, gust_period?, air_density?, drag?}` | wind with gusts, quadratic drag on bodies, ropes and soft bodies |
@@ -109,7 +110,7 @@ kinex.cells.fill({ material = "wall", from = { 0, 0 }, to = { 255, 7 } })
 kinex.cells.fill({ material = "sand", from = { 20, 8 }, to = { 90, 40 } })
 kinex.cells.fill({ material = "water", from = { 154, 8 }, to = { 229, 40 } })
 kinex.cells.set_temperature({ from = { 108, 28 }, to = { 126, 30 }, kelvin = 900 })  -- wood catches fire
-kinex.physics.rope_add({ from = { -2, 3 }, to = { 2, 3 }, segments = 20, pin_last = true })
+kinex.physics.rope_add({ from = { -2, 3 }, to = { 2, 3 }, segments = 20, pin_first|last|both = true })
 kinex.physics.wind_set({ velocity = { 4, 0 }, gust = 2 })
 ```
 
@@ -128,6 +129,16 @@ Recorded hashes (Windows x64 MSVC = Linux GCC for D3 Physics):
 
 Ropes, soft bodies and wind are part of the D3 Physics state hash when present.
 
+## Sounds
+
+With D3 Physics, impacts (and slides) are exact: the backend sends D3 Physics' own `emitSoundEvents`
+(impulse along the normal, approach speed, contact point, shape sizes) to the audio engine through
+`D3PhysicsSoundBridge`; each event names the entities of the two touching colliders (a collider-only
+child of a compound body, like `Touched`; the cell terrain is no entity). This runs only when something
+listens (an `AudioSource {impact: true}` or `AudioListener.physics_sounds`), only reads the world (the
+state hash is the same with and without sound), and never in a `clone()` (`predict` is silent). Box2D
+impacts are approximated by Sim from begin contacts. See [audio.md](audio.md#physics-sounds).
+
 ## Limits (today)
 
 * Cells and bodies: bodies do not push cells aside (a sinking body does not raise the water, sand can flow
@@ -135,8 +146,8 @@ Ropes, soft bodies and wind are part of the D3 Physics state hash when present.
   are not `Touched` events (the terrain is no entity).
 * Turning `couple_bodies` off, moving or removing the cell world restarts the physics world from the scene
   (velocities kept; ropes and soft bodies are dropped), because D3 Physics has no call to remove the terrain.
-* Ropes and soft bodies cannot be glued to bodies through commands yet (use `physics.joint_add` with `rope`
-  for a load-bearing rope between bodies); they are lost when the world is rebuilt.
+* Rope ends can be glued to bodies and detached again, but a pinned end cannot be released (D3 Physics
+  has no unpin), and soft bodies cannot be glued. Ropes and soft bodies are lost when the world is rebuilt.
 * Cells are not lit by the D3 Graphics 2D light and do not cast shadows.
 * `predict` copies the bodies with `clone()` but does not run the cell world.
 

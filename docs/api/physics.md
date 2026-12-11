@@ -13,6 +13,7 @@ callable from JavaScript (`kinex.physics.<name>(params)` or `kinex.call("physics
 - [`physics.joint_remove`](#physicsjoint_remove)
 - [`physics.raycast`](#physicsraycast)
 - [`physics.rope_add`](#physicsrope_add)
+- [`physics.rope_detach`](#physicsrope_detach)
 - [`physics.set_gravity`](#physicsset_gravity)
 - [`physics.soft_add`](#physicssoft_add)
 - [`physics.wind_set`](#physicswind_set)
@@ -417,10 +418,12 @@ Add a rope of particles (XPBD) from one point to another. It hangs from pinned e
 
 | Name | Type | Units | Range | Default | Required | Description |
 |---|---|---|---|---|---|---|
+| `attach_first` | integer |  | 1 .. inf |  |  | glue the first end to this entity's body (it follows the body and pulls on it); excludes pin_first |
+| `attach_last` | integer |  | 1 .. inf |  |  | glue the last end to this entity's body; excludes pin_last |
 | `compliance` | number | m/N | 0.0 .. 1.0 |  |  | 0 = inextensible; larger = stretchier (1/stiffness) |
 | `from` | number[2] | m |  |  | yes | first end |
 | `mass` | number | kg | 0.001 .. 100000.0 |  |  | total mass |
-| `pin_first` | boolean |  |  |  |  | hold the first end in place (default true) |
+| `pin_first` | boolean |  |  |  |  | hold the first end in place (default true unless attach_first) |
 | `pin_last` | boolean |  |  |  |  | hold the last end in place (default false) |
 | `segments` | integer |  | 2 .. 400 |  |  | number of links |
 | `to` | number[2] | m |  |  | yes | last end |
@@ -442,12 +445,54 @@ The codes listed per group are the ones its commands use; the error text explain
 
 ```js
 // JavaScript
-const r = kinex.physics.rope_add({ compliance: 1.0, from: [1.0, 1.0], mass: 1.0, to: [1.0, 1.0] });
+const r = kinex.physics.rope_add({ attach_first: 1, attach_last: 1, from: [1.0, 1.0], to: [1.0, 1.0] });
 ```
 
 ```lua
 -- Luau
-local r = kinex.physics.rope_add({ compliance = 1.0, from = { 1.0, 1.0 }, mass = 1.0, to = { 1.0, 1.0 } })
+local r = kinex.physics.rope_add({ attach_first = 1, attach_last = 1, from = { 1.0, 1.0 }, to = { 1.0, 1.0 } })
+```
+
+<a id="physicsrope_detach"></a>
+
+## `physics.rope_detach`
+
+Unglue the ends of a rope from the bodies they were attached to (physics.rope_add attach_first / attach_last): they hang free. Pinned ends stay pinned. D3 Physics backend only (other backends answer Unsupported). Not undoable (changes the running simulation).
+
+- Effects: `physics.write`
+- Undoable: no
+- From scripts: yes
+
+### Parameters
+
+| Name | Type | Units | Range | Default | Required | Description |
+|---|---|---|---|---|---|---|
+| `end` | `"first"` \| `"last"` \| `"both"` |  |  |  |  | which end (default both) |
+| `rope` | integer |  | 1 .. 2147483648 |  | yes | rope handle from physics.rope_add |
+
+### Result
+
+An object (fields not described).
+
+### Errors
+
+- `InvalidParams`: the parameters do not match the schema (the message names the exact field).
+- `NoPhysics`
+- `NotFound`
+- `EffectDenied` (scripts): the project's `.d3/policy.json` does not grant the effect.
+
+The codes listed per group are the ones its commands use; the error text explains the case.
+
+### Example
+
+```js
+// JavaScript
+const r = kinex.physics.rope_detach({ end: "first", rope: 1 });
+```
+
+```lua
+-- Luau
+local r = kinex.physics.rope_detach({ end = "first", rope = 1 })
 ```
 
 <a id="physicsset_gravity"></a>
