@@ -139,3 +139,25 @@ Ropes, soft bodies and wind are part of the D3 Physics state hash when present.
   for a load-bearing rope between bodies); they are lost when the world is rebuilt.
 * Cells are not lit by the D3 Graphics 2D light and do not cast shadows.
 * `predict` copies the bodies with `clone()` but does not run the cell world.
+
+## Next for ReaBox (designed, not built yet)
+
+How the owner's ReaBox wishes fit the pieces above:
+
+* **Quality modes** (30 FPS "battery" default / 60 / 120 with extra effects): a project field
+  `render_quality` plus `cells.set_quality`; the cell world keeps its own fixed tick (60 Hz) and the
+  modes only change how often frames are drawn and which effects run (trail, light on cells).
+* **Light on cells**: the cell texture becomes a `LightMap2D`-style occluder for d3graphics2d; the top
+  surface layer gets a small brightening pass; fire/lava get an emissive palette channel (palette
+  alpha > 1 = emissive). The upload path (dirty rectangles) stays the same.
+* **Smoothed motion**: once D3 Physics exposes `d3p_cells_motion` (dx/dy per cell), the image becomes
+  two textures (material + motion) and a small shader draws a cell between old and new position with a
+  short trail; until then frames show cells at their tick positions.
+* **Ultra zoom**: upload and draw only the visible cell rectangle at high zoom (the dirty rectangle is
+  intersected with the camera view).
+* **Inspect and tools**: `cells.read` already returns a cell; an `around` option will add the 8
+  neighbours' temperatures; heat/cool/current on one cell = `cells.set_temperature` on a 1×1 rectangle
+  (current needs a D3 Physics call to drive a cell's potential).
+* **Brush grid** (1×1, 2×2, ...): a `grid` parameter on `cells.paint` snapping `at` to multiples.
+* **Map size presets**: `CellWorld2D.width/height` presets (small 256×144, medium 512×288, large 1024×576)
+  in the sandbox template and `project.create`.
