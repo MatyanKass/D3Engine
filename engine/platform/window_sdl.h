@@ -42,6 +42,8 @@ class WindowSDL {
   // Pixel size of the drawable area; 0x0 while minimized.
   void drawable_size(int& width, int& height) const;
   bool minimized() const;
+  // Refresh rate (Hz) of the display the window is on; 0 when unknown.
+  double refresh_hz() const;
   void minimize();
   void restore();
 

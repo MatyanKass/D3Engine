@@ -163,6 +163,12 @@ WindowSDL::Events WindowSDL::poll() {
   return ev;
 }
 
+double WindowSDL::refresh_hz() const {
+  if (!window_) return 0.0;
+  const SDL_DisplayMode* m = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window_));
+  return m && m->refresh_rate > 0.0f ? double(m->refresh_rate) : 0.0;
+}
+
 bool WindowSDL::minimized() const { return window_ && (SDL_GetWindowFlags(window_) & SDL_WINDOW_MINIMIZED) != 0; }
 
 void WindowSDL::drawable_size(int& width, int& height) const {

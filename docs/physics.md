@@ -139,6 +139,32 @@ listens (an `AudioSource {impact: true}` or `AudioListener.physics_sounds`), onl
 state hash is the same with and without sound), and never in a `clone()` (`predict` is silent). Box2D
 impacts are approximated by Sim from begin contacts. See [audio.md](audio.md#physics-sounds).
 
+## Smooth frames: the simulation slows down instead
+
+In `kinex run` the fixed steps of a frame get a **wall-time budget**: 65% of the frame interval
+(`kSimBudgetShare`, `sim_step_budget_s()` in `engine/runtime/sim_pacer.h`) of the `--fps` target, else of
+the display's refresh rate — 10.8 ms at 60 FPS, 21.7 ms at 30, 5.4 ms at 120. The steps that are due run
+while the next one (predicted at the mean cost of this frame's steps) still fits; at least one runs every
+frame. What does not fit is **dropped** (one step of backlog is carried to the next frame, so jitter costs
+nothing): the game runs slower than real time, but frames keep their pace and never bunch several heavy
+steps together. Steps stay fixed `dt`, so the simulation is exactly as deterministic as before; only how
+many run per frame changes. `kinex shot`, MCP playtests (`playtest_step`) and `World::step` are not paced.
+
+While the simulation is slowed the game shows, top-right over the game (not during the splash), on a dark
+semi-transparent backing (19 px at 1080p, scaled with the window):
+
+> Симуляция замедлена — сложные вычисления (можно включить режим производительности)
+
+"Slowed" turns on when over the last 0.5 s less than 90% of the wanted simulation time ran, and off after
+1 s without dropped time, so the notice does not flicker. A frame longer than 0.25 s (window dragged,
+debugger) is a hitch: its backlog is dropped as before and it does not count. Each episode is logged once
+(`simulation slowed down: 53% of real time ...`, then `simulation back at full speed after 2.4 s`).
+`kinex run <dir> --frames N --report` adds a line with the share of game frames that were slowed and the
+effective simulation speed.
+
+Testing: `kinex run <dir> --sim-cost-ms 30` adds 30 ms of busy wall time to every fixed step (an
+artificially heavy simulation) to see the slowdown and the notice.
+
 ## Limits (today)
 
 * Cells and bodies: bodies do not push cells aside (a sinking body does not raise the water, sand can flow

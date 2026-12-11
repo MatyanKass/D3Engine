@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <string>
@@ -10,6 +11,7 @@
 #include "core/hash.h"
 #include "core/log.h"
 #include "core/rng.h"
+#include "runtime/sim_pacer.h"
 
 TEST_CASE("rng_same_seed_same_sequence") {
   d3::Rng a(12345), b(12345), c(12346);
@@ -80,6 +82,123 @@ TEST_CASE("fixed_clock_accumulates") {
   CHECK(clk.total_steps() == 7u + static_cast<uint64_t>(clk.max_steps()));
   CHECK(clk.alpha() >= 0.0);
   CHECK(clk.alpha() < 1.0);
+}
+
+namespace {
+
+// Drives a SimPacer like `kinex run`: every step costs `cost_s` of wall time; a frame's real
+// length is max(frame interval, the stepping time + 1 ms of other work). Returns the steps run.
+struct PacerRun {
+  d3::SimPacer pacer{60.0, d3::sim_step_budget_s(60.0)};
+  double now = 0.0;
+  int started = 0, cleared = 0;
+  double last_len = 1.0 / 60.0;  // real length of the previous frame
+  int frame(double interval, double cost_s) {
+    const bool was = pacer.slowed();
+    pacer.begin_frame(last_len);
+    int ran = 0;
+    while (pacer.may_step(ran, ran * cost_s)) ++ran;
+    started += pacer.end_frame(ran) ? 1 : 0;
+    cleared += (was && !pacer.slowed()) ? 1 : 0;
+    last_len = std::max(interval, ran * cost_s + 0.001);
+    now += last_len;
+    return ran;
+  }
+};
+
+}  // namespace
+
+TEST_CASE("sim_pacer_budget_is_a_share_of_the_frame") {
+  CHECK(d3::sim_step_budget_s(60.0) == doctest::Approx(0.65 / 60.0));
+  CHECK(d3::sim_step_budget_s(30.0) == doctest::Approx(0.65 / 30.0));
+  CHECK(d3::sim_step_budget_s(0.0) == doctest::Approx(0.65 / 60.0));  // unknown -> 60 FPS
+}
+
+TEST_CASE("sim_pacer_keeps_full_speed_when_steps_fit") {
+  PacerRun r;
+  int steps = 0;
+  for (int i = 0; i < 600; ++i) steps += r.frame(1.0 / 60.0, 0.002);
+  CHECK(std::abs(steps - 600) <= 1);
+  CHECK_FALSE(r.pacer.slowed());
+  CHECK(r.started == 0);
+  CHECK(r.pacer.totals().dropped_s == doctest::Approx(0.0));
+  CHECK(r.pacer.totals().speed() == doctest::Approx(1.0).epsilon(0.01));
+  CHECK(r.pacer.totals().slowed_share() == 0.0);
+}
+
+TEST_CASE("sim_pacer_jitter_carries_one_step_instead_of_dropping") {
+  // Frames alternate 0.2 and 1.8 intervals (every other one wants 2 steps); 2 steps of 7 ms do not fit the
+  // 10.8 ms budget, but the average keeps up: the carried step runs next frame, nothing is lost.
+  d3::SimPacer p(60.0, d3::sim_step_budget_s(60.0));
+  int steps = 0;
+  for (int i = 0; i < 600; ++i) {
+    p.begin_frame((i % 2 ? 1.8 : 0.2) / 60.0);
+    int ran = 0;
+    while (p.may_step(ran, ran * 0.007)) ++ran;
+    CHECK(ran <= 1);
+    p.end_frame(ran);
+    steps += ran;
+  }
+  CHECK(std::abs(steps - 600) <= 1);
+  CHECK(p.totals().dropped_s == doctest::Approx(0.0));
+  CHECK_FALSE(p.slowed());
+}
+
+TEST_CASE("sim_pacer_slows_down_with_hysteresis") {
+  PacerRun r;
+  for (int i = 0; i < 60; ++i) r.frame(1.0 / 60.0, 0.001);  // 1 s at full speed
+  CHECK_FALSE(r.pacer.slowed());
+  // Heavy steps (30 ms each): one step per frame, ~32 ms frames -> ~half speed, never several
+  // steps in one frame (no stutter: the frame length stays the same).
+  const double t0 = r.now;
+  double on_at = -1.0;
+  for (int i = 0; i < 90; ++i) {
+    CHECK(r.frame(1.0 / 60.0, 0.030) == 1);
+    if (on_at < 0 && r.pacer.slowed()) on_at = r.now - t0;
+  }
+  CHECK(r.pacer.slowed());
+  CHECK(r.started == 1);  // logged once
+  CHECK(on_at > 0.0);
+  CHECK(on_at < 0.6);  // within about the 0.5 s window
+  CHECK(r.pacer.window_ratio() == doctest::Approx(0.53).epsilon(0.1));
+  CHECK(r.pacer.window_ratio() < d3::SimPacer::kSlowRatio);
+  // Back to light steps: stays "slowed" for kClearAfterS, then clears once.
+  const double t1 = r.now;
+  double off_at = -1.0;
+  for (int i = 0; i < 120; ++i) {
+    r.frame(1.0 / 60.0, 0.001);
+    if (off_at < 0 && !r.pacer.slowed()) off_at = r.now - t1;
+  }
+  CHECK_FALSE(r.pacer.slowed());
+  CHECK(r.cleared == 1);
+  CHECK(off_at >= d3::SimPacer::kClearAfterS - 0.02);
+  CHECK(off_at < d3::SimPacer::kClearAfterS + 0.1);
+  // Alternating heavy/light bursts shorter than the window do not flicker the state.
+  const int started = r.started;
+  for (int k = 0; k < 10; ++k) {
+    for (int i = 0; i < 4; ++i) r.frame(1.0 / 60.0, 0.030);
+    for (int i = 0; i < 20; ++i) r.frame(1.0 / 60.0, 0.001);
+  }
+  CHECK(r.started - started <= 1);
+  CHECK(r.cleared <= 2);
+  const d3::SimPacer::Totals& t = r.pacer.totals();
+  CHECK(t.slowed_frames > 0);
+  CHECK(t.speed() < 1.0);
+  CHECK(t.dropped_s > 0.5);
+  CHECK(t.sim_s == doctest::Approx(double(t.steps) / 60.0));
+}
+
+TEST_CASE("sim_pacer_hitch_is_not_a_slowdown") {
+  d3::SimPacer p(60.0, d3::sim_step_budget_s(60.0));
+  for (int i = 0; i < 60; ++i) {
+    p.begin_frame(1.0 / 60.0);
+    p.end_frame(1);
+  }
+  CHECK(p.begin_frame(3.0) == d3::SimPacer::kMaxSteps);  // capped like FixedClock
+  CHECK_FALSE(p.end_frame(2));
+  CHECK(p.backlog_s() < p.step());  // the hitch's backlog is dropped
+  CHECK_FALSE(p.slowed());
+  CHECK(p.totals().frames == 60u);  // the hitch frame is not counted
 }
 
 TEST_CASE("hash64_fnv1a_known_values") {

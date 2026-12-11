@@ -17,6 +17,7 @@ add_library(d3engine STATIC
   core/detmath.cpp
   core/rng.cpp
   core/clock.cpp
+  runtime/sim_pacer.cpp
   core/hash.cpp
   commands/schema.cpp
   commands/registry.cpp
