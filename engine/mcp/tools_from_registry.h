@@ -1,7 +1,7 @@
 // Kinex (D3 Engine) — MCP tool table generated from the command registry.
 //
 // Naming (see docs/mcp.md):
-//  * While the number of exposed commands is <= group_threshold (default 60),
+//  * While the number of exposed commands is <= group_threshold (default 128),
 //    every command is its own tool, named "<group>_<action>" ("scene.create_entity"
 //    -> "scene_create_entity"; '.' is not allowed in tool names by some clients),
 //    with the command's own parameter schema. Exact schemas = fewer agent mistakes.
@@ -53,7 +53,7 @@ struct ToolTable {
   const ToolDef* find(std::string_view name) const;
 };
 
-inline constexpr std::size_t kDefaultGroupThreshold = 60;
+inline constexpr std::size_t kDefaultGroupThreshold = 128;  // 60 until 0.1: input, UI, cells, splash, audio and JS pushed the engine past it
 
 // "scene.create_entity" -> "scene_create_entity"; anything outside [A-Za-z0-9_-] -> '_', max 64 chars.
 std::string tool_name_for_command(std::string_view command);

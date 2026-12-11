@@ -1,0 +1,26 @@
+{
+  "components": {
+    "Text": {
+      "align": "center",
+      "color": [
+        1,
+        0.92,
+        0.6,
+        1
+      ],
+      "size": 0.55,
+      "text": "Привет, Kinex!\nWorld text, SDF"
+    },
+    "Transform2D": {
+      "layer": 2,
+      "pos": [
+        2.5,
+        2.2
+      ]
+    }
+  },
+  "id": 4,
+  "name": "Sign",
+  "parent": 0,
+  "tags": []
+}

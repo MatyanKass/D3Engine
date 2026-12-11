@@ -4,7 +4,9 @@ kinex_embed_guides(${CMAKE_CURRENT_BINARY_DIR}/kinex_guides_embedded.cpp
   world-building ${PROJECT_SOURCE_DIR}/skills/d3-world-building/SKILL.md
   playtest       ${PROJECT_SOURCE_DIR}/skills/d3-playtest/SKILL.md
   mcp            ${PROJECT_SOURCE_DIR}/docs/mcp.md
-  layers         ${PROJECT_SOURCE_DIR}/docs/2dplus-layers.md)
+  layers         ${PROJECT_SOURCE_DIR}/docs/2dplus-layers.md
+  input          ${PROJECT_SOURCE_DIR}/docs/input.md
+  ui             ${PROJECT_SOURCE_DIR}/docs/ui.md)
 
 add_library(d3engine STATIC
   core/log.cpp
@@ -40,6 +42,19 @@ add_library(d3engine STATIC
   mcp/server_stdio.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/kinex_guides_embedded.cpp
 )
+# ---- Input (keys, mouse, touch, gamepad, actions; input.* commands) ----
+target_sources(d3engine PRIVATE input/input.cpp input/commands_input.cpp)
+# ---- Text (SDF font atlas + layout; default font Inter, SIL OFL, embedded) ----
+set(KINEX_FONT_CPP ${CMAKE_CURRENT_BINARY_DIR}/kinex_font_inter.cpp)
+add_custom_command(
+  OUTPUT ${KINEX_FONT_CPP}
+  COMMAND ${CMAKE_COMMAND} -DIN=${PROJECT_SOURCE_DIR}/assets/fonts/Inter-Regular.ttf -DOUT=${KINEX_FONT_CPP}
+          -DSYMBOL=kInterRegular -DNS=d3::text -P ${PROJECT_SOURCE_DIR}/cmake/embed_binary.cmake
+  DEPENDS ${PROJECT_SOURCE_DIR}/assets/fonts/Inter-Regular.ttf ${PROJECT_SOURCE_DIR}/cmake/embed_binary.cmake
+  COMMENT "Embedding the default font"
+  VERBATIM)
+target_sources(d3engine PRIVATE text/font.cpp ${KINEX_FONT_CPP} ui/ui.cpp ui/commands_ui.cpp)
+target_include_directories(d3engine PRIVATE ${KINEX_STB_DIR})
 target_include_directories(d3engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(d3engine PUBLIC nlohmann_json::nlohmann_json d3light2p)
 d3_engine_flags(d3engine)
@@ -167,7 +182,7 @@ if(KINEX_WITH_SDL3 AND KINEX_WITH_RENDER)
 endif()
 
 if(KINEX_WITH_LUAU AND KINEX_WITH_RENDER)
-  add_library(d3runtime STATIC runtime/sim.cpp runtime/world.cpp runtime/shot.cpp runtime/mcp_runtime.cpp)
+  add_library(d3runtime STATIC ui/ui_draw.cpp runtime/sim.cpp runtime/world.cpp runtime/shot.cpp runtime/mcp_runtime.cpp)
   target_link_libraries(d3runtime PUBLIC d3engine d3physics2d d3script d3render2d)
   d3_engine_flags(d3runtime)
 endif()

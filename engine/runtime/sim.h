@@ -2,7 +2,7 @@
 // scripts over the scene of an existing command session (Context). World owns
 // one for `kinex run/shot`; the MCP runtime attaches one to the MCP session.
 //
-// One fixed step: physics step -> write poses back to the scene -> Touched
+// One fixed step: input events (KeyDown, ..., Action) -> physics step -> write poses back to the scene -> Touched
 // events (begin contacts, deterministic order) -> Heartbeat(dt) in every script.
 //
 // Scripts follow the scene: sync_scripts() (attach calls it; the MCP runtime
@@ -22,6 +22,7 @@
 
 #include "cells/cell_sim.h"
 #include "commands/registry.h"
+#include "input/input.h"
 #include "physics2d/physics2d.h"
 #include "script/luau_vm.h"
 
@@ -77,6 +78,9 @@ class Sim {
   // Brings the cell world in line with the CellWorld2D component (attach and every step
   // call it): created, rebuilt after a size/seed change, settings applied, moved, dropped.
   void sync_cells();
+  // Input of this world (ctx.input points here while attached). Events scheduled for a
+  // step are applied at the start of that step, before physics and scripts.
+  InputSystem& input() { return *input_; }
 
  private:
   Context* ctx_ = nullptr;
@@ -84,6 +88,7 @@ class Sim {
   std::unique_ptr<LuauVM> vm_;
   std::unique_ptr<ICellSim> cells_;
   std::string cells_error_;  // last creation error (logged once)
+  std::unique_ptr<InputSystem> input_ = std::make_unique<InputSystem>();
   std::uint64_t steps_ = 0;
   double script_budget_ms_ = -1.0;  // < 0: keep the VM default
   struct LoadedScript {
@@ -92,6 +97,9 @@ class Sim {
     std::uint64_t hash = 0;  // of the file content when it was loaded
   };
   std::map<EntityId, LoadedScript> loaded_;
+  std::vector<ScriptInputEvent> input_events_;  // reused every step
+  EntityId ui_capture_ = kNoEntity;              // UI button being held (engine/ui)
+  void load_input_bindings(Context& ctx);
   StepTiming timing_;
   // Begin-touch events to drop on the next step: pairs that were touching before a cold restart.
   std::set<std::pair<EntityId, EntityId>> suppress_;

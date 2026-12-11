@@ -1,0 +1,44 @@
+{
+  "components": {
+    "UiLayout": {
+      "direction": "vertical",
+      "padding": [
+        12,
+        12,
+        12,
+        12
+      ],
+      "spacing": 8
+    },
+    "UiPanel": {
+      "color": [
+        0.08,
+        0.1,
+        0.14,
+        0.9
+      ]
+    },
+    "UiRect": {
+      "anchor": [
+        1,
+        0.5
+      ],
+      "offset": [
+        -24,
+        0
+      ],
+      "pivot": [
+        1,
+        0.5
+      ],
+      "size": [
+        220,
+        0
+      ]
+    }
+  },
+  "id": 6,
+  "name": "Menu",
+  "parent": 0,
+  "tags": []
+}

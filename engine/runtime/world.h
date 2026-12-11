@@ -74,6 +74,7 @@ class World {
   IPhysics2D& physics() { return sim_.physics(); }
   LuauVM& scripts() { return sim_.scripts(); }
   ICellSim* sim_cells() { return sim_.cells(); }
+  InputSystem& input() { return sim_.input(); }
 
  private:
   Registry registry_;

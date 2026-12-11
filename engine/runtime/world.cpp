@@ -8,6 +8,8 @@
 #include "commands/builtin.h"
 #include "core/log.h"
 #include "scene/serialize_json.h"
+#include "input/input.h"
+#include "ui/ui_draw.h"
 
 namespace d3 {
 
@@ -285,6 +287,7 @@ Light2DScene light_scene_of(const Scene& scene) {
 void build_scene_frame(const Scene& scene, Frame2D& f, ILight2DBackend& light, int width, int height,
                        Renderer2D* renderer, bool offline, const FrameOptions* opt) {
   f.sprites.clear();
+  f.ui.clear();
   // Camera: the requested one, else the first.
   f.view = View2D{};
   for (const auto& [id, e] : scene.entities()) {
@@ -347,8 +350,13 @@ void build_scene_frame(const Scene& scene, Frame2D& f, ILight2DBackend& light, i
     opt->physics->extra_lines(lines);
     for (const auto& [a, b] : lines) line_sprite(f.sprites, a, b, 0.03f, vec4{0.86f, 0.74f, 0.52f, 1.0f}, 10);
   }
+  // Text components and the screen-space UI (engine/ui).
+  append_text_and_ui(scene, renderer ? renderer->asset_root() : std::filesystem::path(), f, width, height);
   if (opt && opt->grid) add_grid(f, width, height);
   if (opt && opt->labels) {
+    const ScreenView sv{f.view.center, f.view.rot, f.view.view_height};
+    const float label_px = std::clamp(float(height) / 40.0f, 13.0f, 24.0f);
+    std::size_t n = 0;
     for (const auto& [id, e] : scene.entities()) {
       const Transform2D w = scene.world_transform(id);
       const float r = f.view.view_height * 0.012f;
@@ -359,6 +367,12 @@ void build_scene_frame(const Scene& scene, Frame2D& f, ILight2DBackend& light, i
       s.image = "builtin:circle";
       s.layer = 2000;
       f.sprites.push_back(s);
+      // The entity's id and name next to its marker, as real text.
+      if (++n > 200) continue;
+      const vec2 px = world_to_screen(sv, w.pos, width, height);
+      if (px.x < -200 || px.y < -50 || px.x > float(width) || px.y > float(height)) continue;
+      append_ui_label(f, std::to_string(id) + " " + e.name, px.x + float(height) * 0.012f + 6.0f, px.y - label_px * 0.6f,
+                      label_px, {1.0f, 0.9f, 0.45f, 1.0f});
     }
   }
   light.set_scene(light_scene_of(scene));

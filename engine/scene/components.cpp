@@ -1,5 +1,6 @@
 #include "scene/components.h"
 
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <cstdlib>
@@ -343,6 +344,65 @@ std::vector<ComponentType> build_types() {
                   .f(&Transform2D::scale, "scale", "scale factors", nullptr, -1e6, 1e6)
                   .f(&Transform2D::layer, "layer", "draw order (higher = in front)", nullptr, -100000.0, 100000.0)
                   .done());
+  // ---- Text and UI (engine/text, engine/ui) ----
+  const std::vector<std::pair<const char*, TextAlign>> aligns{
+      {"left", TextAlign::Left}, {"center", TextAlign::Center}, {"right", TextAlign::Right}};
+  const std::vector<std::pair<const char*, TextVAlign>> valigns{
+      {"top", TextVAlign::Top}, {"middle", TextVAlign::Middle}, {"bottom", TextVAlign::Bottom}};
+  v.push_back(Builder<Text>("Text", "World-space text at the entity (SDF font: sharp at any zoom).", &Entity::text)
+                  .f(&Text::text, "text", "UTF-8 text; a newline breaks the line (Latin, Cyrillic)")
+                  .f(&Text::font, "font", "empty = default (Inter) or a project .ttf/.otf")
+                  .f(&Text::size, "size", "em size", "m", 0.001, 1e4)
+                  .f(&Text::color, "color", "RGBA (linear)", nullptr, 0.0, 1e3)
+                  .e(&Text::align, "align", "horizontal alignment around the entity position", aligns)
+                  .e(&Text::valign, "valign", "vertical alignment around the entity position", valigns)
+                  .f(&Text::wrap_width, "wrap_width", "line width for wrapping; 0 = none", "m", 0.0, 1e6)
+                  .done());
+  v.push_back(Builder<UiButton>("UiButton",
+                                "Clickable UI button (needs UiRect); scripts get kinex.UiClick(id, name).",
+                                &Entity::ui_button)
+                  .f(&UiButton::text, "text", "label")
+                  .f(&UiButton::font, "font", "empty = default (Inter) or a project .ttf/.otf")
+                  .f(&UiButton::size, "size", "label em size", "px", 1.0, 1000.0)
+                  .f(&UiButton::text_color, "text_color", "label RGBA", nullptr, 0.0, 1e3)
+                  .f(&UiButton::color, "color", "background RGBA (normal)", nullptr, 0.0, 1e3)
+                  .f(&UiButton::hover_color, "hover_color", "background RGBA under the mouse", nullptr, 0.0, 1e3)
+                  .f(&UiButton::pressed_color, "pressed_color", "background RGBA while held", nullptr, 0.0, 1e3)
+                  .f(&UiButton::disabled_color, "disabled_color", "background RGBA when disabled", nullptr, 0.0, 1e3)
+                  .f(&UiButton::disabled, "disabled", "ignores clicks, drawn with disabled_color")
+                  .done());
+  v.push_back(Builder<UiLayout>("UiLayout", "Stacks the UI children of this element (vertical or horizontal).",
+                                &Entity::ui_layout)
+                  .e(&UiLayout::direction, "direction", "stack direction",
+                     {{"vertical", UiLayout::Vertical}, {"horizontal", UiLayout::Horizontal}})
+                  .f(&UiLayout::spacing, "spacing", "gap between children", "px", 0.0, 1e5)
+                  .f(&UiLayout::padding, "padding", "inner margin: left, top, right, bottom", "px", 0.0, 1e5)
+                  .done());
+  v.push_back(Builder<UiPanel>("UiPanel", "Filled UI rectangle (needs UiRect).", &Entity::ui_panel)
+                  .f(&UiPanel::color, "color", "RGBA", nullptr, 0.0, 1e3)
+                  .done());
+  v.push_back(Builder<UiRect>("UiRect",
+                              "Screen-space rectangle of a UI element, relative to the parent UiRect or the screen "
+                              "(pixels, origin top-left, Y down): pos = parent.pos + anchor*parent.size + offset - "
+                              "pivot*size.",
+                              &Entity::ui_rect)
+                  .f(&UiRect::anchor, "anchor", "point of the parent rect, 0..1 (0,0 top-left; 1,1 bottom-right)",
+                     nullptr, -10.0, 10.0)
+                  .f(&UiRect::pivot, "pivot", "point of this rect put at the anchor, 0..1", nullptr, -10.0, 10.0)
+                  .f(&UiRect::offset, "offset", "shift from the anchor", "px", -1e6, 1e6)
+                  .f(&UiRect::size, "size", "width, height; 0 = fill the parent on that axis", "px", 0.0, 1e6)
+                  .f(&UiRect::visible, "visible", "false hides it and its children")
+                  .done());
+  v.push_back(Builder<UiText>("UiText", "UI text inside the element's UiRect.", &Entity::ui_text)
+                  .f(&UiText::text, "text", "UTF-8 text; a newline breaks the line")
+                  .f(&UiText::font, "font", "empty = default (Inter) or a project .ttf/.otf")
+                  .f(&UiText::size, "size", "em size", "px", 1.0, 1000.0)
+                  .f(&UiText::color, "color", "RGBA", nullptr, 0.0, 1e3)
+                  .e(&UiText::align, "align", "horizontal alignment in the rect", aligns)
+                  .e(&UiText::valign, "valign", "vertical alignment in the rect", valigns)
+                  .f(&UiText::wrap, "wrap", "wrap lines at the rect width")
+                  .done());
+  std::sort(v.begin(), v.end(), [](const ComponentType& a, const ComponentType& b) { return a.name < b.name; });
   return v;  // sorted by name
 }
 

@@ -12,6 +12,7 @@
 #include "commands/schema.h"
 #include "core/paths.h"
 #include "core/log.h"
+#include "input/input_commands.h"
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -358,6 +359,10 @@ json McpServer::run_meta(const ToolDef& tool, const json& args) {
       return json{{"content", std::move(content)}, {"isError", false}};
     }
     if (tool.name == "playtest_step") {
+      if (args.contains("input")) {  // engine/input: schedule the player's input first
+        ctx_.author = Author::Agent;
+        if (Result in = inject_playtest_input(ctx_, args["input"]); !in.ok) return error_result(in);
+      }
       const Result r = runtime_->step(ctx_, args.value("steps", 1));
       return r.ok ? value_result(r) : error_result(r);
     }

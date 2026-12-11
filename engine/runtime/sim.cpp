@@ -15,10 +15,28 @@
 #include "physics2d/builtin_backends.h"
 #include "scene/project.h"
 #include "scene/scene.h"
+#include "scene/serialize_json.h"
+#include "ui/ui.h"
 
 namespace d3 {
 
 Sim::Sim() = default;
+
+namespace {
+// The project's default action bindings: <project>/input.json {"actions": {"jump": ["key:Space"]}}.
+void load_input_bindings_file(Context& ctx, InputSystem& input) {
+  if (!ctx.project || ctx.project->dir.empty()) return;
+  std::filesystem::path file;
+  std::string err;
+  std::error_code ec;
+  if (!resolve_inside(ctx.project->dir, "input.json", file, err) || !std::filesystem::exists(file, ec)) return;
+  nlohmann::json j;
+  if (!read_json_file(file, j, err) || !input.load_bindings_json(j, err))
+    Log::warn("sim: input.json ignored: {}", err);
+}
+}  // namespace
+
+void Sim::load_input_bindings(Context& ctx) { load_input_bindings_file(ctx, *input_); }
 
 Sim::~Sim() {
   vm_.reset();  // scripts may reference the physics through the context
@@ -41,6 +59,8 @@ bool Sim::attach(Context& ctx, std::string& error) {
   cells_.reset();
   cells_error_.clear();
   sync_cells();  // before the scripts: their top level may paint cells
+  ctx.input = input_.get();
+  load_input_bindings(ctx);
 
   vm_ = std::make_unique<LuauVM>();
   if (script_budget_ms_ >= 0.0) vm_->set_time_budget_ms(script_budget_ms_);
@@ -177,6 +197,7 @@ void Sim::sync_cells() {
 void Sim::detach() {
   if (ctx_ && ctx_->cells == cells_.get()) ctx_->cells = nullptr;
   if (ctx_ && ctx_->physics == physics_.get()) ctx_->physics = nullptr;
+  if (ctx_ && ctx_->input == input_.get()) ctx_->input = nullptr;
   ctx_ = nullptr;
 }
 
@@ -203,6 +224,12 @@ std::vector<Contact2> Sim::step(double dt) {
   if (!physics_ || !ctx_) return {};
   using clk = std::chrono::steady_clock;
   const auto t0 = clk::now();
+  // Input first: scripts react to this step's keys/clicks before the world moves.
+  input_events_.clear();
+  input_->begin_step(steps_ + 1, &input_events_);
+  update_ui(*ctx_->scene, *input_, ui_capture_, input_events_);  // buttons: hover, press, UiClick
+  for (const ScriptInputEvent& e : input_events_) vm_->fire_event(e.name, e.args);
+  const auto t0b = clk::now();
   sync_cells();
   if (cells_) cells_->step(physics_.get());  // cell ticks, then their forces on the bodies
   const auto tc = clk::now();
@@ -217,9 +244,9 @@ std::vector<Contact2> Sim::step(double dt) {
   for (const Contact2& c : contacts) vm_->touched(c.a, c.b, c.sensor);
   vm_->heartbeat(dt);
   const auto t2 = clk::now();
-  timing_.physics_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
-  timing_.cells_ms = std::chrono::duration<double, std::milli>(tc - t0).count();
-  timing_.script_ms = std::chrono::duration<double, std::milli>(t2 - t1).count();
+  timing_.physics_ms = std::chrono::duration<double, std::milli>(t1 - t0b).count();
+  timing_.cells_ms = std::chrono::duration<double, std::milli>(tc - t0b).count();
+  timing_.script_ms = std::chrono::duration<double, std::milli>((t2 - t1) + (t0b - t0)).count();
   ++steps_;
   return contacts;
 }

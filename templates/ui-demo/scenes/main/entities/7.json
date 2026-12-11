@@ -1,0 +1,19 @@
+{
+  "components": {
+    "UiRect": {
+      "size": [
+        0,
+        32
+      ]
+    },
+    "UiText": {
+      "align": "center",
+      "size": 20,
+      "text": "Меню / Menu"
+    }
+  },
+  "id": 7,
+  "name": "MenuTitle",
+  "parent": 6,
+  "tags": []
+}

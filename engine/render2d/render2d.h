@@ -34,8 +34,10 @@ struct SpriteDraw {
   vec2 size{1.0f, 1.0f};
   vec4 color{1.0f, 1.0f, 1.0f, 1.0f};
   int layer = 0;      // draw order; equal layers keep submission order
-  std::string image;  // project-relative path; "" = white; "builtin:glow|beam|circle"
+  std::string image;  // project-relative path; "" = white; "builtin:glow|beam|circle"; fonts: "builtin:font", "font:<file>"
   Blend2D blend = Blend2D::Alpha;
+  vec4 uv{0.0f, 0.0f, 1.0f, 1.0f};  // u0, v0, u1, v1 of the image (top-left origin); glyphs use a part of the atlas
+  bool sdf = false;                  // the image's alpha is a signed distance field (text): sharp edge at 0.5
 };
 
 struct View2D {
@@ -48,6 +50,9 @@ struct Frame2D {
   vec4 clear{0.04f, 0.045f, 0.06f, 1.0f};
   View2D view;
   std::vector<SpriteDraw> sprites;
+  // Screen-space layer drawn over everything (UI): pos/size in pixels, origin top-left,
+  // Y down; drawn in list order (no layer sort). Consecutive quads with one texture are one draw.
+  std::vector<SpriteDraw> ui;
 };
 
 class Renderer2D {
@@ -68,6 +73,7 @@ class Renderer2D {
 
   // Root for sprite images (relative paths are resolved inside it).
   void set_asset_root(std::filesystem::path root) { asset_root_ = std::move(root); }
+  const std::filesystem::path& asset_root() const { return asset_root_; }
 
   // Renders the frame offscreen and reads it back (RGBA8, top row first).
   bool render_offscreen(const Frame2D& frame, int width, int height, std::vector<std::uint8_t>& rgba);
@@ -116,14 +122,16 @@ class Renderer2D {
   void set_vsync(bool on);
   const char* present_mode_name() const;
 
-  // Timing of the last presented frame (window path). GPU times come from timestamps
-  // of the previous completed frame and are 0 until available.
+  // Timing of the last presented frame (window path; GPU times from timestamps of the
+  // previous completed frame, 0 until available) or of the last offscreen frame
+  // (render_offscreen waits, so its GPU times are of that frame).
   struct FrameStats {
     double cpu_wait_ms = 0;    // waiting for the previous frame's fence + acquire
     double cpu_pre_ms = 0;     // recording the pre-passes (light)
     double cpu_record_ms = 0;  // sorting + recording the sprite pass, blit, submit, present
     double gpu_ms = 0;         // whole frame command buffer
     double gpu_pre_ms = 0;     // pre-passes (light) part of it
+    std::uint32_t draws = 0;   // sprite + UI draw calls of the last frame
   };
   const FrameStats& frame_stats() const;
 

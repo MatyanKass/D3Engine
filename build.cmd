@@ -21,6 +21,7 @@ rem external/D3Physics, else the local checkout D:\Projects\D3Physics-stage0. Fo
 if not defined KINEX_D3PHYSICS_DIR if exist "%~dp0external\D3Physics\CMakeLists.txt" set "KINEX_D3PHYSICS_DIR=%~dp0external\D3Physics"
 if not defined KINEX_D3PHYSICS_DIR if exist "D:\Projects\D3Physics-stage0\CMakeLists.txt" set "KINEX_D3PHYSICS_DIR=D:\Projects\D3Physics-stage0"
 if defined KINEX_D3PHYSICS_DIR set "DEPS=%DEPS% -DKINEX_WITH_D3PHYSICS=ON -DKINEX_D3PHYSICS_DIR=%KINEX_D3PHYSICS_DIR:\=/%"
+if exist "%MIRROR%\stb\stb_truetype.h" set "DEPS=%DEPS% -DFETCHCONTENT_SOURCE_DIR_STB=%MIRROR%/stb"
 rem English compiler messages: Ninja reads header dependencies from cl /showIncludes, and a
 rem localized prefix (e.g. Russian, OEM code page) recorded none, so header edits did not
 rem rebuild the units that include them (stale objects, ODR breaks in debug).

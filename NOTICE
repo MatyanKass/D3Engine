@@ -8,3 +8,8 @@ This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 Third-party components fetched at build time (not redistributed in this repository):
 - nlohmann/json 3.11.3 — MIT License, Copyright (c) 2013-2023 Niels Lohmann
 - doctest 2.4.11 (tests only) — MIT License, Copyright (c) 2016-2023 Viktor Kirilov
+- stb_truetype (nothings/stb) — public domain / MIT License, Sean Barrett
+
+Included in this repository:
+- Inter 4.1 Regular (assets/fonts/Inter-Regular.ttf), Copyright (c) 2016 The Inter Project Authors,
+  SIL Open Font License 1.1 (assets/fonts/OFL.txt); embedded in Kinex binaries as the default font.

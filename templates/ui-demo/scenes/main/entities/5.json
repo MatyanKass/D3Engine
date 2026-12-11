@@ -1,0 +1,36 @@
+{
+  "components": {
+    "UiLayout": {
+      "direction": "horizontal",
+      "padding": [
+        16,
+        0,
+        16,
+        0
+      ],
+      "spacing": 0
+    },
+    "UiPanel": {
+      "color": [
+        0.05,
+        0.06,
+        0.09,
+        0.85
+      ]
+    },
+    "UiRect": {
+      "anchor": [
+        0,
+        0
+      ],
+      "size": [
+        0,
+        48
+      ]
+    }
+  },
+  "id": 5,
+  "name": "TopBar",
+  "parent": 0,
+  "tags": []
+}

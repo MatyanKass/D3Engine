@@ -24,11 +24,11 @@ Copy the skills in `skills/` (d3-basics, d3-world-building, d3-playtest) to `~/.
 
 ## Tools
 
-**Naming decision.** While the engine exposes 60 commands or fewer, every command is its own tool named
+**Naming decision.** While the engine exposes 128 commands or fewer, every command is its own tool named
 `<group>_<action>` (`scene.create_entity` -> `scene_create_entity`), carrying the command's exact JSON schema:
 exact schemas give agents fewer wrong calls, and the Claude API does not allow `oneOf` at the top of a tool
 schema, which a grouped tool would need for per-action validation. Dots are replaced because tool names must
-match `^[a-zA-Z0-9_-]{1,64}$`. Above 60 commands the server switches automatically to one tool per group
+match `^[a-zA-Z0-9_-]{1,64}$`. Above 128 commands the server switches automatically to one tool per group
 (`scene`, `project`, ...) with `{"action": "<action>", "params": {...}}`; the tool description lists every action
 with its parameter schema and the server validates `params` against the command schema. Every command-backed tool
 carries `_meta: {"kinex/command": "<name>"}`.

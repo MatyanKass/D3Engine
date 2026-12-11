@@ -5,6 +5,7 @@
 #include <set>
 
 #include "core/log.h"
+#include "input/input_commands.h"
 
 namespace d3::mcp {
 
@@ -68,7 +69,7 @@ ToolDef meta_tool(std::string name, std::string description, json schema, bool r
 bool protocol_at_least(std::string_view negotiated, std::string_view since) { return negotiated >= since; }
 
 bool command_needs_simulation(const CommandDesc& d) {
-  return d.group == "physics" || d.group == "cells" || std::find(d.effects.begin(), d.effects.end(), "physics.write") != d.effects.end();
+  return d.group == "physics" || d.group == "cells" || d.group == "input" || std::find(d.effects.begin(), d.effects.end(), "physics.write") != d.effects.end();
 }
 
 json ToolDef::to_mcp(std::string_view protocol) const {
@@ -210,8 +211,10 @@ ToolTable tools_from_registry(const Registry& reg, const std::set<std::string>& 
       "playtest_step",
       "Advance the playtest simulation by N fixed 60 Hz steps. The first call starts the simulation and runs the "
       "project's scripts; every call first picks up added, removed and edited scripts. A call that takes more than "
-      "about 10 s of real time stops early and reports how many steps ran.",
-      steps_schema(1), false));
+      "about 10 s of real time stops early and reports how many steps ran. `input`: player input to play during "
+      "these steps, e.g. [{\"type\":\"tap\",\"key\":\"Space\"}, {\"type\":\"click\",\"x\":640,\"y\":360,\"at\":5}] "
+      "(see input_inject).",
+      playtest_step_schema(), false));
   table.tools.push_back(meta_tool(
       "predict",
       "Simulate N steps ahead on a copy of the world (the scene is not changed): what falls, what touches. "

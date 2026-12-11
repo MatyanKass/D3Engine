@@ -1,0 +1,18 @@
+{
+  "components": {
+    "UiButton": {
+      "size": 18,
+      "text": "Играть / Play"
+    },
+    "UiRect": {
+      "size": [
+        0,
+        44
+      ]
+    }
+  },
+  "id": 8,
+  "name": "Play",
+  "parent": 6,
+  "tags": []
+}

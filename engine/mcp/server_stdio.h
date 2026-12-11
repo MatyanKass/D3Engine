@@ -49,7 +49,7 @@ struct McpOptions {
   std::size_t max_json_depth = 64;                // nesting of one incoming message
   std::size_t group_threshold = kDefaultGroupThreshold;
   std::set<std::string> allowed_effects{"scene.write", "fs.read", "fs.write", "journal.write", "physics.write",
-                                        "project.write", "sim.control"};
+                                        "project.write", "sim.control", "input.write", "input.inject"};
 };
 
 class McpServer {

@@ -287,20 +287,59 @@ TEST_CASE("server_opens_existing_project_on_start") {
 }
 
 TEST_CASE("mcp_rejects_path_escape") {
-  Fixture f;
-  fs::create_directories(f.dir.path / "inner");
+  // The project sits one level inside this test's own temp folder, so every ".."
+  // escape lands in a folder the test owns: nothing outside it (e.g. a stray
+  // %TEMP%\b) can change the outcome, and nothing outside it is ever touched.
+  TempDir sandbox;
+  const fs::path proj = sandbox.path / "proj";
+  fs::create_directories(proj / "inner");
+  // Outside paths that EXIST must be refused exactly like missing ones (same code,
+  // same text): the answer must not reveal what is outside the project.
+  { std::ofstream(sandbox.path / "b", std::ios::binary) << "hi"; }
+  fs::create_directories(sandbox.path / "existing_dir");
+  McpOptions o;
+  o.project_dir = proj;
+  McpServer server(o);
+  std::string start_err;
+  REQUIRE_MESSAGE(server.start(start_err), start_err);
   for (const char* bad : {"..\\..\\Windows", "../escape", "a/../../b", "C:\\Windows", "C:foo", "/etc",
-                          "\\\\server\\share\\x", "\\\\?\\C:\\Windows", "NUL", "inner/con.txt", "x:stream", "inner\\..\\.."}) {
+                          "\\\\server\\share\\x", "\\\\?\\C:\\Windows", "NUL", "inner/con.txt", "x:stream", "inner\\..\\..",
+                          "../b", "../existing_dir", "inner/../../b"}) {
     CAPTURE(bad);
     for (const char* tool : {"project_open", "project_create"}) {
       CAPTURE(tool);
-      const json r = send(f.server, call_req(1, tool, json{{"path", bad}}));
+      const json r = send(server, call_req(1, tool, json{{"path", bad}}));
       CHECK(tool_error(r));
       CHECK(tool_text(r).find("PathOutsideProject") != std::string::npos);
     }
   }
-  CHECK_FALSE(fs::exists(f.dir.path.parent_path() / "escape"));
-  CHECK_FALSE(fs::exists(f.dir.path.parent_path() / "b"));
+  for (const auto& [present, missing] : {std::pair{"../b", "../missing_b"}, std::pair{"a/../../b", "a/../../missing_b"},
+                                         std::pair{"../existing_dir", "../missing_dir"}}) {
+    CAPTURE(present);
+    for (const char* tool : {"project_open", "project_create"}) {
+      CAPTURE(tool);
+      std::string t1 = tool_text(send(server, call_req(1, tool, json{{"path", present}})));
+      std::string t2 = tool_text(send(server, call_req(1, tool, json{{"path", missing}})));
+      // Same text apart from the echoed path.
+      const auto strip = [](std::string s, const std::string& p) {
+        for (auto at = s.find(p); at != std::string::npos; at = s.find(p)) s.erase(at, p.size());
+        return s;
+      };
+      CHECK(strip(t1, present) == strip(t2, missing));
+    }
+    fs::path out;
+    std::string e1, e2;
+    CHECK_FALSE(resolve_inside(proj, present, out, e1));
+    CHECK_FALSE(resolve_inside(proj, missing, out, e2));
+  }
+  CHECK_FALSE(fs::exists(sandbox.path / "escape"));
+  CHECK_FALSE(fs::exists(sandbox.path / "missing_b"));
+  CHECK_FALSE(fs::exists(sandbox.path / "missing_dir"));
+  std::error_code size_ec;
+  CHECK(fs::file_size(sandbox.path / "b", size_ec) == 2);  // the existing file is left alone
+
+  Fixture f;
+  fs::create_directories(f.dir.path / "inner");
 
   // A symlink inside the project pointing outside must not be followed out.
   TempDir outside;
@@ -677,7 +716,7 @@ TEST_CASE("mcp_simulation_starts_only_for_tools_that_need_it") {
   // The classification the server uses.
   for (const CommandDesc* d : f.server.registry().list()) {
     CAPTURE(d->name);
-    CHECK(command_needs_simulation(*d) == (d->group == "physics" || d->group == "cells"));
+    CHECK(command_needs_simulation(*d) == (d->group == "physics" || d->group == "cells" || d->group == "input"));
   }
 }
 

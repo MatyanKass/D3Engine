@@ -1,0 +1,19 @@
+{
+  "components": {
+    "UiButton": {
+      "disabled": true,
+      "size": 18,
+      "text": "Quit (disabled)"
+    },
+    "UiRect": {
+      "size": [
+        0,
+        44
+      ]
+    }
+  },
+  "id": 10,
+  "name": "Quit",
+  "parent": 6,
+  "tags": []
+}

@@ -11,6 +11,7 @@
 #include "commands/registry.h"
 #include "core/log.h"
 #include "core/paths.h"
+#include "input/input_commands.h"
 #include "mcp/runtime.h"
 #include "mcp/tools_from_registry.h"
 
@@ -31,11 +32,13 @@ Result no_runtime(const char* what) {
 void register_playtest_commands(Registry& reg) {
   reg.add(CommandDesc{
       "playtest.step", "playtest",
-      "Advance the playtest simulation by N fixed steps (physics, Touched, Heartbeat). The first call starts the "
+      "Advance the playtest simulation by N fixed steps (input, physics, Touched, Heartbeat), optionally playing "
+      "`input` events (input.inject format) during them. The first call starts the "
       "simulation and runs the project's scripts. Bodies move in the scene itself; playtest.reset puts them back.",
-      mcp::steps_schema(1), json{{"type", "object"}}, {"sim.control"}, false,
+      playtest_step_schema(), json{{"type", "object"}}, {"sim.control"}, false,
       [](Context& ctx, const json& p) {
         if (!ctx.runtime) return no_runtime("playtest.step");
+        if (Result r = inject_playtest_input(ctx, p.value("input", json())); !r.ok) return r;  // engine/input
         return ctx.runtime->step(ctx, p.value("steps", 1));
       },
       nullptr});

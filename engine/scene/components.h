@@ -109,6 +109,69 @@ struct Mirror2D {
   std::vector<vec2> polygon;
 };
 
+// ---- Text and UI (engine/text, engine/ui) ------------------------------------------
+enum class TextAlign { Left, Center, Right };
+enum class TextVAlign { Top, Middle, Bottom };
+
+// World-space text at the entity (Transform2D: position = anchor point, rotation, scale, layer).
+struct Text {
+  std::string text;
+  std::string font;       // "" = default (Inter), or a project .ttf/.otf
+  float size = 0.5f;      // m, em size
+  vec4 color{1.0f, 1.0f, 1.0f, 1.0f};
+  TextAlign align = TextAlign::Center;    // horizontal, around the entity position
+  TextVAlign valign = TextVAlign::Middle;  // vertical, around the entity position
+  float wrap_width = 0.0f;  // m; 0 = no wrapping
+};
+
+// Screen-space rectangle of a UI element, relative to the parent's UiRect (or the screen).
+// Pixels, origin top-left, Y down. Position = parent.pos + anchor * parent.size + offset - pivot * size.
+struct UiRect {
+  vec2 anchor{0.0f, 0.0f};   // 0..1 of the parent rect (0,0 = top-left, 1,1 = bottom-right)
+  vec2 pivot{0.0f, 0.0f};    // 0..1 of this rect placed at the anchor
+  vec2 offset{0.0f, 0.0f};   // px
+  vec2 size{100.0f, 30.0f};  // px; 0 on an axis = fill the parent on that axis
+  bool visible = true;       // hides the element and its children
+};
+
+struct UiPanel {
+  vec4 color{0.1f, 0.12f, 0.16f, 0.85f};
+};
+
+struct UiText {
+  std::string text;
+  std::string font;
+  float size = 18.0f;  // px, em size
+  vec4 color{1.0f, 1.0f, 1.0f, 1.0f};
+  TextAlign align = TextAlign::Left;
+  TextVAlign valign = TextVAlign::Middle;
+  bool wrap = false;  // wrap lines at the rect width
+};
+
+struct UiButton {
+  std::string text;
+  std::string font;
+  float size = 18.0f;  // px
+  vec4 text_color{1.0f, 1.0f, 1.0f, 1.0f};
+  vec4 color{0.22f, 0.27f, 0.36f, 1.0f};
+  vec4 hover_color{0.3f, 0.37f, 0.5f, 1.0f};
+  vec4 pressed_color{0.14f, 0.18f, 0.25f, 1.0f};
+  vec4 disabled_color{0.2f, 0.2f, 0.2f, 0.6f};
+  bool disabled = false;
+  // Runtime state (not saved): set by the UI update every step.
+  bool hovered = false;
+  bool pressed = false;
+};
+
+// Places the UI children one after another: their anchors/offsets are ignored, their
+// sizes kept (0 across the stack = fill the inner width/height).
+struct UiLayout {
+  enum Direction { Vertical, Horizontal };
+  Direction direction = Vertical;
+  float spacing = 4.0f;                  // px between children
+  vec4 padding{4.0f, 4.0f, 4.0f, 4.0f};  // px: left, top, right, bottom
+};
+
 struct Script {
   std::string file;  // project-relative .luau
 };
