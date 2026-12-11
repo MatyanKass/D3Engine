@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
+#include <limits>
 
 #include "cells/cell_sim.h"
 #include "commands/builtin.h"
@@ -173,6 +174,20 @@ TEST_CASE("cells_commands_without_a_cell_world_fail_cleanly") {
   ctx.registry = &reg;
   const Result r = reg.call(ctx, "cells.stats", json::object(), Author::Agent);
   CHECK(r.error_code == "NoCellWorld");
+}
+
+TEST_CASE("cells_refuse_hostile_sizes") {
+  register_builtin_physics_backends();
+  CellWorld2D c;
+  c.width = c.height = 2048;  // 4 M cells: over the 1 M cap
+  std::string err;
+  CHECK(make_cell_sim(1, c, {0, 0}, 1.0 / 60.0, err) == nullptr);
+  CHECK(err.find("1048576") != std::string::npos);
+  c.width = c.height = 64;
+  CHECK(make_cell_sim(1, c, {std::numeric_limits<float>::infinity(), 0}, 1.0 / 60.0, err) == nullptr);
+  auto s = make_cells(16, 16);  // brushes far outside do nothing
+  CHECK(s->paint(1, 100000000, -100000000, 256) == 0);
+  CHECK(s->fill(1, -100000000, -100000000, 100000000, 100000000) == 256);
 }
 
 TEST_CASE("cells_image_follows_dirty_rectangles") {

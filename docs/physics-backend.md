@@ -9,7 +9,7 @@
 - Движок нигде не называет бэкенд напрямую. Мир физики создаётся по имени через `make_physics(name)`
   (`engine/physics2d/backends.h`): так делают симуляция (`runtime/sim.cpp`), `predict` в MCP и тесты.
 - Имя берётся из `kinex.project.json`, поле `"physics_backend"`. Если поля нет, используется
-  `kDefaultPhysicsBackend` (сейчас `"box2d"`).
+  `default_physics_backend()`: `"d3physics"`, если D3 Physics есть в сборке, иначе `"box2d"` (с 2026-12-11).
 - В уже открытом проекте бэкенд меняет команда `project.set_physics_backend {backend}`: она поддерживает undo,
   перезапускает симуляцию, а в файл изменение попадает после `project.save`. Команда доступна через MCP
   (`project_set_physics_backend`); скриптам Luau она недоступна (эффект `project.write`).
@@ -72,7 +72,7 @@
 2. Бенчмарки не хуже Box2D больше чем в 1.5 раза.
 3. Демо-платформер играется одинаково на ощупь — проверяет владелец.
 
-После этого достаточно поменять `kDefaultPhysicsBackend` на `"d3physics"`. Проекты, где бэкенд записан
+Сделано 2026-12-11: `kPreferredPhysicsBackend = "d3physics"` (пункты 1 и 2 выполнены, пункт 3 — за владельцем). Проекты, где бэкенд записан
 явно, остаются на своём; Box2D остаётся на выбор навсегда.
 
 ## Известные ограничения на стороне Kinex (не мешают начать)
@@ -109,3 +109,12 @@
 но этот адаптер там не собирался); CI Kinex его не собирает, потому что репозиторий D3Physics закрытый и
 у задания нет к нему доступа; «на ощупь» в демо-платформере никто не играл. Расширения `d3.explain` и
 `d3.snapshot` только объявлены в `extensions()`, команд `physics.ext.*` для них ещё нет.
+
+## Сборка под Windows (MSVC 14.51, 2026-12-11)
+
+`build.cmd` сам включает D3 Physics, если находит исходники (`KINEX_D3PHYSICS_DIR`, `external/D3Physics`,
+`D:\Projects\D3Physics-stage0`, ветка `claude/stage0` 2fecf3e). Debug, release и ASan:
+`test_physics_conformance` 16/16 (2486 проверок), `test_physics_d3` 4/4, хеш кучи `0xbabf0cafdbf56fd6` — тот же,
+что на Linux/GCC. Скорость (release, этот ПК, см. `docs/perf/2026-12-09-physics.md`) — в пределах порога 1.5.
+Физика по умолчанию — D3 Physics. Расширения (`physics.explain`, суставы, верёвки, мягкие тела, ветер) и
+клеточный мир (`CellWorld2D`, `cells.*`) описаны в [physics.md](physics.md).

@@ -129,8 +129,9 @@ void register_project_commands(Registry& reg) {
            {"properties",
             {{"path", path_schema("new project folder (inside the allowed root)")},
              {"name", json{{"type", "string"}, {"minLength", 1}, {"maxLength", 256}}},
-             {"template", json{{"enum", {"2d-empty", "2dplus-building"}},
-                              {"description", "default 2d-empty; 2dplus-building = the 2D+ light reference scene"}}},
+             {"template", json{{"enum", {"2d-empty", "2dplus-building", "sandbox"}},
+                              {"description", "default 2d-empty; 2dplus-building = the 2D+ light reference scene; "
+                                              "sandbox = a cell world (sand, water, fire; D3 Physics)"}}},
              {"seed", json{{"type", "integer"}, {"minimum", 0}, {"description", "deterministic RNG seed; default 1"}}}}},
            {"required", {"path"}},
            {"additionalProperties", false}},

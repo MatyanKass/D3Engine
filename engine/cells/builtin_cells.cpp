@@ -209,7 +209,7 @@ void register_cells_commands(Registry& reg) {
 
   add(reg, "cells.step",
       "Run the cell world for some ticks now (works while paused, i.e. ticks_per_step = 0). Bodies are not moved.",
-      object({{"ticks", json{{"type", "integer"}, {"minimum", 1}, {"maximum", 3600}, {"description", "ticks"}}}},
+      object({{"ticks", json{{"type", "integer"}, {"minimum", 1}, {"maximum", 600}, {"description", "ticks (10 s at 60 Hz)"}}}},
              {"ticks"}),
       {"physics.write"}, [](Context&, ICellSim& c, const json& p) {
         c.tick(p["ticks"].get<int>());

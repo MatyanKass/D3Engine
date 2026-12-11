@@ -322,8 +322,8 @@
         "additionalProperties": false,
         "properties": {
           "ticks": {
-            "description": "ticks",
-            "maximum": 3600,
+            "description": "ticks (10 s at 60 Hz)",
+            "maximum": 600,
             "minimum": 1,
             "type": "integer"
           }
@@ -1575,10 +1575,11 @@
             "type": "integer"
           },
           "template": {
-            "description": "default 2d-empty; 2dplus-building = the 2D+ light reference scene",
+            "description": "default 2d-empty; 2dplus-building = the 2D+ light reference scene; sandbox = a cell world (sand, water, fire; D3 Physics)",
             "enum": [
               "2d-empty",
-              "2dplus-building"
+              "2dplus-building",
+              "sandbox"
             ]
           }
         },

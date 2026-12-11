@@ -250,9 +250,12 @@ class CellSimD3 final : public ICellSim {
 void register_cell_sim_d3() {
   set_cell_sim_factory([](EntityId id, const CellWorld2D& c, vec2 origin, double dt,
                           std::string& error) -> std::unique_ptr<ICellSim> {
-    if (c.width < 1 || c.height < 1 || c.width > 2048 || c.height > 2048 || !(c.cell_size > 0.0f) ||
+    // At most 2^20 cells (1024 x 1024 or 2048 x 512): about 50 MB and tens of ms per tick.
+    if (c.width < 1 || c.height < 1 || c.width > 2048 || c.height > 2048 ||
+        std::int64_t(c.width) * std::int64_t(c.height) > (std::int64_t(1) << 20) || !(c.cell_size > 0.0f) ||
         !std::isfinite(origin.x) || !std::isfinite(origin.y)) {
-      error = "CellWorld2D: size must be 1..2048 cells, cell_size > 0 and the position finite";
+      error = "CellWorld2D: size must be 1..2048 cells a side and at most 1048576 cells, cell_size > 0 and the "
+              "position finite";
       return nullptr;
     }
     return std::make_unique<CellSimD3>(id, c, origin, dt);
