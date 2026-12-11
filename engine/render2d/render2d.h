@@ -83,6 +83,8 @@ class Renderer2D {
   // what it built on the old device (light backends, textures set by hand).
   // SceneShooter and `kinex run` do that.
   bool needs_restart() const { return lost_ || failures_ >= 3; }
+  // Only the window surface is gone (Android: the app went to the background), not the device.
+  bool surface_lost() const { return surface_lost_; }
   // Renders and presents. drawable 0x0 (minimized) -> Skipped, nothing touched.
   PresentResult present(const Frame2D& frame, int drawable_width, int drawable_height);
 
@@ -136,6 +138,7 @@ class Renderer2D {
   std::filesystem::path asset_root_;
   bool ready_ = false;
   bool lost_ = false;
+  bool surface_lost_ = false;
   int failures_ = 0;  // failed frames in a row
 };
 

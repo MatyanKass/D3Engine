@@ -53,12 +53,22 @@ adb logcat -s Kinex D3Graphics SDL
 adb exec-out screencap -p > shot.png
 ```
 
-Emulator: `emulator -avd <name> -gpu host` (Vulkan needs the host GPU mode).
+Emulator: `emulator -avd KinexTest -gpu host` (Vulkan needs the host GPU mode). `KinexTest` is an API 35
+x86_64 AVD made for this (`avdmanager create avd -n KinexTest -k "system-images;android-35;default;x86_64" -d
+pixel_6`). An AVD with a screen lock stays `RUNNING_LOCKED` after boot and refuses to start the app until it
+is unlocked ("Activity class does not exist").
+
+Verified 2026-12-11 on the emulator (GTX 1660 host GPU, Vulkan 1.3): the 2d-empty scene with the d3graphics2d
+light renders fullscreen at 2400x1080, the script runs (`Box touched entity 2`), no Vulkan errors.
 
 ## Known limits
 
-- Going to background destroys the Android surface; the renderer has no surface re-creation yet, so returning
-  to the app may end it (`presentation failed`). Start it again from the launcher.
+- Going to the background destroys the Android surface (`VK_ERROR_SURFACE_LOST_KHR`); `kinex run` then rebuilds
+  the renderer on the new surface (log: `window surface lost, restarting the renderer`). The simulation keeps its
+  state. Tested with 5 home/return cycles on the emulator.
+- Pre-rotation: the swapchain uses the identity transform and the compositor rotates landscape output
+  (`VK_SUBOPTIMAL_KHR` is ignored on Android). Correct, but costs a compositor pass on phones; native
+  pre-rotation (as in D3Graphics' showcase) is a later optimisation.
 - The packaged project is read-only in spirit: it is re-unpacked on every start, so changes made at runtime are lost.
 - No MCP server, `kinex shot` or editor on Android; only `run`.
 - Back button closes the app (SDL default). No on-screen controls yet: touch arrives as SDL touch/mouse events

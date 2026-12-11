@@ -203,13 +203,24 @@ int cmd_run(int argc, char** argv) {
     if (r == d3::Renderer2D::PresentResult::Skipped) std::this_thread::sleep_for(std::chrono::milliseconds(16));  // minimized
     if (r == d3::Renderer2D::PresentResult::Error) {
       if (!renderer.needs_restart()) continue;  // one dropped frame
+      // Only the window surface is gone (Android: the app went to the background): rebuild the
+      // renderer on the new surface once the window is visible again; this is not a failure.
+      const bool surface_only = renderer.surface_lost();
+      if (surface_only) {
+        if (window.poll().quit) break;
+        if (window.minimized()) {
+          std::this_thread::sleep_for(std::chrono::milliseconds(16));
+          continue;
+        }
+      }
       // The device is gone (driver update, GPU reset, laptop switching GPUs): build the
       // renderer and everything on it again and go on. Give up after a few tries.
-      if (++restarts > 3) {
+      if (!surface_only && ++restarts > 3) {
         std::fprintf(stderr, "kinex run: the graphics device keeps failing\n");
         return 1;
       }
-      std::fprintf(stderr, "kinex run: graphics device lost, restarting the renderer (%d)\n", restarts);
+      std::fprintf(stderr, "kinex run: %s, restarting the renderer (%d)\n",
+                   surface_only ? "window surface lost" : "graphics device lost", restarts);
       light.reset();
       renderer.shutdown();
       if (!renderer.init_window(
