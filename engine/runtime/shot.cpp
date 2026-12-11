@@ -25,6 +25,16 @@ SceneShooter::~SceneShooter() {
 
 bool SceneShooter::shoot(const Scene& scene, const std::filesystem::path& asset_root, const ShotOptions& opt,
                          const FrameOptions& frame_options, ShotResult& out, std::string& error) {
+  return shoot_frame(
+      asset_root, opt,
+      [&](Frame2D& frame, ILight2DBackend& light, Renderer2D& renderer) {
+        build_scene_frame(scene, frame, light, opt.width, opt.height, &renderer, true, &frame_options);
+      },
+      out, error);
+}
+
+bool SceneShooter::shoot_frame(const std::filesystem::path& asset_root, const ShotOptions& opt, const BuildFn& build,
+                               ShotResult& out, std::string& error) {
   if (!check_size(opt.width, opt.height, error)) return false;
   // A new project folder or other device options: start over (textures are cached per asset root).
   if (ready_ && (asset_root != asset_root_ || opt.light != light_name_ || opt.validation != validation_)) {
@@ -47,7 +57,7 @@ bool SceneShooter::shoot(const Scene& scene, const std::filesystem::path& asset_
     }
     out.light_backend = light_->name();
     Frame2D frame;
-    build_scene_frame(scene, frame, *light_, opt.width, opt.height, &renderer_, true, &frame_options);
+    build(frame, *light_, renderer_);
     out.light_error = light_->last_error();
     if (renderer_.render_offscreen(frame, opt.width, opt.height, out.rgba)) break;
     const bool restart = renderer_.needs_restart() && attempt == 0;

@@ -6,7 +6,8 @@ kinex_embed_guides(${CMAKE_CURRENT_BINARY_DIR}/kinex_guides_embedded.cpp
   mcp            ${PROJECT_SOURCE_DIR}/docs/mcp.md
   layers         ${PROJECT_SOURCE_DIR}/docs/2dplus-layers.md
   input          ${PROJECT_SOURCE_DIR}/docs/input.md
-  ui             ${PROJECT_SOURCE_DIR}/docs/ui.md)
+  ui             ${PROJECT_SOURCE_DIR}/docs/ui.md
+  splash         ${PROJECT_SOURCE_DIR}/docs/splash.md)
 
 add_library(d3engine STATIC
   core/log.cpp
@@ -54,6 +55,8 @@ add_custom_command(
   COMMENT "Embedding the default font"
   VERBATIM)
 target_sources(d3engine PRIVATE text/font.cpp ${KINEX_FONT_CPP} ui/ui.cpp ui/commands_ui.cpp)
+# ---- "Made with Kinex" splash: settings + splash.* commands (drawing is in d3runtime) ----
+target_sources(d3engine PRIVATE splash/splash.cpp splash/splash_commands.cpp)
 target_include_directories(d3engine PRIVATE ${KINEX_STB_DIR})
 target_include_directories(d3engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(d3engine PUBLIC nlohmann_json::nlohmann_json d3light2p)
@@ -182,7 +185,7 @@ if(KINEX_WITH_SDL3 AND KINEX_WITH_RENDER)
 endif()
 
 if(KINEX_WITH_LUAU AND KINEX_WITH_RENDER)
-  add_library(d3runtime STATIC ui/ui_draw.cpp runtime/sim.cpp runtime/world.cpp runtime/shot.cpp runtime/mcp_runtime.cpp)
+  add_library(d3runtime STATIC ui/ui_draw.cpp splash/splash_draw.cpp runtime/sim.cpp runtime/world.cpp runtime/shot.cpp runtime/mcp_runtime.cpp)
   target_link_libraries(d3runtime PUBLIC d3engine d3physics2d d3script d3render2d)
   d3_engine_flags(d3runtime)
 endif()

@@ -29,6 +29,7 @@ struct LightSource2 {
   float power = 1.0f;
   float temperature_k = 6500.0f;
   bool spectral = false;
+  float softness = 0.0f;  // beam/spot edge: 0 = hard, 1 = soft (triangular profile)
   EntityId entity = kNoEntity;
 };
 

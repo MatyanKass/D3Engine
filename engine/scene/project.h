@@ -2,13 +2,16 @@
 //
 //   <dir>/kinex.project.json  {"format":"kinex.project","version":1,"name":..,
 //                              "seed":..,"main_scene":"scenes/main","physics_hz":60,
-//                              "physics_backend":"box2d"}   (optional; absent = engine default)
+//                              "physics_backend":"box2d",  (optional; absent = engine default)
+//                              "splash":{...}}             (optional; engine/splash/splash.h)
 //   <dir>/scenes/main/        scene folder (see serialize_json.h)
 #pragma once
 
 #include <cstdint>
 #include <filesystem>
 #include <string>
+
+#include <nlohmann/json.hpp>
 
 #include "scene/scene.h"
 
@@ -23,6 +26,9 @@ struct Project {
   // 2D physics backend by name (physics2d/backends.h); empty = the engine default.
   // Written to the file only when set, so existing projects keep following the default.
   std::string physics_backend;
+  // "Made with Kinex" splash settings (engine/splash/splash.h); null = engine defaults.
+  // Validated on load; written to the file only when set.
+  nlohmann::json splash;
 };
 
 inline constexpr const char* kProjectFileName = "kinex.project.json";

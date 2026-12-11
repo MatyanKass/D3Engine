@@ -78,6 +78,7 @@ class Impl final : public Bridge {
         g.power = l.power;
         g.temperature_k = l.temperature_k;
         g.spectral = l.spectral;
+        g.softness = l.softness;
         if (!scene_.add_light(g)) refuse("light", li, scene_.error);
       }
       // No BVH build here: upload() builds it, or refits the last one when only positions

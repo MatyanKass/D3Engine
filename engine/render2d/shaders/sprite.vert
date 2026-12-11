@@ -1,8 +1,8 @@
 #version 450
 // Kinex 2D sprite: one instanced quad per sprite, instance data from an SSBO.
 struct Inst {
-  vec4 pos_rot;  // x, y (m), rot (rad), unused
-  vec4 size;     // w, h (m; negative h flips V for Y-down screen space), mode (0 image, 1 SDF), unused
+  vec4 pos_rot;  // x, y (m), rot (rad), SDF edge shift (bold)
+  vec4 size;     // w, h (m; negative h flips V for Y-down screen space), mode (0 image, 1 SDF), SDF softness
   vec4 color;    // rgba (straight alpha)
   vec4 uv;       // u0, v0, u1, v1
 };
@@ -14,6 +14,7 @@ layout(push_constant) uniform PC {
 layout(location = 0) out vec2 v_uv;
 layout(location = 1) out vec4 v_color;
 layout(location = 2) flat out float v_mode;
+layout(location = 3) flat out vec2 v_sdf;  // bold, soft
 
 const vec2 kCorner[6] = vec2[](vec2(-0.5, -0.5), vec2(0.5, -0.5), vec2(0.5, 0.5),
                                vec2(-0.5, -0.5), vec2(0.5, 0.5), vec2(-0.5, 0.5));
@@ -32,4 +33,5 @@ void main() {
   v_uv = vec2(mix(s.uv.x, s.uv.z, t.x), mix(s.uv.w, s.uv.y, t.y));
   v_color = s.color;
   v_mode = s.size.z;
+  v_sdf = vec2(s.pos_rot.w, s.size.w);
 }

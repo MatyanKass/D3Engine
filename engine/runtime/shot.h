@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -47,6 +48,11 @@ class SceneShooter {
   // resolved in (the project). opt.steps is ignored here.
   bool shoot(const Scene& scene, const std::filesystem::path& asset_root, const ShotOptions& opt,
              const FrameOptions& frame_options, ShotResult& out, std::string& error);
+  // Renders a frame made by `build` (offscreen, screenshot quality) with this shooter's
+  // renderer and light backend, e.g. a splash frame. Same device handling as shoot().
+  using BuildFn = std::function<void(Frame2D& frame, ILight2DBackend& light, Renderer2D& renderer)>;
+  bool shoot_frame(const std::filesystem::path& asset_root, const ShotOptions& opt, const BuildFn& build,
+                   ShotResult& out, std::string& error);
   Renderer2D& renderer() { return renderer_; }  // for tests
 
  private:

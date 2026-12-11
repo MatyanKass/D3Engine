@@ -6,6 +6,7 @@
 
 #include "core/log.h"
 #include "input/input_commands.h"
+#include "splash/splash.h"
 
 namespace d3::mcp {
 
@@ -131,7 +132,7 @@ json guide_schema(const std::vector<std::string>& topics) {
 }
 
 json screenshot_schema() {
-  return json::parse(R"J({"type":"object","properties":{
+  json s = json::parse(R"J({"type":"object","properties":{
     "width":{"type":"integer","minimum":16,"maximum":4096,"description":"pixels; default 960"},
     "height":{"type":"integer","minimum":16,"maximum":4096,"description":"pixels; default 540"},
     "camera":{"type":"integer","minimum":1,"description":"entity with Camera2D; default: the first camera"},
@@ -142,7 +143,17 @@ json screenshot_schema() {
     "grid":{"type":"boolean","description":"overlay a 1 m coordinate grid"},
     "labels":{"type":"boolean","description":"overlay entity names and ids"}},
     "additionalProperties":false})J");
+  // A frame of the "Made with Kinex" splash instead of the scene: the project's splash
+  // settings with these fields over them (splash.set names), at `time` seconds.
+  json sp = splash::settings_schema();
+  sp["description"] = "render the Made with Kinex splash at `time` s instead of the scene (project settings + "
+                      "these overrides, e.g. {\"time\":1.6,\"style\":\"prism\",\"demo_game\":true})";
+  sp["properties"]["time"] = json{{"type", "number"}, {"minimum", 0}, {"maximum", 60}, {"description", "seconds"}};
+  sp["required"] = json::array({"time"});
+  s["properties"]["splash"] = sp;
+  return s;
 }
+
 
 json steps_schema(int default_steps) {
   return json{{"type", "object"},
@@ -205,7 +216,7 @@ ToolTable tools_from_registry(const Registry& reg, const std::set<std::string>& 
   table.tools.push_back(meta_tool(
       "screenshot",
       "Render the scene to a PNG image (returned as image content). Check your work with it after every "
-      "world-building step.",
+      "world-building step. `splash: {time, ...}` renders a frame of the Made with Kinex splash instead.",
       screenshot_schema(), true));
   table.tools.push_back(meta_tool(
       "playtest_step",

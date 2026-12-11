@@ -68,6 +68,7 @@ class G2DLight final : public ILight2DBackend {
       g.power = l.power;
       g.temperature_k = l.temperature_k;
       g.spectral = l.spectral;
+      g.softness = l.softness;
       lights.push_back(g);
     }
     if (have_scene_ && shapes == last_shapes_ && lights == last_lights_) return;  // nothing to re-upload
