@@ -569,8 +569,10 @@ TEST_CASE("js_review_fixes_unbounded_loops_and_time_zone") {
   )"));
   CHECK_MESSAGE(s.vm.errors_total() == errors_before, s.last_error());
   // A handler cut off by its own budget stops its script (it would cost the budget every step).
-  s.vm.set_time_budget_ms(30);
+  // Loading keeps the earlier budget (an ASAN build on a busy machine can need more than 30 ms to
+  // compile it); only the handler runs under the small one.
   CHECK(s.vm.run_string(3, "Spin", "scripts/spin.js", "let n = 0;\nkinex.Heartbeat.connect(() => { n++; for (;;) {} });"));
+  s.vm.set_time_budget_ms(30);
   s.vm.heartbeat(1.0 / 60.0);
   CHECK(s.last_error().find("stopped") != std::string::npos);
   const auto t1 = std::chrono::steady_clock::now();

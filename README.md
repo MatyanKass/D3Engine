@@ -4,9 +4,9 @@ Kinex (technical name: D3 Engine) is a game engine where a human and an AI agent
 every action is a command in one registry, and the MCP tools, Luau API, editor buttons and help are
 generated from it. Stage 1 is 2D. Design: [`docs/specs/2026-12-02-d3engine-design.md`](docs/specs/2026-12-02-d3engine-design.md).
 
-Status: v0.0.1 skeleton — core, command registry with journal/undo/why, 2D scene stored as a folder of JSON files,
-SDL3 window, Vulkan 2D sprite renderer (window or headless), D3 Physics (default; Box2D v3 as fallback) with a
-cell world (sand, water, gases, heat, fire), Luau scripts in a sandbox.
+Status: **0.1** (what is in it, how to build and run, known issues: [`docs/release-notes-0.1.md`](docs/release-notes-0.1.md)) — core, command registry
+with journal/undo/why, 2D scene stored as a folder of JSON files, SDL3 window, Vulkan 2D sprite renderer (window or headless), D3 Physics (default; Box2D v3 as fallback) with a
+cell world (sand, water, gases, heat, fire), JavaScript and Luau scripts in a sandbox, input, text/UI, audio, splash, Android.
 2D light: the D3Graphics `d3graphics2d` GPU light transport (mirrors, glass, haze) composited over the sprites;
 `--light raypath` selects a simple CPU fallback. MCP server over stdio (`kinex --mcp`) with live screenshot,
 playtest and predict tools.
