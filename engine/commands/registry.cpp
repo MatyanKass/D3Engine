@@ -7,6 +7,7 @@
 #include "commands/schema.h"
 #include "core/log.h"
 #include "physics2d/physics2d.h"
+#include "physics3d/physics3d.h"
 
 namespace d3 {
 
@@ -118,11 +119,16 @@ std::vector<std::string> Registry::suggest(std::string_view name) const {
 }
 
 void sync_runtime(Context& ctx, const std::vector<EntityId>& touched) {
-  if (!ctx.physics || !ctx.scene || touched.empty()) return;
+  if (!ctx.scene || touched.empty()) return;
   try {
-    ctx.physics->sync(*ctx.scene, touched);
+    if (ctx.physics) ctx.physics->sync(*ctx.scene, touched);
   } catch (const std::exception& e) {
     Log::error("physics sync failed: {}", e.what());
+  }
+  try {
+    if (ctx.physics3d) ctx.physics3d->sync(*ctx.scene, touched);
+  } catch (const std::exception& e) {
+    Log::error("physics3d sync failed: {}", e.what());
   }
 }
 

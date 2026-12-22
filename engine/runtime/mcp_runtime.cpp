@@ -15,6 +15,7 @@
 #include "physics2d/backends.h"
 #include "physics2d/builtin_backends.h"
 #include "render2d/image_io.h"
+#include "runtime/report3d.h"
 #include "scene/project.h"
 #include "scene/scene.h"
 #include "splash/splash.h"
@@ -309,6 +310,9 @@ Result McpRuntime::step(Context& ctx, int n) {
             fmt("(%.2f, %.2f) m/s", b["vel"][0].get<double>(), b["vel"][1].get<double>()) +
             (b["resting"].get<bool>() ? " (resting)" : "") + "\n";
   }
+  Report3 r3;
+  if (sim_->physics3d()) r3 = report_moving3(*sim_->physics3d(), scene, kMaxListed);
+  text += r3.text;
   json cj = json::array();
   for (const auto& [at, c] : contacts) {
     cj.push_back(json{{"step", at}, {"a", c.a}, {"b", c.b}, {"sensor", c.sensor}});
@@ -340,6 +344,7 @@ Result McpRuntime::step(Context& ctx, int n) {
                               {"bodies", bodies},
                               {"contacts", cj},
                               {"script_errors", errs}});
+  if (!r3.bodies.empty()) value["bodies3d"] = r3.bodies;
   return Result::success(std::move(value));
 }
 
@@ -379,6 +384,7 @@ Result McpRuntime::predict(Context& ctx, int n) {
 
   const double dt = 1.0 / hz_of(ctx);
   const std::vector<EntityId> bodies = moving_bodies(copy);
+  Prediction3 ahead3(sim_ ? sim_->physics3d() : nullptr, copy, ctx.project ? ctx.project->physics3d_backend : std::string());
   std::map<EntityId, vec2> start;
   std::map<EntityId, json> path;
   for (EntityId id : bodies) {
@@ -404,11 +410,14 @@ Result McpRuntime::predict(Context& ctx, int n) {
         float r = 0.0f;
         if (physics->body_state(id, p, r, v)) pts.push_back(v2(p));
       }
+      ahead3.mark();
       break;
     }
     done = i;
     physics->step(dt);
-    for (const Contact2& c : physics->take_contacts()) {
+    std::vector<Contact2> begun = physics->take_contacts();
+    for (const Contact3& c : ahead3.step(dt)) begun.push_back(c);
+    for (const Contact2& c : begun) {
       const auto key = std::minmax(c.a, c.b);
       if (!seen.insert({key.first, key.second}).second || contacts.size() >= kMaxListed) continue;
       contacts.push_back(json{{"step", i},
@@ -425,6 +434,7 @@ Result McpRuntime::predict(Context& ctx, int n) {
         float r = 0.0f;
         if (physics->body_state(id, p, r, v)) pts.push_back(v2(p));
       }
+      ahead3.mark();
     }
   }
 
@@ -459,19 +469,23 @@ Result McpRuntime::predict(Context& ctx, int n) {
               (rest ? ", at rest" : ", still moving") + "\n";
     }
   }
-  if (out.empty()) text += "Nothing can move (no dynamic bodies).\n";
+  const Report3 r3 = ahead3.result(copy, kMaxListed);
+  text += r3.text;
+  if (out.empty() && r3.bodies.empty()) text += "Nothing can move (no dynamic bodies).\n";
   for (const json& c : contacts)
     text += "  t=" + fmt("%.2f s", c["time_s"].get<double>(), 0) + ": '" + c["a_name"].get<std::string>() + "' " +
             (c["sensor"].get<bool>() ? "enters sensor of " : "touches ") + "'" + c["b_name"].get<std::string>() +
             "'\n";
   if (contacts.empty()) text += "No contacts begin.\n";
-  return Result::success(json{{"text", text},
-                              {"steps", done},
-                              {"requested_steps", n},
-                              {"stopped_early", out_of_time},
-                              {"simulation_running", sim_ != nullptr},
-                              {"bodies", out},
-                              {"contacts", contacts}});
+  json value{{"text", text},
+             {"steps", done},
+             {"requested_steps", n},
+             {"stopped_early", out_of_time},
+             {"simulation_running", sim_ != nullptr},
+             {"bodies", out},
+             {"contacts", contacts}};
+  if (!r3.bodies.empty()) value["bodies3d"] = r3.bodies;
+  return Result::success(std::move(value));
 }
 
 }  // namespace d3

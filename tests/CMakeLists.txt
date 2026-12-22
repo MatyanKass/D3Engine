@@ -51,6 +51,8 @@ if(KINEX_WITH_D3PHYSICS)
   # The 3D sibling (docs/physics3d.md); without D3 Physics there is no 3D backend to test.
   kinex_add_test(test_physics3d_conformance test_physics3d_conformance.cpp)
   target_link_libraries(test_physics3d_conformance PRIVATE d3physics3d)
+  kinex_add_test(test_physics3d_d3 test_physics3d_d3.cpp)
+  target_link_libraries(test_physics3d_d3 PRIVATE d3physics3d)
 endif()
 if(TARGET d3script)
   kinex_add_test(test_script test_script.cpp)

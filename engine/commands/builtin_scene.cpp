@@ -57,6 +57,11 @@ json entity_view(const Scene& s, const Entity& e) {
   j["children"] = e.children;
   const Transform2D w = s.world_transform(e.id);
   j["world"] = json{{"pos", json::array({float_json(w.pos.x), float_json(w.pos.y)})}, {"rot", float_json(w.rot)}};
+  if (e.transform3) {
+    const Transform3D w3 = s.world_transform3(e.id);
+    j["world3d"] = json{{"pos", json::array({float_json(w3.pos.x), float_json(w3.pos.y), float_json(w3.pos.z)})},
+                        {"rot", json::array({float_json(w3.rot.x), float_json(w3.rot.y), float_json(w3.rot.z), float_json(w3.rot.w)})}};
+  }
   return j;
 }
 

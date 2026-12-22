@@ -10,6 +10,8 @@
 #include "core/paths.h"
 #include "physics2d/backends.h"
 #include "physics2d/physics2d.h"
+#include "physics3d/backends.h"
+#include "physics3d/physics3d.h"
 #include "scene/components.h"
 #include "scene/layers.h"
 #include "scene/project.h"
@@ -129,8 +131,9 @@ void register_project_commands(Registry& reg) {
            {"properties",
             {{"path", path_schema("new project folder (inside the allowed root)")},
              {"name", json{{"type", "string"}, {"minLength", 1}, {"maxLength", 256}}},
-             {"template", json{{"enum", {"2d-empty", "2dplus-building", "sandbox"}},
+             {"template", json{{"enum", {"2d-empty", "2dplus-building", "3d-playground", "sandbox"}},
                               {"description", "default 2d-empty; 2dplus-building = the 2D+ light reference scene; "
+                                              "3d-playground = 3D bodies, a car, a character, water, a door (D3 Physics, no 3D renderer); "
                                               "sandbox = a cell world (sand, water, fire; D3 Physics)"}}},
              {"seed", json{{"type", "integer"}, {"minimum", 0}, {"description", "deterministic RNG seed; default 1"}}}}},
            {"required", {"path"}},
@@ -358,6 +361,45 @@ void register_project_commands(Registry& reg) {
       [set_backend](Context& ctx, const json& u) {
         if (Result r = need_session(ctx); !r.ok) return r;
         set_backend(ctx, u.value("previous", std::string()));
+        return Result::success();
+      }});
+
+  const auto set_backend3 = [](Context& ctx, const std::string& name) {
+    ctx.project->physics3d_backend = name;
+    ++ctx.scene_epoch;
+  };
+  reg.add(CommandDesc{
+      "project.set_physics3d_backend", "project",
+      "Choose the 3D physics backend of the open project (see physics3d.info for the list). The running "
+      "simulation restarts, live velocities are lost. Saved by project.save.",
+      json{{"type", "object"},
+           {"properties",
+            {{"backend", json{{"type", "string"}, {"minLength", 1}, {"maxLength", 64}, {"description", "backend name, e.g. d3physics"}}}}},
+           {"required", {"backend"}},
+           {"additionalProperties", false}},
+      json::parse(R"({"type":"object","properties":{"backend":{"type":"string"},"previous":{"type":"string"}}})"),
+      {"project.write"}, true,
+      [set_backend3](Context& ctx, const json& p) {
+        if (Result r = need_session(ctx); !r.ok) return r;
+        if (ctx.project->dir.empty()) return Result::failure("NoProject", "no project is open");
+        const std::string want = p["backend"].get<std::string>();
+        bool known = false;
+        std::string names;
+        for (const Physics3DBackendInfo& b : physics3d_backends()) {
+          known = known || b.name == want;
+          names += (names.empty() ? "" : ", ") + b.name;
+        }
+        if (!known)
+          return Result::failure("NotFound", "no 3D physics backend '" + want + "' in this build (available: " +
+                                                 (names.empty() ? "none" : names) + ")");
+        const std::string previous = ctx.project->physics3d_backend;
+        set_backend3(ctx, want);
+        ctx.undo_data = json{{"previous", previous}};
+        return Result::success(json{{"backend", want}, {"previous", previous.empty() ? std::string(kDefaultPhysics3DBackend) : previous}});
+      },
+      [set_backend3](Context& ctx, const json& u) {
+        if (Result r = need_session(ctx); !r.ok) return r;
+        set_backend3(ctx, u.value("previous", std::string()));
         return Result::success();
       }});
 }

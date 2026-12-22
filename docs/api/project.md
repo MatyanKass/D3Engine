@@ -6,6 +6,7 @@ callable from JavaScript (`kinex.project.<name>(params)` or `kinex.call("project
 - [`project.create`](#projectcreate)
 - [`project.open`](#projectopen)
 - [`project.save`](#projectsave)
+- [`project.set_physics3d_backend`](#projectset_physics3d_backend)
 - [`project.set_physics_backend`](#projectset_physics_backend)
 - [`project.sync_files`](#projectsync_files)
 
@@ -26,7 +27,7 @@ Create a new project folder from a template and open it.
 | `name` | string |  | length 1 .. 256 |  |  |  |
 | `path` | string |  | length 1 .. 1024 |  | yes | new project folder (inside the allowed root) |
 | `seed` | integer |  | 0 .. inf |  |  | deterministic RNG seed; default 1 |
-| `template` | `"2d-empty"` \| `"2dplus-building"` \| `"sandbox"` |  |  |  |  | default 2d-empty; 2dplus-building = the 2D+ light reference scene; sandbox = a cell world (sand, water, fire; D3 Physics) |
+| `template` | `"2d-empty"` \| `"2dplus-building"` \| `"3d-playground"` \| `"sandbox"` |  |  |  |  | default 2d-empty; 2dplus-building = the 2D+ light reference scene; 3d-playground = 3D bodies, a car, a character, water, a door (D3 Physics, no 3D renderer); sandbox = a cell world (sand, water, fire; D3 Physics) |
 
 ### Result
 
@@ -158,6 +159,56 @@ const r = kinex.project.save({});
 ```lua
 -- Luau
 local r = kinex.project.save({})
+```
+
+<a id="projectset_physics3d_backend"></a>
+
+## `project.set_physics3d_backend`
+
+Choose the 3D physics backend of the open project (see physics3d.info for the list). The running simulation restarts, live velocities are lost. Saved by project.save.
+
+- Effects: `project.write`
+- Undoable: yes (`journal.undo`)
+- From scripts: no, project.* would replace the running world (NotAllowedFromScript)
+
+### Parameters
+
+| Name | Type | Units | Range | Default | Required | Description |
+|---|---|---|---|---|---|---|
+| `backend` | string |  | length 1 .. 64 |  | yes | backend name, e.g. d3physics |
+
+### Result
+
+| Name | Type | Units | Range | Default | Required | Description |
+|---|---|---|---|---|---|---|
+| `backend` | string |  |  |  |  |  |
+| `previous` | string |  |  |  |  |  |
+
+### Errors
+
+- `InvalidParams`: the parameters do not match the schema (the message names the exact field).
+- `NoProject`
+- `NoProjectRoot`
+- `AlreadyExists`
+- `IoError`
+- `PathOutsideProject`
+- `ProjectLoadError`
+- `SceneLoadError`
+- `SyncFailed`
+- `NotAllowedFromScript` when called from a script.
+
+The codes listed per group are the ones its commands use; the error text explains the case.
+
+### Example
+
+```js
+// JavaScript
+const r = kinex.project.set_physics3d_backend({ backend: "Crate" });
+```
+
+```lua
+-- Luau
+local r = kinex.project.set_physics3d_backend({ backend = "Crate" })
 ```
 
 <a id="projectset_physics_backend"></a>

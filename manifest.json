@@ -2698,6 +2698,1565 @@
       "undoable": false
     },
     {
+      "doc": "Temperature, wind, pressure, oxygen and smoke of the air at a place.",
+      "effects": [],
+      "group": "physics3d",
+      "name": "physics3d.air_sample",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "place",
+            "items": {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array",
+            "x-units": "m"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Apply a linear impulse (N*s) to a dynamic 3D body, at a world point or its center of mass. Not undoable (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics3d",
+      "name": "physics3d.apply_impulse",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "entity with a dynamic RigidBody3D (or a character)",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "impulse": {
+            "description": "impulse",
+            "items": {
+              "maximum": 1000000000.0,
+              "minimum": -1000000000.0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array",
+            "x-units": "N*s"
+          },
+          "point": {
+            "description": "world point; absent = center of mass",
+            "items": {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array",
+            "x-units": "m"
+          }
+        },
+        "required": [
+          "id",
+          "impulse"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "velocity": {
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Let an entity break when it is hit or overloaded (boxes, spheres, capsules, cylinders, hulls). A static one stands on the ground until it is undermined. The pieces are not entities: physics3d.extras counts them, contacts and rays name the entity they came from. Setting it again makes the thing whole. Not undoable, not saved (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics3d",
+      "name": "physics3d.breakable_set",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "brick": {
+            "description": "a single box collider becomes a wall of bricks with about these half extents",
+            "items": {
+              "maximum": 100.0,
+              "minimum": -100.0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array",
+            "x-units": "m"
+          },
+          "id": {
+            "description": "entity with a 3D body",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "material": {
+            "description": "what it is made of (default concrete)",
+            "enum": [
+              "glass",
+              "concrete",
+              "reinforced",
+              "stone",
+              "brick",
+              "wood",
+              "ceramic",
+              "metal",
+              "ice"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Give an entity a material that has heat: it warms, melts, catches fire, burns out. Not undoable, not saved (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics3d",
+      "name": "physics3d.burnable_set",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "entity with a 3D body",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "material": {
+            "description": "default wood",
+            "enum": [
+              "stone",
+              "steel",
+              "glass",
+              "wood",
+              "ice",
+              "copper",
+              "iron"
+            ],
+            "type": "string"
+          },
+          "temperature": {
+            "description": "at the start (default 293.15)",
+            "maximum": 5000.0,
+            "minimum": 1.0,
+            "type": "number",
+            "x-units": "K"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Add a burner, a gas leak or a heater. A gas burns once it is lit (physics3d.ignite). Not undoable, not saved (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics3d",
+      "name": "physics3d.burner_add",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "place",
+            "items": {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array",
+            "x-units": "m"
+          },
+          "gas": {
+            "description": "substance, e.g. CH4, H2, CO2; empty = none",
+            "maxLength": 32,
+            "type": "string"
+          },
+          "heat": {
+            "description": "added to the air",
+            "maximum": 1000000000.0,
+            "minimum": 0.0,
+            "type": "number",
+            "x-units": "W"
+          },
+          "moles": {
+            "description": "of the gas",
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "type": "number",
+            "x-units": "mol/s"
+          },
+          "radius": {
+            "description": "default 0.3",
+            "maximum": 50.0,
+            "minimum": 0.01,
+            "type": "number",
+            "x-units": "m"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Turn an entity into a walking character: an upright capsule that climbs stairs, rides platforms and pushes things. The entity has a Transform3D (its origin is at the feet) and no body or collider. Not undoable, not saved (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics3d",
+      "name": "physics3d.character_add",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "height": {
+            "description": "default 1.8",
+            "maximum": 100.0,
+            "minimum": 0.1,
+            "type": "number",
+            "x-units": "m"
+          },
+          "id": {
+            "description": "entity with a Transform3D",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "jump_height": {
+            "description": "default 1.1",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "type": "number",
+            "x-units": "m"
+          },
+          "mass": {
+            "description": "default 75",
+            "maximum": 1000000.0,
+            "minimum": 0.1,
+            "type": "number",
+            "x-units": "kg"
+          },
+          "max_slope": {
+            "description": "steeper ground is a slide (default 0.87)",
+            "maximum": 1.5,
+            "minimum": 0.0,
+            "type": "number",
+            "x-units": "rad"
+          },
+          "radius": {
+            "description": "default 0.3",
+            "maximum": 50.0,
+            "minimum": 0.02,
+            "type": "number",
+            "x-units": "m"
+          },
+          "speed": {
+            "description": "default 4",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "type": "number",
+            "x-units": "m/s"
+          },
+          "sprint_speed": {
+            "description": "default 6.5",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "type": "number",
+            "x-units": "m/s"
+          },
+          "step_up": {
+            "description": "stairs it climbs (default 0.35)",
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "type": "number",
+            "x-units": "m"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Tell a character where to go; it keeps going until told otherwise, unset fields stay as they are. Returns what it does. Not undoable, not saved (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics3d",
+      "name": "physics3d.character_move",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "crouch": {
+            "description": "duck",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "a character",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "jump": {
+            "description": "the button: it jumps when this goes from false to true",
+            "type": "boolean"
+          },
+          "move": {
+            "description": "world direction, length 0..1 of the full speed",
+            "items": {
+              "maximum": 1.0,
+              "minimum": -1.0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "sprint": {
+            "description": "run",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Add a sheet of cloth: a flag, a curtain, a trampoline. It lies in its own XY plane around `at`, turned by `rot`; pinned parts are held in place, or by the body of `attach`. Not undoable, not saved (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics3d",
+      "name": "physics3d.cloth_add",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "middle of the sheet",
+            "items": {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array",
+            "x-units": "m"
+          },
+          "attach": {
+            "description": "the pinned parts are held by this entity's body",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "density": {
+            "description": "silk 0.05, cotton 0.2 (default), leather 1",
+            "maximum": 1000.0,
+            "minimum": 0.001,
+            "type": "number",
+            "x-units": "kg/m^2"
+          },
+          "height": {
+            "description": "along Y",
+            "maximum": 1000.0,
+            "minimum": 0.01,
+            "type": "number",
+            "x-units": "m"
+          },
+          "nx": {
+            "description": "points along X (default 17)",
+            "maximum": 128,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "ny": {
+            "description": "points along Y (default 17)",
+            "maximum": 128,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "pin": {
+            "description": "what is held (default top)",
+            "enum": [
+              "none",
+              "corners",
+              "top_corners",
+              "top",
+              "left",
+              "border"
+            ],
+            "type": "string"
+          },
+          "rot": {
+            "description": "quaternion x, y, z, w",
+            "items": {
+              "maximum": 1,
+              "minimum": -1,
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "tear_force": {
+            "description": "per meter of width; absent = never tears",
+            "maximum": 1000000000.0,
+            "minimum": 0.0,
+            "type": "number",
+            "x-units": "N/m"
+          },
+          "thickness": {
+            "description": "distance kept from surfaces (default 0.01)",
+            "maximum": 1.0,
+            "minimum": 0.0001,
+            "type": "number",
+            "x-units": "m"
+          },
+          "width": {
+            "description": "along X",
+            "maximum": 1000.0,
+            "minimum": 0.01,
+            "type": "number",
+            "x-units": "m"
+          }
+        },
+        "required": [
+          "at",
+          "width",
+          "height"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Explain in words how two 3D bodies touch (normal, gap, impulses, holding or sliding) or why they do not.",
+      "effects": [],
+      "group": "physics3d",
+      "name": "physics3d.explain",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "a": {
+            "description": "first entity with a body",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "b": {
+            "description": "second entity with a body",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "a",
+          "b"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Set off a charge: pushes, breaks, tears, blows. 4.6e6 J is 1 kg of TNT. Not undoable, not saved (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics3d",
+      "name": "physics3d.explode",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "center",
+            "items": {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array",
+            "x-units": "m"
+          },
+          "joules": {
+            "description": "energy",
+            "maximum": 100000000000.0,
+            "minimum": 1.0,
+            "type": "number",
+            "x-units": "J"
+          }
+        },
+        "required": [
+          "at",
+          "joules"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Take back what a physics3d.*_add or *_set command made. Not undoable, not saved (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics3d",
+      "name": "physics3d.extension_remove",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "vehicle, character, breakable, burnable: the entity; else the handle",
+            "maximum": 2147483648,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "kind": {
+            "description": "what to take back",
+            "enum": [
+              "vehicle",
+              "character",
+              "breakable",
+              "burnable",
+              "burner",
+              "rope",
+              "cloth",
+              "soft"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "What the 3D world runs beyond bodies: joints, ropes, cloth, soft bodies, vehicles, characters, breakables, burning things, water, wind, quality.",
+      "effects": [],
+      "group": "physics3d",
+      "name": "physics3d.extras",
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Remove every rope, cloth and soft body. Not undoable, not saved (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics3d",
+      "name": "physics3d.extras_clear",
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Current gravity of the 3D world (m/s^2).",
+      "effects": [],
+      "group": "physics3d",
+      "name": "physics3d.get_gravity",
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "gravity": {
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Hold a pilot flame to a place: what can burn there catches fire. Not undoable, not saved (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics3d",
+      "name": "physics3d.ignite",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "place",
+            "items": {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array",
+            "x-units": "m"
+          },
+          "radius": {
+            "description": "default 0.3",
+            "maximum": 50.0,
+            "minimum": 0.01,
+            "type": "number",
+            "x-units": "m"
+          },
+          "seconds": {
+            "description": "how long (default 1)",
+            "maximum": 60.0,
+            "minimum": 0.0,
+            "type": "number",
+            "x-units": "s"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Which 3D physics backend runs this world, its extensions with their settable properties, and every 3D backend in this build. Works without a running world.",
+      "effects": [],
+      "group": "physics3d",
+      "name": "physics3d.info",
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "available": {
+            "type": "array"
+          },
+          "backend": {
+            "type": "string"
+          },
+          "bodies": {
+            "type": "integer"
+          },
+          "default": {
+            "type": "string"
+          },
+          "extensions": {
+            "type": "array"
+          },
+          "project_backend": {
+            "type": "string"
+          },
+          "running": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Mount body a on body b (or on the world, without b): ball (shared point), hinge (door, wheel), weld, slider (lift, piston), distance (rod) or rope. Angle and way are those of a seen from b, zero as mounted. The joint follows the entities: a body recreated by an edit is joined again. Not undoable, not saved (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics3d",
+      "name": "physics3d.joint_add",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "a": {
+            "description": "entity with a body",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "anchor": {
+            "description": "world point on a; default: a's position",
+            "items": {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array",
+            "x-units": "m"
+          },
+          "anchor_b": {
+            "description": "distance, rope: world point on b; default: b's position",
+            "items": {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array",
+            "x-units": "m"
+          },
+          "axis": {
+            "description": "hinge, slider: world direction; default up",
+            "items": {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "b": {
+            "description": "entity with a body; absent = the world",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "break_force": {
+            "description": "tears above this load; absent = never",
+            "maximum": 1000000000000.0,
+            "minimum": 0.0,
+            "type": "number",
+            "x-units": "N"
+          },
+          "kind": {
+            "description": "joint kind",
+            "enum": [
+              "ball",
+              "hinge",
+              "weld",
+              "slider",
+              "distance",
+              "rope"
+            ],
+            "type": "string"
+          },
+          "length": {
+            "description": "distance, rope: absent = the current distance",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "type": "number",
+            "x-units": "m"
+          },
+          "limits": {
+            "description": "hinge: angle, slider: way [lower, upper]",
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array",
+            "x-units": "rad or m"
+          },
+          "motor_force": {
+            "description": "the most the motor uses",
+            "maximum": 1000000000000.0,
+            "minimum": 0.0,
+            "type": "number",
+            "x-units": "N*m or N"
+          },
+          "motor_speed": {
+            "description": "hinge, slider motor",
+            "maximum": 10000.0,
+            "minimum": -10000.0,
+            "type": "number",
+            "x-units": "rad/s or m/s"
+          }
+        },
+        "required": [
+          "kind",
+          "a"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Remove a joint made by physics3d.joint_add. Not undoable, not saved (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics3d",
+      "name": "physics3d.joint_remove",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "joint": {
+            "description": "handle from physics3d.joint_add",
+            "maximum": 2147483648,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "joint"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Settings and measurements of the 3D world and its parts by path: value, units, range, description. A part shows up once it is in use.",
+      "effects": [],
+      "group": "physics3d",
+      "name": "physics3d.properties",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "prefix": {
+            "description": "only paths that start with this, e.g. world/ or water/",
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Change a setting of the 3D world listed by physics3d.properties. Kept until the world is closed, not saved.",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics3d",
+      "name": "physics3d.property_set",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "description": "path from physics3d.properties",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "value": {
+            "description": "within the range of the property; booleans: 0 or 1",
+            "type": "number"
+          }
+        },
+        "required": [
+          "path",
+          "value"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "previous": {
+            "type": "number"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": true
+    },
+    {
+      "doc": "Quality of debris, water, cloth and fire against speed; bodies, vehicles and characters are never touched. Adaptive: falls and rises by measured time, so two devices may differ. Fixed (default): the same result everywhere. Not undoable, not saved (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics3d",
+      "name": "physics3d.quality_set",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "adaptive": {
+            "description": "follow the measured time",
+            "type": "boolean"
+          },
+          "budget_ms": {
+            "description": "adaptive: time one step may take (default 8)",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "type": "number",
+            "x-units": "ms"
+          },
+          "rung": {
+            "description": "fixed quality: 0 everything (default) .. 9 a very weak phone",
+            "maximum": 9,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Closest 3D collider hit along the segment from -> to (sensors ignored).",
+      "effects": [],
+      "group": "physics3d",
+      "name": "physics3d.raycast",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "description": "start point",
+            "items": {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array",
+            "x-units": "m"
+          },
+          "to": {
+            "description": "end point",
+            "items": {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array",
+            "x-units": "m"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "fraction": {
+            "type": "number"
+          },
+          "hit": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "normal": {
+            "type": "array"
+          },
+          "point": {
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Add a rope from one point to another. It collides with bodies and pulls on what holds its ends. Not undoable, not saved (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics3d",
+      "name": "physics3d.rope_add",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "attach_first": {
+            "description": "tie the first end to this entity's body; excludes pin_first",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "attach_last": {
+            "description": "tie the last end to this entity's body; excludes pin_last",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "break_force": {
+            "description": "absent = never",
+            "maximum": 1000000000000.0,
+            "minimum": 0.0,
+            "type": "number",
+            "x-units": "N"
+          },
+          "density": {
+            "description": "default 1000",
+            "maximum": 100000.0,
+            "minimum": 1.0,
+            "type": "number",
+            "x-units": "kg/m^3"
+          },
+          "from": {
+            "description": "first end",
+            "items": {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array",
+            "x-units": "m"
+          },
+          "length": {
+            "description": "absent = the distance; longer hangs down",
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "type": "number",
+            "x-units": "m"
+          },
+          "pin_first": {
+            "description": "hold the first end in place (default true unless attach_first)",
+            "type": "boolean"
+          },
+          "pin_last": {
+            "description": "hold the last end in place (default false)",
+            "type": "boolean"
+          },
+          "radius": {
+            "description": "default 0.02",
+            "maximum": 1.0,
+            "minimum": 0.001,
+            "type": "number",
+            "x-units": "m"
+          },
+          "segments": {
+            "description": "pieces (default 20)",
+            "maximum": 400,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "to": {
+            "description": "last end",
+            "items": {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array",
+            "x-units": "m"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Let go of the ends of a rope (pinned or tied): they hang free. Not undoable, not saved (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics3d",
+      "name": "physics3d.rope_detach",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "description": "which end (default both)",
+            "enum": [
+              "first",
+              "last",
+              "both"
+            ],
+            "type": "string"
+          },
+          "rope": {
+            "description": "handle from physics3d.rope_add",
+            "maximum": 2147483648,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rope"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Set the gravity of the 3D world (m/s^2). Default (0, -9.8, 0).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics3d",
+      "name": "physics3d.set_gravity",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "gravity": {
+            "description": "gravity vector",
+            "items": {
+              "maximum": 1000.0,
+              "minimum": -1000.0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array",
+            "x-units": "m/s^2"
+          }
+        },
+        "required": [
+          "gravity"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "gravity": {
+            "type": "array"
+          },
+          "previous": {
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": true
+    },
+    {
+      "doc": "Add a soft body (jelly, rubber): a box or a ball. Not undoable, not saved (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics3d",
+      "name": "physics3d.soft_add",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "center",
+            "items": {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array",
+            "x-units": "m"
+          },
+          "cells": {
+            "description": "along the longest side (default 5)",
+            "maximum": 16,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "density": {
+            "description": "default 1000",
+            "maximum": 100000.0,
+            "minimum": 1.0,
+            "type": "number",
+            "x-units": "kg/m^3"
+          },
+          "half": {
+            "description": "box half extents (default 0.5)",
+            "items": {
+              "maximum": 100.0,
+              "minimum": -100.0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array",
+            "x-units": "m"
+          },
+          "radius": {
+            "description": "ball (default 0.5)",
+            "maximum": 100.0,
+            "minimum": 0.01,
+            "type": "number",
+            "x-units": "m"
+          },
+          "shape": {
+            "description": "default box",
+            "enum": [
+              "box",
+              "ball"
+            ],
+            "type": "string"
+          },
+          "stiffness": {
+            "description": "Young's modulus: jelly 1e4, default 5e4, rubber 1e6",
+            "maximum": 100000000.0,
+            "minimum": 100.0,
+            "type": "number",
+            "x-units": "Pa"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Turn an entity with a dynamic RigidBody3D into a car, truck, tank or motorcycle. It looks along +Z, +X is its left side. Without a collider it gets the body of the preset and its origin is on the ground under the middle; with colliders of its own say how high the origin is above the ground (`ground`). Not undoable, not saved (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics3d",
+      "name": "physics3d.vehicle_add",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "ground": {
+            "description": "height of the entity's origin above the ground at rest (default 0)",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "type": "number",
+            "x-units": "m"
+          },
+          "id": {
+            "description": "entity with a dynamic RigidBody3D",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "preset": {
+            "description": "default arcade",
+            "enum": [
+              "arcade",
+              "drift",
+              "rally",
+              "truck",
+              "realistic",
+              "tank",
+              "motorcycle"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Set the controls of a vehicle; unset ones stay as they are. Returns speed, gear, rpm and the wheels. Brake at standstill drives backwards. Not undoable, not saved (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics3d",
+      "name": "physics3d.vehicle_drive",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "brake": {
+            "description": "brake pedal",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "type": "number"
+          },
+          "handbrake": {
+            "description": "locks the rear wheels",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "type": "number"
+          },
+          "id": {
+            "description": "a vehicle",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "nitro": {
+            "description": "arcade boost",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "type": "number"
+          },
+          "pitch": {
+            "description": "in the air: 1 nose down",
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "type": "number"
+          },
+          "roll": {
+            "description": "in the air: 1 right side down",
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "type": "number"
+          },
+          "steer": {
+            "description": "-1 left .. 1 right",
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "type": "number"
+          },
+          "throttle": {
+            "description": "gas pedal",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "type": "number"
+          },
+          "yaw": {
+            "description": "in the air: 1 nose right",
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Height, depth and current of the water at a place.",
+      "effects": [],
+      "group": "physics3d",
+      "name": "physics3d.water_sample",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "y is ignored",
+            "items": {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array",
+            "x-units": "m"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Fill a rectangle of the world with water (one per world; setting it again starts over). Bodies float in it by their density. The bottom is what static bodies lie below. Not undoable, not saved (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics3d",
+      "name": "physics3d.water_set",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "bottom": {
+            "description": "height of the ground where no static body is, above center.y (default level - 2)",
+            "maximum": 1000.0,
+            "minimum": -1900.0,
+            "type": "number",
+            "x-units": "m"
+          },
+          "cell": {
+            "description": "grid (default 0.5); at most 512 x 512 cells",
+            "maximum": 100.0,
+            "minimum": 0.05,
+            "type": "number",
+            "x-units": "m"
+          },
+          "center": {
+            "description": "middle of the rectangle; y = zero of `level`",
+            "items": {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array",
+            "x-units": "m"
+          },
+          "edge": {
+            "description": "wall: a pool (default); sea: goes on outside",
+            "enum": [
+              "wall",
+              "sea"
+            ],
+            "type": "string"
+          },
+          "level": {
+            "description": "height of the surface above center.y (default 0)",
+            "maximum": 1000.0,
+            "minimum": -1000.0,
+            "type": "number",
+            "x-units": "m"
+          },
+          "on": {
+            "description": "false = remove the water",
+            "type": "boolean"
+          },
+          "size": {
+            "description": "along x and z (default 32 x 32)",
+            "items": {
+              "maximum": 10000,
+              "minimum": 1,
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array",
+            "x-units": "m"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
+      "doc": "Wind of the 3D world. Blows cloth, ropes and smoke; pushes bodies once there is air to simulate (physics3d.burner_add, ignite, burnable_set). Not undoable, not saved (changes the running simulation).",
+      "effects": [
+        "physics.write"
+      ],
+      "group": "physics3d",
+      "name": "physics3d.wind_set",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "gust": {
+            "description": "share of the wind speed (default 0)",
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "type": "number"
+          },
+          "velocity": {
+            "description": "10 m above the ground",
+            "items": {
+              "maximum": 200.0,
+              "minimum": -200.0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array",
+            "x-units": "m/s"
+          }
+        },
+        "required": [
+          "velocity"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
       "doc": "Simulate N steps ahead on a copy of the world; the scene, the running simulation and the journal are not changed. Physics only, scripts do not run.",
       "effects": [
         "sim.control"
@@ -2908,10 +4467,11 @@
             "type": "integer"
           },
           "template": {
-            "description": "default 2d-empty; 2dplus-building = the 2D+ light reference scene; sandbox = a cell world (sand, water, fire; D3 Physics)",
+            "description": "default 2d-empty; 2dplus-building = the 2D+ light reference scene; 3d-playground = 3D bodies, a car, a character, water, a door (D3 Physics, no 3D renderer); sandbox = a cell world (sand, water, fire; D3 Physics)",
             "enum": [
               "2d-empty",
               "2dplus-building",
+              "3d-playground",
               "sandbox"
             ]
           }
@@ -2994,6 +4554,41 @@
         "type": "object"
       },
       "undoable": false
+    },
+    {
+      "doc": "Choose the 3D physics backend of the open project (see physics3d.info for the list). The running simulation restarts, live velocities are lost. Saved by project.save.",
+      "effects": [
+        "project.write"
+      ],
+      "group": "project",
+      "name": "project.set_physics3d_backend",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "backend": {
+            "description": "backend name, e.g. d3physics",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "backend"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "backend": {
+            "type": "string"
+          },
+          "previous": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": true
     },
     {
       "doc": "Choose the 2D physics backend of the open project (see physics.info for the list). The running simulation restarts with the new backend; the scene is kept, live velocities are not. Saved by project.save.",

@@ -15,6 +15,8 @@
 #include "core/paths.h"
 #include "physics2d/backends.h"
 #include "physics2d/builtin_backends.h"
+#include "physics3d/backends.h"
+#include "physics3d/builtin_backends.h"
 #include "scene/project.h"
 #include "scene/scene.h"
 #include "scene/serialize_json.h"
@@ -46,6 +48,7 @@ Sim::~Sim() {
   if (physics_) physics_->set_contact_sound_sink(nullptr);
   audio_.reset();
   physics_.reset();
+  physics3_.reset();
 }
 
 bool Sim::attach(Context& ctx, std::string& error) {
@@ -57,9 +60,23 @@ bool Sim::attach(Context& ctx, std::string& error) {
   auto physics = make_physics(ctx.project->physics_backend, error);
   if (!physics) return false;
   if (!physics->build(*ctx.scene, error)) return false;
+  register_builtin_physics3d_backends();
+  std::unique_ptr<IPhysics3D> physics3;
+  if (!physics3d_backends().empty() || !ctx.project->physics3d_backend.empty()) {
+    physics3 = make_physics3d(ctx.project->physics3d_backend, error);
+    if (!physics3 || !physics3->build(*ctx.scene, error)) return false;
+  } else {
+    for (const auto& [id, e] : ctx.scene->entities())
+      if (e.body3 || e.collider3) {
+        Log::warn("sim: the scene has 3D bodies, but this build has no 3D physics (KINEX_WITH_D3PHYSICS): they stand still");
+        break;
+      }
+  }
   physics_ = std::move(physics);
+  physics3_ = std::move(physics3);
   ctx_ = &ctx;
   ctx.physics = physics_.get();
+  ctx.physics3d = physics3_.get();
   cells_.reset();
   cells_error_.clear();
   sync_cells();  // before the scripts: their top level may paint cells
@@ -199,6 +216,7 @@ void Sim::sync_cells() {
 void Sim::detach() {
   if (ctx_ && ctx_->cells == cells_.get()) ctx_->cells = nullptr;
   if (ctx_ && ctx_->physics == physics_.get()) ctx_->physics = nullptr;
+  if (ctx_ && ctx_->physics3d == physics3_.get()) ctx_->physics3d = nullptr;
   if (ctx_ && ctx_->input == input_.get()) ctx_->input = nullptr;
   if (ctx_ && audio_ && ctx_->audio == audio_.get()) ctx_->audio = nullptr;
   ctx_ = nullptr;
@@ -314,6 +332,12 @@ std::vector<Contact2> Sim::step(double dt) {
     suppress_.clear();
   }
   if (approximate) approximate_contact_sounds(contacts, before);
+  const auto t3 = clk::now();
+  if (physics3_) {
+    physics3_->step(dt);
+    physics3_->write_back(*ctx_->scene);
+    for (const Contact3& c : physics3_->take_contacts()) contacts.push_back(c);
+  }
   const auto t1 = clk::now();
   if (cells_) {  // cell changes inside the focus rectangle (cells.set_focus), before Touched
     cell_events_.clear();
@@ -325,6 +349,7 @@ std::vector<Contact2> Sim::step(double dt) {
   vm_->heartbeat(dt);
   const auto t2 = clk::now();
   timing_.physics_ms = std::chrono::duration<double, std::milli>(t1 - t0b).count();
+  timing_.physics3d_ms = std::chrono::duration<double, std::milli>(t1 - t3).count();
   timing_.cells_ms = std::chrono::duration<double, std::milli>(tc - t0b).count();
   timing_.script_ms = std::chrono::duration<double, std::milli>((t2 - t1) + (t0b - t0)).count();
   if (audio_) {  // after the scripts: sounds they started get this step's positions

@@ -12,6 +12,7 @@ void register_builtin_commands(Registry& reg) {
   register_journal_commands(reg);
   register_layer_commands(reg);
   register_physics_commands(reg);
+  register_physics3d_commands(reg);
   register_playtest_commands(reg);
   register_project_commands(reg);
   register_scene_commands(reg);

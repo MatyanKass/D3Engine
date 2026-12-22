@@ -18,6 +18,9 @@ void register_physics_commands(Registry& reg);
 // physics.explain, joint_add/remove, rope_add, soft_add, extras_clear, wind_set, extras
 // (IPhysics2D::extra; D3 Physics only, Unsupported elsewhere). Called by register_physics_commands.
 void register_physics_extra_commands(Registry& reg);
+// physics3d.*: the same for the 3D world (Context::physics3d), and what D3 Physics adds to it:
+// joints, cloth, vehicles, characters, breakable things, water, fire, quality, properties.
+void register_physics3d_commands(Registry& reg);
 // cells.* (engine/cells/builtin_cells.cpp): the CellWorld2D cell world (Context::cells)
 void register_cells_commands(Registry& reg);
 

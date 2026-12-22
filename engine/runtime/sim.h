@@ -2,6 +2,10 @@
 // scripts over the scene of an existing command session (Context). World owns
 // one for `kinex run/shot`; the MCP runtime attaches one to the MCP session.
 //
+// Entities with 3D components live in a second, separate world (physics3d/physics3d.h) that is
+// stepped after the 2D one; its contacts raise the same Touched events. A project without
+// them pays nothing for it.
+//
 // One fixed step: input events (KeyDown, ..., Action) -> physics step -> write poses back to the scene -> Touched
 // events (begin contacts, deterministic order) -> Heartbeat(dt) in every script.
 //
@@ -24,6 +28,7 @@
 #include "commands/registry.h"
 #include "input/input.h"
 #include "physics2d/physics2d.h"
+#include "physics3d/physics3d.h"
 #include "script/script_host.h"
 
 namespace d3 {
@@ -57,17 +62,19 @@ class Sim {
   // the current VMs and to the ones attach() creates. Default: 1000 ms.
   void set_script_budget_ms(double ms);
 
-  // One fixed step of dt seconds; returns the begin contacts of this step.
+  // One fixed step of dt seconds; returns the begin contacts of this step, 2D before 3D.
   std::vector<Contact2> step(double dt);
   // Rebuilds the physics world from the scene as it is now, keeping every body's
   // velocity. A world built this way and a copy built the same way then evolve
   // identically, which is what makes `predict` agree with the playtest. Pairs that
-  // are already touching do not get a second begin-touch event.
+  // are already touching do not get a second begin-touch event. The 3D world is left alone: a
+  // 3D backend that can be predicted copies itself exactly (clone()).
   bool cold_restart(std::string& error);
 
   // Wall time of the last step() (ms): physics = step + write-back, scripts = Touched + Heartbeat.
   struct StepTiming {
     double physics_ms = 0, script_ms = 0;
+    double physics3d_ms = 0;  // the 3D world (part of physics_ms)
     double cells_ms = 0;  // cell world ticks + coupling forces (part of physics_ms)
   };
   const StepTiming& last_timing() const { return timing_; }
@@ -76,6 +83,9 @@ class Sim {
   std::uint64_t steps() const { return steps_; }
   IPhysics2D& physics() { return *physics_; }
   const IPhysics2D& physics() const { return *physics_; }
+  // The 3D world; null in a build without a 3D backend.
+  IPhysics3D* physics3d() { return physics3_.get(); }
+  const IPhysics3D* physics3d() const { return physics3_.get(); }
   ScriptHost& scripts() { return *vm_; }
   // The running cell world (first entity with CellWorld2D, id order); null without one.
   ICellSim* cells() { return cells_.get(); }
@@ -92,6 +102,7 @@ class Sim {
  private:
   Context* ctx_ = nullptr;
   std::unique_ptr<IPhysics2D> physics_;
+  std::unique_ptr<IPhysics3D> physics3_;
   std::unique_ptr<ScriptHost> vm_;  // Luau + JavaScript
   std::unique_ptr<ICellSim> cells_;
   std::vector<CellStateEvent> cell_events_;  // reused every step

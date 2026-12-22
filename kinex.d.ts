@@ -842,6 +842,439 @@ type PhysicsWindSetParams = {
 /** Result of `physics.wind_set`. */
 type PhysicsWindSetResult = Record<string, any>;
 
+/** Parameters of `physics3d.air_sample`. */
+type Physics3dAirSampleParams = {
+  /** place. Units: m. Range: -10000000.0 .. 10000000.0. */
+  at: [number, number, number];
+};
+/** Result of `physics3d.air_sample`. */
+type Physics3dAirSampleResult = Record<string, any>;
+
+/** Parameters of `physics3d.apply_impulse`. */
+type Physics3dApplyImpulseParams = {
+  /** entity with a dynamic RigidBody3D (or a character). Range: 1 .. inf. Integer. */
+  id: number;
+  /** impulse. Units: N*s. Range: -1000000000.0 .. 1000000000.0. */
+  impulse: [number, number, number];
+  /** world point; absent = center of mass. Units: m. Range: -10000000.0 .. 10000000.0. */
+  point?: [number, number, number];
+};
+/** Result of `physics3d.apply_impulse`. */
+type Physics3dApplyImpulseResult = {
+  velocity: any[];
+};
+
+/** Parameters of `physics3d.breakable_set`. */
+type Physics3dBreakableSetParams = {
+  /** a single box collider becomes a wall of bricks with about these half extents. Units: m. Range: -100.0 .. 100.0. */
+  brick?: [number, number, number];
+  /** entity with a 3D body. Range: 1 .. inf. Integer. */
+  id: number;
+  /** what it is made of (default concrete). */
+  material?: "glass" | "concrete" | "reinforced" | "stone" | "brick" | "wood" | "ceramic" | "metal" | "ice";
+};
+/** Result of `physics3d.breakable_set`. */
+type Physics3dBreakableSetResult = Record<string, any>;
+
+/** Parameters of `physics3d.burnable_set`. */
+type Physics3dBurnableSetParams = {
+  /** entity with a 3D body. Range: 1 .. inf. Integer. */
+  id: number;
+  /** default wood. */
+  material?: "stone" | "steel" | "glass" | "wood" | "ice" | "copper" | "iron";
+  /** at the start (default 293.15). Units: K. Range: 1.0 .. 5000.0. */
+  temperature?: number;
+};
+/** Result of `physics3d.burnable_set`. */
+type Physics3dBurnableSetResult = Record<string, any>;
+
+/** Parameters of `physics3d.burner_add`. */
+type Physics3dBurnerAddParams = {
+  /** place. Units: m. Range: -10000000.0 .. 10000000.0. */
+  at: [number, number, number];
+  /** substance, e.g. CH4, H2, CO2; empty = none. */
+  gas?: string;
+  /** added to the air. Units: W. Range: 0.0 .. 1000000000.0. */
+  heat?: number;
+  /** of the gas. Units: mol/s. Range: 0.0 .. 10000.0. */
+  moles?: number;
+  /** default 0.3. Units: m. Range: 0.01 .. 50.0. */
+  radius?: number;
+};
+/** Result of `physics3d.burner_add`. */
+type Physics3dBurnerAddResult = Record<string, any>;
+
+/** Parameters of `physics3d.character_add`. */
+type Physics3dCharacterAddParams = {
+  /** default 1.8. Units: m. Range: 0.1 .. 100.0. */
+  height?: number;
+  /** entity with a Transform3D. Range: 1 .. inf. Integer. */
+  id: number;
+  /** default 1.1. Units: m. Range: 0.0 .. 100.0. */
+  jump_height?: number;
+  /** default 75. Units: kg. Range: 0.1 .. 1000000.0. */
+  mass?: number;
+  /** steeper ground is a slide (default 0.87). Units: rad. Range: 0.0 .. 1.5. */
+  max_slope?: number;
+  /** default 0.3. Units: m. Range: 0.02 .. 50.0. */
+  radius?: number;
+  /** default 4. Units: m/s. Range: 0.0 .. 100.0. */
+  speed?: number;
+  /** default 6.5. Units: m/s. Range: 0.0 .. 100.0. */
+  sprint_speed?: number;
+  /** stairs it climbs (default 0.35). Units: m. Range: 0.0 .. 10.0. */
+  step_up?: number;
+};
+/** Result of `physics3d.character_add`. */
+type Physics3dCharacterAddResult = Record<string, any>;
+
+/** Parameters of `physics3d.character_move`. */
+type Physics3dCharacterMoveParams = {
+  /** duck. */
+  crouch?: boolean;
+  /** a character. Range: 1 .. inf. Integer. */
+  id: number;
+  /** the button: it jumps when this goes from false to true. */
+  jump?: boolean;
+  /** world direction, length 0..1 of the full speed. Range: -1.0 .. 1.0. */
+  move?: [number, number, number];
+  /** run. */
+  sprint?: boolean;
+};
+/** Result of `physics3d.character_move`. */
+type Physics3dCharacterMoveResult = Record<string, any>;
+
+/** Parameters of `physics3d.cloth_add`. */
+type Physics3dClothAddParams = {
+  /** middle of the sheet. Units: m. Range: -10000000.0 .. 10000000.0. */
+  at: [number, number, number];
+  /** the pinned parts are held by this entity's body. Range: 1 .. inf. Integer. */
+  attach?: number;
+  /** silk 0.05, cotton 0.2 (default), leather 1. Units: kg/m^2. Range: 0.001 .. 1000.0. */
+  density?: number;
+  /** along Y. Units: m. Range: 0.01 .. 1000.0. */
+  height: number;
+  /** points along X (default 17). Range: 2 .. 128. Integer. */
+  nx?: number;
+  /** points along Y (default 17). Range: 2 .. 128. Integer. */
+  ny?: number;
+  /** what is held (default top). */
+  pin?: "none" | "corners" | "top_corners" | "top" | "left" | "border";
+  /** quaternion x, y, z, w. Range: -1 .. 1. */
+  rot?: [number, number, number, number];
+  /** per meter of width; absent = never tears. Units: N/m. Range: 0.0 .. 1000000000.0. */
+  tear_force?: number;
+  /** distance kept from surfaces (default 0.01). Units: m. Range: 0.0001 .. 1.0. */
+  thickness?: number;
+  /** along X. Units: m. Range: 0.01 .. 1000.0. */
+  width: number;
+};
+/** Result of `physics3d.cloth_add`. */
+type Physics3dClothAddResult = Record<string, any>;
+
+/** Parameters of `physics3d.explain`. */
+type Physics3dExplainParams = {
+  /** first entity with a body. Range: 1 .. inf. Integer. */
+  a: number;
+  /** second entity with a body. Range: 1 .. inf. Integer. */
+  b: number;
+};
+/** Result of `physics3d.explain`. */
+type Physics3dExplainResult = Record<string, any>;
+
+/** Parameters of `physics3d.explode`. */
+type Physics3dExplodeParams = {
+  /** center. Units: m. Range: -10000000.0 .. 10000000.0. */
+  at: [number, number, number];
+  /** energy. Units: J. Range: 1.0 .. 100000000000.0. */
+  joules: number;
+};
+/** Result of `physics3d.explode`. */
+type Physics3dExplodeResult = Record<string, any>;
+
+/** Parameters of `physics3d.extension_remove`. */
+type Physics3dExtensionRemoveParams = {
+  /** vehicle, character, breakable, burnable: the entity; else the handle. Range: 1 .. 2147483648. Integer. */
+  id: number;
+  /** what to take back. */
+  kind: "vehicle" | "character" | "breakable" | "burnable" | "burner" | "rope" | "cloth" | "soft";
+};
+/** Result of `physics3d.extension_remove`. */
+type Physics3dExtensionRemoveResult = Record<string, any>;
+
+/** Parameters of `physics3d.extras`. */
+type Physics3dExtrasParams = Record<string, unknown>;
+/** Result of `physics3d.extras`. */
+type Physics3dExtrasResult = Record<string, any>;
+
+/** Parameters of `physics3d.extras_clear`. */
+type Physics3dExtrasClearParams = Record<string, unknown>;
+/** Result of `physics3d.extras_clear`. */
+type Physics3dExtrasClearResult = Record<string, any>;
+
+/** Parameters of `physics3d.get_gravity`. */
+type Physics3dGetGravityParams = Record<string, unknown>;
+/** Result of `physics3d.get_gravity`. */
+type Physics3dGetGravityResult = {
+  gravity: any[];
+};
+
+/** Parameters of `physics3d.ignite`. */
+type Physics3dIgniteParams = {
+  /** place. Units: m. Range: -10000000.0 .. 10000000.0. */
+  at: [number, number, number];
+  /** default 0.3. Units: m. Range: 0.01 .. 50.0. */
+  radius?: number;
+  /** how long (default 1). Units: s. Range: 0.0 .. 60.0. */
+  seconds?: number;
+};
+/** Result of `physics3d.ignite`. */
+type Physics3dIgniteResult = Record<string, any>;
+
+/** Parameters of `physics3d.info`. */
+type Physics3dInfoParams = Record<string, unknown>;
+/** Result of `physics3d.info`. */
+type Physics3dInfoResult = {
+  available: any[];
+  backend: string;
+  /** Integer. */
+  bodies: number;
+  default: string;
+  extensions: any[];
+  project_backend: string;
+  running: boolean;
+};
+
+/** Parameters of `physics3d.joint_add`. */
+type Physics3dJointAddParams = {
+  /** entity with a body. Range: 1 .. inf. Integer. */
+  a: number;
+  /** world point on a; default: a's position. Units: m. Range: -10000000.0 .. 10000000.0. */
+  anchor?: [number, number, number];
+  /** distance, rope: world point on b; default: b's position. Units: m. Range: -10000000.0 .. 10000000.0. */
+  anchor_b?: [number, number, number];
+  /** hinge, slider: world direction; default up. Range: -10000000.0 .. 10000000.0. */
+  axis?: [number, number, number];
+  /** entity with a body; absent = the world. Range: 1 .. inf. Integer. */
+  b?: number;
+  /** tears above this load; absent = never. Units: N. Range: 0.0 .. 1000000000000.0. */
+  break_force?: number;
+  /** joint kind. */
+  kind: "ball" | "hinge" | "weld" | "slider" | "distance" | "rope";
+  /** distance, rope: absent = the current distance. Units: m. Range: 0.0 .. 1000000.0. */
+  length?: number;
+  /** hinge: angle, slider: way [lower, upper]. Units: rad or m. */
+  limits?: [number, number];
+  /** the most the motor uses. Units: N*m or N. Range: 0.0 .. 1000000000000.0. */
+  motor_force?: number;
+  /** hinge, slider motor. Units: rad/s or m/s. Range: -10000.0 .. 10000.0. */
+  motor_speed?: number;
+};
+/** Result of `physics3d.joint_add`. */
+type Physics3dJointAddResult = Record<string, any>;
+
+/** Parameters of `physics3d.joint_remove`. */
+type Physics3dJointRemoveParams = {
+  /** handle from physics3d.joint_add. Range: 1 .. 2147483648. Integer. */
+  joint: number;
+};
+/** Result of `physics3d.joint_remove`. */
+type Physics3dJointRemoveResult = Record<string, any>;
+
+/** Parameters of `physics3d.properties`. */
+type Physics3dPropertiesParams = {
+  /** only paths that start with this, e.g. world/ or water/. */
+  prefix?: string;
+};
+/** Result of `physics3d.properties`. */
+type Physics3dPropertiesResult = Record<string, any>;
+
+/** Parameters of `physics3d.property_set`. */
+type Physics3dPropertySetParams = {
+  /** path from physics3d.properties. */
+  path: string;
+  /** within the range of the property; booleans: 0 or 1. */
+  value: number;
+};
+/** Result of `physics3d.property_set`. */
+type Physics3dPropertySetResult = {
+  path: string;
+  previous: number;
+  value: number;
+};
+
+/** Parameters of `physics3d.quality_set`. */
+type Physics3dQualitySetParams = {
+  /** follow the measured time. */
+  adaptive?: boolean;
+  /** adaptive: time one step may take (default 8). Units: ms. Range: 1.0 .. 100.0. */
+  budget_ms?: number;
+  /** fixed quality: 0 everything (default) .. 9 a very weak phone. Range: 0 .. 9. Integer. */
+  rung?: number;
+};
+/** Result of `physics3d.quality_set`. */
+type Physics3dQualitySetResult = Record<string, any>;
+
+/** Parameters of `physics3d.raycast`. */
+type Physics3dRaycastParams = {
+  /** start point. Units: m. Range: -10000000.0 .. 10000000.0. */
+  from: [number, number, number];
+  /** end point. Units: m. Range: -10000000.0 .. 10000000.0. */
+  to: [number, number, number];
+};
+/** Result of `physics3d.raycast`. */
+type Physics3dRaycastResult = {
+  fraction: number;
+  hit: boolean;
+  /** Integer. */
+  id: number;
+  normal: any[];
+  point: any[];
+};
+
+/** Parameters of `physics3d.rope_add`. */
+type Physics3dRopeAddParams = {
+  /** tie the first end to this entity's body; excludes pin_first. Range: 1 .. inf. Integer. */
+  attach_first?: number;
+  /** tie the last end to this entity's body; excludes pin_last. Range: 1 .. inf. Integer. */
+  attach_last?: number;
+  /** absent = never. Units: N. Range: 0.0 .. 1000000000000.0. */
+  break_force?: number;
+  /** default 1000. Units: kg/m^3. Range: 1.0 .. 100000.0. */
+  density?: number;
+  /** first end. Units: m. Range: -10000000.0 .. 10000000.0. */
+  from: [number, number, number];
+  /** absent = the distance; longer hangs down. Units: m. Range: 0.0 .. 10000.0. */
+  length?: number;
+  /** hold the first end in place (default true unless attach_first). */
+  pin_first?: boolean;
+  /** hold the last end in place (default false). */
+  pin_last?: boolean;
+  /** default 0.02. Units: m. Range: 0.001 .. 1.0. */
+  radius?: number;
+  /** pieces (default 20). Range: 2 .. 400. Integer. */
+  segments?: number;
+  /** last end. Units: m. Range: -10000000.0 .. 10000000.0. */
+  to: [number, number, number];
+};
+/** Result of `physics3d.rope_add`. */
+type Physics3dRopeAddResult = Record<string, any>;
+
+/** Parameters of `physics3d.rope_detach`. */
+type Physics3dRopeDetachParams = {
+  /** which end (default both). */
+  end?: "first" | "last" | "both";
+  /** handle from physics3d.rope_add. Range: 1 .. 2147483648. Integer. */
+  rope: number;
+};
+/** Result of `physics3d.rope_detach`. */
+type Physics3dRopeDetachResult = Record<string, any>;
+
+/** Parameters of `physics3d.set_gravity`. */
+type Physics3dSetGravityParams = {
+  /** gravity vector. Units: m/s^2. Range: -1000.0 .. 1000.0. */
+  gravity: [number, number, number];
+};
+/** Result of `physics3d.set_gravity`. */
+type Physics3dSetGravityResult = {
+  gravity: any[];
+  previous: any[];
+};
+
+/** Parameters of `physics3d.soft_add`. */
+type Physics3dSoftAddParams = {
+  /** center. Units: m. Range: -10000000.0 .. 10000000.0. */
+  at: [number, number, number];
+  /** along the longest side (default 5). Range: 1 .. 16. Integer. */
+  cells?: number;
+  /** default 1000. Units: kg/m^3. Range: 1.0 .. 100000.0. */
+  density?: number;
+  /** box half extents (default 0.5). Units: m. Range: -100.0 .. 100.0. */
+  half?: [number, number, number];
+  /** ball (default 0.5). Units: m. Range: 0.01 .. 100.0. */
+  radius?: number;
+  /** default box. */
+  shape?: "box" | "ball";
+  /** Young's modulus: jelly 1e4, default 5e4, rubber 1e6. Units: Pa. Range: 100.0 .. 100000000.0. */
+  stiffness?: number;
+};
+/** Result of `physics3d.soft_add`. */
+type Physics3dSoftAddResult = Record<string, any>;
+
+/** Parameters of `physics3d.vehicle_add`. */
+type Physics3dVehicleAddParams = {
+  /** height of the entity's origin above the ground at rest (default 0). Units: m. Range: 0.0 .. 100.0. */
+  ground?: number;
+  /** entity with a dynamic RigidBody3D. Range: 1 .. inf. Integer. */
+  id: number;
+  /** default arcade. */
+  preset?: "arcade" | "drift" | "rally" | "truck" | "realistic" | "tank" | "motorcycle";
+};
+/** Result of `physics3d.vehicle_add`. */
+type Physics3dVehicleAddResult = Record<string, any>;
+
+/** Parameters of `physics3d.vehicle_drive`. */
+type Physics3dVehicleDriveParams = {
+  /** brake pedal. Range: 0.0 .. 1.0. */
+  brake?: number;
+  /** locks the rear wheels. Range: 0.0 .. 1.0. */
+  handbrake?: number;
+  /** a vehicle. Range: 1 .. inf. Integer. */
+  id: number;
+  /** arcade boost. Range: 0.0 .. 1.0. */
+  nitro?: number;
+  /** in the air: 1 nose down. Range: -1.0 .. 1.0. */
+  pitch?: number;
+  /** in the air: 1 right side down. Range: -1.0 .. 1.0. */
+  roll?: number;
+  /** -1 left .. 1 right. Range: -1.0 .. 1.0. */
+  steer?: number;
+  /** gas pedal. Range: 0.0 .. 1.0. */
+  throttle?: number;
+  /** in the air: 1 nose right. Range: -1.0 .. 1.0. */
+  yaw?: number;
+};
+/** Result of `physics3d.vehicle_drive`. */
+type Physics3dVehicleDriveResult = Record<string, any>;
+
+/** Parameters of `physics3d.water_sample`. */
+type Physics3dWaterSampleParams = {
+  /** y is ignored. Units: m. Range: -10000000.0 .. 10000000.0. */
+  at: [number, number, number];
+};
+/** Result of `physics3d.water_sample`. */
+type Physics3dWaterSampleResult = Record<string, any>;
+
+/** Parameters of `physics3d.water_set`. */
+type Physics3dWaterSetParams = {
+  /** height of the ground where no static body is, above center.y (default level - 2). Units: m. Range: -1900.0 .. 1000.0. */
+  bottom?: number;
+  /** grid (default 0.5); at most 512 x 512 cells. Units: m. Range: 0.05 .. 100.0. */
+  cell?: number;
+  /** middle of the rectangle; y = zero of `level`. Units: m. Range: -10000000.0 .. 10000000.0. */
+  center?: [number, number, number];
+  /** wall: a pool (default); sea: goes on outside. */
+  edge?: "wall" | "sea";
+  /** height of the surface above center.y (default 0). Units: m. Range: -1000.0 .. 1000.0. */
+  level?: number;
+  /** false = remove the water. */
+  on?: boolean;
+  /** along x and z (default 32 x 32). Units: m. Range: 1 .. 10000. */
+  size?: [number, number];
+};
+/** Result of `physics3d.water_set`. */
+type Physics3dWaterSetResult = Record<string, any>;
+
+/** Parameters of `physics3d.wind_set`. */
+type Physics3dWindSetParams = {
+  /** share of the wind speed (default 0). Range: 0.0 .. 2.0. */
+  gust?: number;
+  /** 10 m above the ground. Units: m/s. Range: -200.0 .. 200.0. */
+  velocity: [number, number, number];
+};
+/** Result of `physics3d.wind_set`. */
+type Physics3dWindSetResult = Record<string, any>;
+
 /** Parameters of `playtest.predict`. */
 type PlaytestPredictParams = {
   /** fixed 60 Hz steps; default 60. Range: 1 .. 36000. Integer. */
@@ -907,8 +1340,8 @@ type ProjectCreateParams = {
   path: string;
   /** deterministic RNG seed; default 1. Range: 0 .. inf. Integer. */
   seed?: number;
-  /** default 2d-empty; 2dplus-building = the 2D+ light reference scene; sandbox = a cell world (sand, water, fire; D3 Physics). */
-  template?: "2d-empty" | "2dplus-building" | "sandbox";
+  /** default 2d-empty; 2dplus-building = the 2D+ light reference scene; 3d-playground = 3D bodies, a car, a character, water, a door (D3 Physics, no 3D renderer); sandbox = a cell world (sand, water, fire; D3 Physics). */
+  template?: "2d-empty" | "2dplus-building" | "3d-playground" | "sandbox";
 };
 /** Result of `project.create`. */
 type ProjectCreateResult = {
@@ -935,6 +1368,17 @@ type ProjectSaveResult = {
   dir: string;
   /** Integer. */
   entities: number;
+};
+
+/** Parameters of `project.set_physics3d_backend`. */
+type ProjectSetPhysics3dBackendParams = {
+  /** backend name, e.g. d3physics. */
+  backend: string;
+};
+/** Result of `project.set_physics3d_backend`. */
+type ProjectSetPhysics3dBackendResult = {
+  backend: string;
+  previous: string;
 };
 
 /** Parameters of `project.set_physics_backend`. */
@@ -2101,12 +2545,44 @@ interface KinexCommands {
   "physics.set_gravity": { params: PhysicsSetGravityParams; result: PhysicsSetGravityResult };
   "physics.soft_add": { params: PhysicsSoftAddParams; result: PhysicsSoftAddResult };
   "physics.wind_set": { params: PhysicsWindSetParams; result: PhysicsWindSetResult };
+  "physics3d.air_sample": { params: Physics3dAirSampleParams; result: Physics3dAirSampleResult };
+  "physics3d.apply_impulse": { params: Physics3dApplyImpulseParams; result: Physics3dApplyImpulseResult };
+  "physics3d.breakable_set": { params: Physics3dBreakableSetParams; result: Physics3dBreakableSetResult };
+  "physics3d.burnable_set": { params: Physics3dBurnableSetParams; result: Physics3dBurnableSetResult };
+  "physics3d.burner_add": { params: Physics3dBurnerAddParams; result: Physics3dBurnerAddResult };
+  "physics3d.character_add": { params: Physics3dCharacterAddParams; result: Physics3dCharacterAddResult };
+  "physics3d.character_move": { params: Physics3dCharacterMoveParams; result: Physics3dCharacterMoveResult };
+  "physics3d.cloth_add": { params: Physics3dClothAddParams; result: Physics3dClothAddResult };
+  "physics3d.explain": { params: Physics3dExplainParams; result: Physics3dExplainResult };
+  "physics3d.explode": { params: Physics3dExplodeParams; result: Physics3dExplodeResult };
+  "physics3d.extension_remove": { params: Physics3dExtensionRemoveParams; result: Physics3dExtensionRemoveResult };
+  "physics3d.extras": { params: Physics3dExtrasParams; result: Physics3dExtrasResult };
+  "physics3d.extras_clear": { params: Physics3dExtrasClearParams; result: Physics3dExtrasClearResult };
+  "physics3d.get_gravity": { params: Physics3dGetGravityParams; result: Physics3dGetGravityResult };
+  "physics3d.ignite": { params: Physics3dIgniteParams; result: Physics3dIgniteResult };
+  "physics3d.info": { params: Physics3dInfoParams; result: Physics3dInfoResult };
+  "physics3d.joint_add": { params: Physics3dJointAddParams; result: Physics3dJointAddResult };
+  "physics3d.joint_remove": { params: Physics3dJointRemoveParams; result: Physics3dJointRemoveResult };
+  "physics3d.properties": { params: Physics3dPropertiesParams; result: Physics3dPropertiesResult };
+  "physics3d.property_set": { params: Physics3dPropertySetParams; result: Physics3dPropertySetResult };
+  "physics3d.quality_set": { params: Physics3dQualitySetParams; result: Physics3dQualitySetResult };
+  "physics3d.raycast": { params: Physics3dRaycastParams; result: Physics3dRaycastResult };
+  "physics3d.rope_add": { params: Physics3dRopeAddParams; result: Physics3dRopeAddResult };
+  "physics3d.rope_detach": { params: Physics3dRopeDetachParams; result: Physics3dRopeDetachResult };
+  "physics3d.set_gravity": { params: Physics3dSetGravityParams; result: Physics3dSetGravityResult };
+  "physics3d.soft_add": { params: Physics3dSoftAddParams; result: Physics3dSoftAddResult };
+  "physics3d.vehicle_add": { params: Physics3dVehicleAddParams; result: Physics3dVehicleAddResult };
+  "physics3d.vehicle_drive": { params: Physics3dVehicleDriveParams; result: Physics3dVehicleDriveResult };
+  "physics3d.water_sample": { params: Physics3dWaterSampleParams; result: Physics3dWaterSampleResult };
+  "physics3d.water_set": { params: Physics3dWaterSetParams; result: Physics3dWaterSetResult };
+  "physics3d.wind_set": { params: Physics3dWindSetParams; result: Physics3dWindSetResult };
   "playtest.predict": { params: PlaytestPredictParams; result: PlaytestPredictResult };
   "playtest.reset": { params: PlaytestResetParams; result: PlaytestResetResult };
   "playtest.step": { params: PlaytestStepParams; result: PlaytestStepResult };
   "project.create": { params: ProjectCreateParams; result: ProjectCreateResult };
   "project.open": { params: ProjectOpenParams; result: ProjectOpenResult };
   "project.save": { params: ProjectSaveParams; result: ProjectSaveResult };
+  "project.set_physics3d_backend": { params: ProjectSetPhysics3dBackendParams; result: ProjectSetPhysics3dBackendResult };
   "project.set_physics_backend": { params: ProjectSetPhysicsBackendParams; result: ProjectSetPhysicsBackendResult };
   "project.sync_files": { params: ProjectSyncFilesParams; result: ProjectSyncFilesResult };
   "render.screenshot": { params: RenderScreenshotParams; result: RenderScreenshotResult };
@@ -2662,6 +3138,226 @@ declare namespace kinex {
      */
     wind_set(params?: PhysicsWindSetParams): PhysicsWindSetResult;
   };
+  /** `physics3d.*` commands (docs/api/physics3d.md). */
+  const physics3d: {
+    /**
+     * Temperature, wind, pressure, oxygen and smoke of the air at a place.
+     *
+     * Effects: none (read-only). Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    air_sample(params: Physics3dAirSampleParams): Physics3dAirSampleResult;
+    /**
+     * Apply a linear impulse (N*s) to a dynamic 3D body, at a world point or its center of mass. Not undoable (changes the running simulation).
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    apply_impulse(params: Physics3dApplyImpulseParams): Physics3dApplyImpulseResult;
+    /**
+     * Let an entity break when it is hit or overloaded (boxes, spheres, capsules, cylinders, hulls). A static one stands on the ground until it is undermined. The pieces are not entities: physics3d.extras counts them, contacts and rays name the entity they came from. Setting it again makes the thing whole. Not undoable, not saved (changes the running simulation).
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    breakable_set(params: Physics3dBreakableSetParams): Physics3dBreakableSetResult;
+    /**
+     * Give an entity a material that has heat: it warms, melts, catches fire, burns out. Not undoable, not saved (changes the running simulation).
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    burnable_set(params: Physics3dBurnableSetParams): Physics3dBurnableSetResult;
+    /**
+     * Add a burner, a gas leak or a heater. A gas burns once it is lit (physics3d.ignite). Not undoable, not saved (changes the running simulation).
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    burner_add(params: Physics3dBurnerAddParams): Physics3dBurnerAddResult;
+    /**
+     * Turn an entity into a walking character: an upright capsule that climbs stairs, rides platforms and pushes things. The entity has a Transform3D (its origin is at the feet) and no body or collider. Not undoable, not saved (changes the running simulation).
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    character_add(params: Physics3dCharacterAddParams): Physics3dCharacterAddResult;
+    /**
+     * Tell a character where to go; it keeps going until told otherwise, unset fields stay as they are. Returns what it does. Not undoable, not saved (changes the running simulation).
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    character_move(params: Physics3dCharacterMoveParams): Physics3dCharacterMoveResult;
+    /**
+     * Add a sheet of cloth: a flag, a curtain, a trampoline. It lies in its own XY plane around `at`, turned by `rot`; pinned parts are held in place, or by the body of `attach`. Not undoable, not saved (changes the running simulation).
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    cloth_add(params: Physics3dClothAddParams): Physics3dClothAddResult;
+    /**
+     * Explain in words how two 3D bodies touch (normal, gap, impulses, holding or sliding) or why they do not.
+     *
+     * Effects: none (read-only). Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    explain(params: Physics3dExplainParams): Physics3dExplainResult;
+    /**
+     * Set off a charge: pushes, breaks, tears, blows. 4.6e6 J is 1 kg of TNT. Not undoable, not saved (changes the running simulation).
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    explode(params: Physics3dExplodeParams): Physics3dExplodeResult;
+    /**
+     * Take back what a physics3d.*_add or *_set command made. Not undoable, not saved (changes the running simulation).
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    extension_remove(params: Physics3dExtensionRemoveParams): Physics3dExtensionRemoveResult;
+    /**
+     * What the 3D world runs beyond bodies: joints, ropes, cloth, soft bodies, vehicles, characters, breakables, burning things, water, wind, quality.
+     *
+     * Effects: none (read-only). Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    extras(params?: Physics3dExtrasParams): Physics3dExtrasResult;
+    /**
+     * Remove every rope, cloth and soft body. Not undoable, not saved (changes the running simulation).
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    extras_clear(params?: Physics3dExtrasClearParams): Physics3dExtrasClearResult;
+    /**
+     * Current gravity of the 3D world (m/s^2).
+     *
+     * Effects: none (read-only). Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    get_gravity(params?: Physics3dGetGravityParams): Physics3dGetGravityResult;
+    /**
+     * Hold a pilot flame to a place: what can burn there catches fire. Not undoable, not saved (changes the running simulation).
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    ignite(params: Physics3dIgniteParams): Physics3dIgniteResult;
+    /**
+     * Which 3D physics backend runs this world, its extensions with their settable properties, and every 3D backend in this build. Works without a running world.
+     *
+     * Effects: none (read-only). Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    info(params?: Physics3dInfoParams): Physics3dInfoResult;
+    /**
+     * Mount body a on body b (or on the world, without b): ball (shared point), hinge (door, wheel), weld, slider (lift, piston), distance (rod) or rope. Angle and way are those of a seen from b, zero as mounted. The joint follows the entities: a body recreated by an edit is joined again. Not undoable, not saved (changes the running simulation).
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    joint_add(params: Physics3dJointAddParams): Physics3dJointAddResult;
+    /**
+     * Remove a joint made by physics3d.joint_add. Not undoable, not saved (changes the running simulation).
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    joint_remove(params: Physics3dJointRemoveParams): Physics3dJointRemoveResult;
+    /**
+     * Settings and measurements of the 3D world and its parts by path: value, units, range, description. A part shows up once it is in use.
+     *
+     * Effects: none (read-only). Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    properties(params?: Physics3dPropertiesParams): Physics3dPropertiesResult;
+    /**
+     * Change a setting of the 3D world listed by physics3d.properties. Kept until the world is closed, not saved.
+     *
+     * Effects: physics.write. Undoable: yes.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    property_set(params: Physics3dPropertySetParams): Physics3dPropertySetResult;
+    /**
+     * Quality of debris, water, cloth and fire against speed; bodies, vehicles and characters are never touched. Adaptive: falls and rises by measured time, so two devices may differ. Fixed (default): the same result everywhere. Not undoable, not saved (changes the running simulation).
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    quality_set(params?: Physics3dQualitySetParams): Physics3dQualitySetResult;
+    /**
+     * Closest 3D collider hit along the segment from -> to (sensors ignored).
+     *
+     * Effects: none (read-only). Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    raycast(params: Physics3dRaycastParams): Physics3dRaycastResult;
+    /**
+     * Add a rope from one point to another. It collides with bodies and pulls on what holds its ends. Not undoable, not saved (changes the running simulation).
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    rope_add(params: Physics3dRopeAddParams): Physics3dRopeAddResult;
+    /**
+     * Let go of the ends of a rope (pinned or tied): they hang free. Not undoable, not saved (changes the running simulation).
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    rope_detach(params: Physics3dRopeDetachParams): Physics3dRopeDetachResult;
+    /**
+     * Set the gravity of the 3D world (m/s^2). Default (0, -9.8, 0).
+     *
+     * Effects: physics.write. Undoable: yes.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    set_gravity(params: Physics3dSetGravityParams): Physics3dSetGravityResult;
+    /**
+     * Add a soft body (jelly, rubber): a box or a ball. Not undoable, not saved (changes the running simulation).
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    soft_add(params: Physics3dSoftAddParams): Physics3dSoftAddResult;
+    /**
+     * Turn an entity with a dynamic RigidBody3D into a car, truck, tank or motorcycle. It looks along +Z, +X is its left side. Without a collider it gets the body of the preset and its origin is on the ground under the middle; with colliders of its own say how high the origin is above the ground (`ground`). Not undoable, not saved (changes the running simulation).
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    vehicle_add(params: Physics3dVehicleAddParams): Physics3dVehicleAddResult;
+    /**
+     * Set the controls of a vehicle; unset ones stay as they are. Returns speed, gear, rpm and the wheels. Brake at standstill drives backwards. Not undoable, not saved (changes the running simulation).
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    vehicle_drive(params: Physics3dVehicleDriveParams): Physics3dVehicleDriveResult;
+    /**
+     * Height, depth and current of the water at a place.
+     *
+     * Effects: none (read-only). Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    water_sample(params: Physics3dWaterSampleParams): Physics3dWaterSampleResult;
+    /**
+     * Fill a rectangle of the world with water (one per world; setting it again starts over). Bodies float in it by their density. The bottom is what static bodies lie below. Not undoable, not saved (changes the running simulation).
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    water_set(params?: Physics3dWaterSetParams): Physics3dWaterSetResult;
+    /**
+     * Wind of the 3D world. Blows cloth, ropes and smoke; pushes bodies once there is air to simulate (physics3d.burner_add, ignite, burnable_set). Not undoable, not saved (changes the running simulation).
+     *
+     * Effects: physics.write. Undoable: no.
+     * @throws {KinexCommandError} see docs/api/physics3d.md
+     */
+    wind_set(params: Physics3dWindSetParams): Physics3dWindSetResult;
+  };
   /** `playtest.*` commands (docs/api/playtest.md). */
   const playtest: {
     /**
@@ -2715,6 +3411,14 @@ declare namespace kinex {
      * @throws {KinexCommandError} see docs/api/project.md
      */
     save(params?: ProjectSaveParams): ProjectSaveResult;
+    /**
+     * Choose the 3D physics backend of the open project (see physics3d.info for the list). The running simulation restarts, live velocities are lost. Saved by project.save.
+     *
+     * Effects: project.write. Undoable: yes.
+     * @deprecated Not callable from scripts: project.* would replace the running world (NotAllowedFromScript).
+     * @throws {KinexCommandError} see docs/api/project.md
+     */
+    set_physics3d_backend(params: ProjectSetPhysics3dBackendParams): ProjectSetPhysics3dBackendResult;
     /**
      * Choose the 2D physics backend of the open project (see physics.info for the list). The running simulation restarts with the new backend; the scene is kept, live velocities are not. Saved by project.save.
      *

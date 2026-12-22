@@ -14,8 +14,9 @@ out of date. The guide is [`docs/scripting.md`](../scripting.md); TypeScript/Jav
 | [`light2p`](light2p.md) | `probe`, `render` |
 | [`logs`](logs.md) | `read` |
 | [`physics`](physics.md) | `apply_impulse`, `explain`, `extras`, `extras_clear`, `get_gravity`, `info`, `joint_add`, `joint_remove`, `raycast`, `rope_add`, `rope_detach`, `set_gravity`, `soft_add`, `wind_set` |
+| [`physics3d`](physics3d.md) | `air_sample`, `apply_impulse`, `breakable_set`, `burnable_set`, `burner_add`, `character_add`, `character_move`, `cloth_add`, `explain`, `explode`, `extension_remove`, `extras`, `extras_clear`, `get_gravity`, `ignite`, `info`, `joint_add`, `joint_remove`, `properties`, `property_set`, `quality_set`, `raycast`, `rope_add`, `rope_detach`, `set_gravity`, `soft_add`, `vehicle_add`, `vehicle_drive`, `water_sample`, `water_set`, `wind_set` |
 | [`playtest`](playtest.md) | `predict`, `reset`, `step` |
-| [`project`](project.md) | `create`, `open`, `save`, `set_physics_backend`, `sync_files` |
+| [`project`](project.md) | `create`, `open`, `save`, `set_physics3d_backend`, `set_physics_backend`, `sync_files` |
 | [`render`](render.md) | `screenshot` |
 | [`scene`](scene.md) | `create_entity`, `delete_entity`, `describe`, `get`, `query`, `set`, `set_lighting` |
 | [`splash`](splash.md) | `get`, `list`, `set` |

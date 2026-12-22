@@ -167,13 +167,18 @@ Physics3D_D3::Physics3D_D3() { make_sim(); }
 Physics3D_D3::~Physics3D_D3() = default;
 
 void Physics3D_D3::make_sim() {
-  sim_ = std::make_unique<p3::Simulation>();  // one thread, full quality: the same bits everywhere
+  p3::Governor quality;
+  quality.params.fixed = 0;  // full quality, nothing measured: the same bits everywhere
+  if (sim_) quality.params = sim_->governor.params;
+  sim_ = std::make_unique<p3::Simulation>();  // one thread
+  sim_->governor.params = quality.params;
   set_gravity(s_.gravity);
 }
 
 void Physics3D_D3::set_gravity(vec3 g) {
   s_.gravity = g;
   world().params.gravity = to_p3(g);
+  apply_air_and_gravity();
 }
 
 bool Physics3D_D3::build(const Scene& scene, std::string& error) {
@@ -190,6 +195,8 @@ bool Physics3D_D3::build(const Scene& scene, std::string& error) {
     std::string why;
     if (!create_body(scene, id, e, nullptr, why)) Log::warn("physics3d: {}", why);
   }
+  sync_walkers(scene, nullptr);
+  rebuild_extras();
   return true;
 }
 
@@ -200,12 +207,17 @@ bool Physics3D_D3::create_body(const Scene& scene, EntityId id, const Entity& e,
     error = label(e) + ": world position/rotation/scale is not finite or beyond 1e9 (check the parents); no 3D body";
     return false;
   }
-  const BodyType type = e.body3 ? e.body3->type : BodyType::Static;
+  return make_body(id, label(e), Signature{e.body3, e.collider3, w.scale}, parts_of(scene, id, w), w, carry, error);
+}
+
+bool Physics3D_D3::make_body(EntityId id, const std::string& name, const Signature& sig, std::vector<Part> parts,
+                             const Transform3D& w, const Motion* carry, std::string& error) {
+  const BodyType type = sig.body ? sig.body->type : BodyType::Static;
   const bool dynamic = type == BodyType::Dynamic;
   std::string why;
   Cooked own;
-  if (e.collider3 && !cook(*e.collider3, w.scale, dynamic, own, why)) {
-    error = label(e) + ": " + why + "; no 3D body";
+  if (sig.collider && !cook(*sig.collider, sig.scale, dynamic, own, why)) {
+    error = name + ": " + why + "; no 3D body";
     return false;
   }
 
@@ -215,21 +227,35 @@ bool Physics3D_D3::create_body(const Scene& scene, EntityId id, const Entity& e,
   bd.position = to_p3d(w.pos);
   bd.rotation = to_p3(w.rot);
   bd.userData = id;
-  if (e.body3) {
-    const RigidBody3D& rb = *e.body3;
+  if (sig.body) {
+    const RigidBody3D& rb = *sig.body;
     bd.gravityScale = rb.gravity_scale;
     bd.linearDamping = rb.linear_damping;
     bd.angularDamping = rb.angular_damping;
     bd.lockAngular = rb.fixed_rotation ? 7 : 0;
     bd.bullet = rb.bullet;
   }
-  const int body = world().createBody(bd);
+  const auto car = s_.cars.find(id);
+  const auto brittle = s_.breakables.find(id);
+  const bool bricks = brittle != s_.breakables.end() && brittle->second.brick && sig.collider &&
+                      sig.collider->shape == ColliderShape3::Box && !sig.collider->sensor && parts.empty();
+  int body = -1, hidden = -1;
+  bool shaped = false, solid = false;
+  if (bricks) {
+    body = brick_wall(id, sig, bd, *brittle->second.brick);
+    shaped = solid = body >= 0;
+  } else if (dynamic && car != s_.cars.end() && !sig.collider && parts.empty()) {
+    // The body of the preset, with its centre of mass where a car has it.
+    body = p3::makeChassis(world(), car->second.def.chassis, bd);
+    shaped = solid = body >= 0;
+    if (shaped) hidden = world().shapes(body).back();  // its ballast is attached last
+  }
+  if (body < 0) body = world().createBody(bd);
   if (body < 0) {
-    error = label(e) + ": D3 Physics refused the body";
+    error = name + ": D3 Physics refused the body";
     return false;
   }
 
-  bool solid = false;
   const auto add = [&](EntityId who, const Collider3D& c, const Cooked& shape, vec3 pos, vec4 rot) {
     p3::ShapeDef sd;
     sd.position = to_p3(pos);
@@ -245,22 +271,21 @@ bool Physics3D_D3::create_body(const Scene& scene, EntityId id, const Entity& e,
     solid = solid || !c.sensor;
     return true;
   };
-  if (e.collider3 && !add(id, *e.collider3, own, {}, {0, 0, 0, 1})) {
+  if (!shaped && sig.collider && !add(id, *sig.collider, own, {}, {0, 0, 0, 1})) {
     world().destroyBody(body);
-    error = label(e) + ": D3 Physics refused the collider; no 3D body";
+    error = name + ": D3 Physics refused the collider; no 3D body";
     return false;
   }
-  std::vector<Part> parts = parts_of(scene, id, w);
   for (const Part& p : parts) {
     Cooked shape;
     why = "D3 Physics refused the collider";
     if (cook(p.collider, p.scale, dynamic, shape, why) && add(p.id, p.collider, shape, p.pos, p.rot))
       s_.parts[p.id] = id;
     else
-      Log::warn("physics3d: entity {} (a part of {}): {}; left out", p.id, label(e), why);
+      Log::warn("physics3d: entity {} (a part of {}): {}; left out", p.id, name, why);
   }
   if (dynamic) {
-    const float mass = e.body3->mass;
+    const float mass = sig.body->mass;
     if (!solid) {
       // Nothing solid gives it a mass, and D3 Physics does not move a body without one: a small
       // ball that touches nothing and that no ray sees.
@@ -269,15 +294,40 @@ bool Physics3D_D3::create_body(const Scene& scene, EntityId id, const Entity& e,
       sd.density = (mass > 0.0f ? mass : 1.0f) / (4.18879f * kRadius * kRadius * kRadius);
       sd.filter = {0, 0, 0};
       sd.userData = kNobody;
-      world().attachSphere(body, sd, kRadius);
+      hidden = world().attachSphere(body, sd, kRadius);
     }
     if (mass > 0.0f) world().setMass(body, mass);
   }
-  if (e.body3 && type != BodyType::Static) {  // after the shapes: the velocity is that of the center of mass
-    world().setLinearVelocity(body, to_p3(carry ? carry->velocity : e.body3->velocity));
-    world().setAngularVelocity(body, to_p3(carry ? carry->angular : e.body3->angular_velocity));
+  if (sig.body && type != BodyType::Static) {  // after the shapes: the velocity is that of the center of mass
+    world().setLinearVelocity(body, to_p3(carry ? carry->velocity : sig.body->velocity));
+    world().setAngularVelocity(body, to_p3(carry ? carry->angular : sig.body->angular_velocity));
   }
-  s_.bodies[id] = Body{body, ++s_.serial, type, Signature{e.body3, e.collider3, w.scale}, std::move(parts), w};
+  if (brittle != s_.breakables.end() && !bricks && !make_breakable(id, body))
+    Log::warn("physics3d: {}: nothing in it can break (boxes, spheres, capsules, cylinders and hulls can)", name);
+  if (type == BodyType::Static) s_.statics_changed = true;
+  s_.bodies[id] = Body{body, ++s_.serial, type, sig, std::move(parts), hidden, w};
+  return true;
+}
+
+bool Physics3D_D3::remake_body(EntityId id, std::string& error) {
+  auto it = s_.bodies.find(id);
+  if (it == s_.bodies.end()) {
+    error = "entity " + std::to_string(id) + " has no 3D body";
+    return false;
+  }
+  const Signature sig = it->second.sig;
+  const std::vector<Part> parts = it->second.parts;
+  const Transform3D seen = it->second.pose;
+  Transform3D now = seen;
+  Motion keep;
+  const bool moving = motion(id, keep.velocity, keep.angular);
+  if (moving) {  // still there: where it is now, not where the scene last saw it
+    now.pos = from_p3(world().worldPosition(it->second.id));
+    now.rot = from_p3(world().rotation(it->second.id));
+  }
+  drop_body(it);
+  if (!make_body(id, "entity " + std::to_string(id), sig, parts, now, moving ? &keep : nullptr, error)) return false;
+  s_.bodies.at(id).pose = seen;
   return true;
 }
 
@@ -304,8 +354,11 @@ std::vector<Physics3D_D3::Part> Physics3D_D3::parts_of(const Scene& scene, Entit
 
 void Physics3D_D3::drop_body(std::map<EntityId, Body>::iterator it) {
   for (const Part& p : it->second.parts) s_.parts.erase(p.id);
+  if (it->second.type == BodyType::Static) s_.statics_changed = true;
+  const EntityId id = it->first;
   world().destroyBody(it->second.id);
   s_.bodies.erase(it);
+  drop_debris(id);
   s_.bodies_went = true;
 }
 
@@ -359,6 +412,7 @@ void Physics3D_D3::sync(const Scene& scene, const std::vector<EntityId>& ids) {
         world().setTransform(b.id, to_p3d(w.pos), to_p3(w.rot));
         world().wake(b.id);
         b.pose = w;
+        s_.statics_changed = s_.statics_changed || b.type == BodyType::Static;
         continue;
       }
     }
@@ -376,17 +430,26 @@ void Physics3D_D3::sync(const Scene& scene, const std::vector<EntityId>& ids) {
     std::string err;
     if (!create_body(scene, id, *e, carry, err)) Log::warn("physics3d: {}", err);
   }
+  const std::vector<EntityId> all(todo.begin(), todo.end());
+  sync_walkers(scene, &all);
+  refresh_extras();
 }
 
 void Physics3D_D3::step(double dt) {
-  if (s_.bodies.empty()) return;  // a 2D project: nothing here, nothing to pay
+  if (s_.bodies.empty() && idle()) return;  // a 2D project: nothing here, nothing to pay
+  before_step(static_cast<float>(dt));
+  const bool still_air = sim_->has(p3::Part::Air) && sim_->air().params.bodiesDragAir && !air_can_follow();
+  if (still_air) sim_->air().params.bodiesDragAir = false;  // for this step
   sim_->step(static_cast<float>(dt));
+  if (still_air) sim_->air().params.bodiesDragAir = true;
+  after_step();
   collect_events();
 }
 
 EntityId Physics3D_D3::entity_of(int shape) const {
   p3::ShapeView v;
-  return shape >= 0 && world().shape(shape, v) && v.userData != kNobody ? EntityId(v.userData) : kNoEntity;
+  if (shape < 0 || !world().shape(shape, v) || v.userData == kNobody) return kNoEntity;
+  return EntityId(v.userData ? v.userData : world().userData(v.body));  // shapes D3 Physics made for us have none
 }
 
 void Physics3D_D3::collect_events() {
@@ -426,7 +489,7 @@ void Physics3D_D3::collect_events() {
 }
 
 std::vector<Contact3> Physics3D_D3::touching() const {
-  const auto there = [this](EntityId id) { return s_.bodies.count(id) || s_.parts.count(id); };
+  const auto there = [this](EntityId id) { return s_.bodies.count(id) || s_.parts.count(id) || s_.walkers.count(id); };
   std::vector<Contact3> out;
   for (const auto& [p, n] : s_.pairs)
     if (there(p.a) && there(p.b)) out.push_back({p.a, p.b, p.sensor});
@@ -450,13 +513,9 @@ void Physics3D_D3::write_back(Scene& scene) const {
     order.emplace_back(depth, id);
   }
   std::sort(order.begin(), order.end());
-  for (const auto& [depth, id] : order) {
-    const Body& b = s_.bodies.at(id);
-    Entity* e = scene.find(id);
-    if (!e) continue;
+  const auto place = [&scene](EntityId id, Entity* e, vec3 p, const vec4* turn) {
     Transform3D t = e->transform3.value_or(Transform3D{});
-    const vec3 p = from_p3(world().worldPosition(b.id));
-    const vec4 rot = from_p3(world().rotation(b.id));
+    const vec4 rot = turn ? *turn : scene.world_transform3(id).rot;
     if (e->parent == kNoEntity) {
       t.pos = p;
       t.rot = rot;
@@ -468,8 +527,22 @@ void Physics3D_D3::write_back(Scene& scene) const {
                pw.scale.z != 0.0f ? l.z / pw.scale.z : l.z};
       t.rot = quat_normalize(quat_mul(back, rot));
     }
+    if (!turn && e->transform3) t.rot = e->transform3->rot;  // untouched to the last bit
     e->transform3 = t;
+  };
+  for (const auto& [depth, id] : order) {
+    const Body& b = s_.bodies.at(id);
+    Entity* e = scene.find(id);
+    if (!e) continue;
+    const vec4 rot = from_p3(world().rotation(b.id));
+    place(id, e, from_p3(world().worldPosition(b.id)), &rot);
     b.pose = scene.world_transform3(id);  // what the scene now says; sync() compares against it
+  }
+  for (const auto& [id, w] : s_.walkers) {  // the feet; where it looks is up to the game
+    Entity* e = w.here ? scene.find(id) : nullptr;
+    if (!e) continue;
+    place(id, e, from_p3(w.who.position()), nullptr);
+    w.pos = scene.world_transform3(id).pos;
   }
   if (!any_static || order.empty()) return;
   // A child with its own *static* body under a moving one: the scene carries it along.
@@ -507,6 +580,12 @@ int Physics3D_D3::body_of(EntityId id, std::uint64_t* serial) const {
 }
 
 bool Physics3D_D3::apply_impulse(EntityId id, vec3 impulse, const vec3* pt) {
+  if (auto w = s_.walkers.find(id); w != s_.walkers.end() && w->second.here) {
+    const float m = w->second.who.def.mass;  // several in one step add up; before_step() hands them over
+    vec3& push = w->second.push;
+    push = {push.x + impulse.x / m, push.y + impulse.y / m, push.z + impulse.z / m};
+    return true;
+  }
   const int body = body_of(id);
   if (body < 0 || world().bodyType(body) != p3::BodyType::Dynamic) return false;
   p3::DVec3 at = world().centerOfMass(body);
@@ -535,6 +614,10 @@ RayHit3 Physics3D_D3::raycast(vec3 from, vec3 to) const {
 }
 
 bool Physics3D_D3::body_state(EntityId id, BodyState3& out) const {
+  if (auto w = s_.walkers.find(id); w != s_.walkers.end() && w->second.here) {
+    out = {from_p3(w->second.who.position()), {0, 0, 0, 1}, velocity_of(w->second)};
+    return true;
+  }
   const int body = body_of(id);
   if (body < 0) return false;
   p3::DVec3 at = world().worldPosition(body);
@@ -555,6 +638,11 @@ bool Physics3D_D3::body_state(EntityId id, BodyState3& out) const {
 }
 
 bool Physics3D_D3::motion(EntityId id, vec3& velocity, vec3& angular) const {
+  if (auto w = s_.walkers.find(id); w != s_.walkers.end() && w->second.here) {
+    velocity = velocity_of(w->second);
+    angular = {};
+    return true;
+  }
   if (!s_.bodies.count(id)) return false;
   const int body = body_of(id);
   if (body < 0) return false;
@@ -564,6 +652,11 @@ bool Physics3D_D3::motion(EntityId id, vec3& velocity, vec3& angular) const {
 }
 
 bool Physics3D_D3::set_motion(EntityId id, vec3 velocity, vec3 angular) {
+  if (auto w = s_.walkers.find(id); w != s_.walkers.end() && w->second.here) {
+    const vec3 v = from_p3(w->second.who.velocity());
+    w->second.push = {velocity.x - v.x, velocity.y - v.y, velocity.z - v.z};
+    return true;
+  }
   if (!s_.bodies.count(id)) return false;
   const int body = body_of(id);
   if (body < 0) return false;
@@ -584,18 +677,28 @@ std::unique_ptr<IPhysics3D> Physics3D_D3::clone() const {
 std::uint64_t Physics3D_D3::state_hash() const {
   std::uint64_t h = hash64("kinex.physics3d", 15);
   for (const auto& [id, b] : s_.bodies) h = hash64_append(h, &id, sizeof id);
+  const auto add = [&h](EntityId id, std::uint64_t state) {
+    h = hash64_append(h, &id, sizeof id);
+    h = hash64_append(h, &state, sizeof state);
+  };
+  for (const auto& [id, c] : s_.cars) add(id, c.car.stateHash());
+  for (const auto& [id, w] : s_.walkers)
+    if (w.here) add(id, w.who.stateHash());
   const std::uint64_t all = sim_->stateHash();
   return hash64_append(h, &all, sizeof all);
 }
 
 std::vector<Shape3> Physics3D_D3::shapes() const {
   std::vector<Shape3> out;
+  std::set<int> hidden;
+  for (const auto& [id, b] : s_.bodies)
+    if (b.hidden >= 0) hidden.insert(b.hidden);
   for (int body : world().bodies()) {
     const p3::DVec3 at = world().worldPosition(body);
     const p3::Quat rot = world().rotation(body);
     for (int shape : world().shapes(body)) {
       p3::ShapeView v;
-      if (!world().shape(shape, v) || v.userData == kNobody) continue;
+      if (hidden.count(shape) || !world().shape(shape, v)) continue;
       Shape3 s;
       switch (v.type) {
         case p3::ShapeType::Box: s.kind = Shape3::Box; break;
@@ -608,7 +711,7 @@ std::vector<Shape3> Physics3D_D3::shapes() const {
         case p3::ShapeType::Plane: continue;  // never made here
       }
       if (v.hull || v.mesh || v.field) s.handle = shape;
-      s.entity = EntityId(v.userData);
+      s.entity = entity_of(shape);
       s.pos = from_p3(p3::moved(at, p3::rotate(rot, v.position)));
       s.rot = from_p3(p3::normalize(rot * v.rotation));
       if (s.kind == Shape3::Box) s.half = from_p3(v.half);
@@ -617,7 +720,24 @@ std::vector<Shape3> Physics3D_D3::shapes() const {
       s.sensor = v.sensor;
       const auto part = s_.parts.find(s.entity);
       const auto own = s_.bodies.find(part == s_.parts.end() ? s.entity : part->second);
-      s.piece = own == s_.bodies.end() || own->second.id != body;
+      s.piece = !s_.walkers.count(s.entity) && (own == s_.bodies.end() || own->second.id != body);
+      out.push_back(s);
+    }
+  }
+  for (const auto& [id, c] : s_.cars) {  // the wheels are no bodies
+    if (body_of(id) < 0) continue;
+    for (int i = 0; i < c.car.wheelCount(); ++i) {
+      p3::DVec3 at;
+      p3::Quat rot;
+      c.car.wheelPose(world(), i, at, rot);
+      const p3::WheelDef& w = c.car.def.wheels[std::size_t(i)];
+      Shape3 s;
+      s.kind = Shape3::Cylinder;
+      s.entity = id;
+      s.pos = from_p3(at);
+      s.rot = from_p3(p3::normalize(rot * p3::Quat{0, 0, -0.70710678f, 0.70710678f}));  // Y of the cylinder = the axle
+      s.radius = w.radius;
+      s.half_height = 0.5f * w.width;
       out.push_back(s);
     }
   }

@@ -3,6 +3,7 @@
 //   <dir>/kinex.project.json  {"format":"kinex.project","version":1,"name":..,
 //                              "seed":..,"main_scene":"scenes/main","physics_hz":60,
 //                              "physics_backend":"box2d",  (optional; absent = engine default)
+//                              "physics3d_backend":"d3physics",  (the same for the 3D world)
 //                              "splash":{...},             (optional; engine/splash/splash.h)
 //                              "cells":{"threads":0,"optimization":"light"}}  (optional; cell world speed)
 //   <dir>/scenes/main/        scene folder (see serialize_json.h)
@@ -27,6 +28,7 @@ struct Project {
   // 2D physics backend by name (physics2d/backends.h); empty = the engine default.
   // Written to the file only when set, so existing projects keep following the default.
   std::string physics_backend;
+  std::string physics3d_backend;  // of the 3D world; empty = engine default
   // "Made with Kinex" splash settings (engine/splash/splash.h); null = engine defaults.
   // Validated on load; written to the file only when set.
   nlohmann::json splash;

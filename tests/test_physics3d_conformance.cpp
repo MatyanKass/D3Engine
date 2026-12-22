@@ -11,9 +11,13 @@
 #include <string>
 #include <utility>
 
+#include "commands/builtin.h"
+#include "commands/journal.h"
+#include "commands/registry.h"
 #include "core/quat.h"
 #include "physics3d/backends.h"
 #include "physics3d/builtin_backends.h"
+#include "scene/project.h"
 #include "scene/scene.h"
 
 using namespace d3;
@@ -714,5 +718,99 @@ TEST_CASE("conformance3d_shapes_are_enough_to_draw_the_world") {
     REQUIRE(p->shape_mesh(by_id[field].handle, m));
     CHECK(m.triangles.size() == 3 * 2 * 3 * 2);
     for (const vec3& v : m.points) CHECK(v.y == 0.25f);
+  }
+}
+
+TEST_CASE("conformance3d_commands_undo_and_redo_keep_the_world_in_step") {
+  // Every edit through the registry must leave the world as if it had been built from the scene.
+  for (const auto& b : backends()) {
+    CAPTURE(b.name);
+    Registry reg;
+    register_builtin_commands(reg);
+    Journal journal(reg);
+    Scene s;
+    Project project;
+    add_floor(s);
+    const EntityId old = add_body(s, "Old", {3, 5, 0}, ColliderShape3::Box, 0.5f);
+    auto p = build(b.name, s);
+    Context ctx;
+    ctx.registry = &reg;
+    ctx.journal = &journal;
+    ctx.scene = &s;
+    ctx.project = &project;
+    ctx.physics3d = p.get();
+    journal.bind(ctx);
+    const auto call = [&](const char* name, nlohmann::json params) {
+      Result r = reg.call(ctx, name, params, Author::Agent);
+      REQUIRE_MESSAGE(r.ok, r.error_text);
+      return r.value;
+    };
+    const auto matches = [&] {
+      auto fresh = build(b.name, s);
+      CHECK(p->body_count() == fresh->body_count());
+      for (const auto& [id, e] : s.entities()) {
+        CAPTURE(id);
+        BodyState3 x, y;
+        const bool has = fresh->body_state(id, y);
+        CHECK(p->body_state(id, x) == has);
+        if (has) {
+          CHECK(std::fabs(x.pos.x - y.pos.x) + std::fabs(x.pos.y - y.pos.y) + std::fabs(x.pos.z - y.pos.z) < 1e-5f);
+          CHECK(std::fabs(x.rot.x * y.rot.x + x.rot.y * y.rot.y + x.rot.z * y.rot.z + x.rot.w * y.rot.w) > 0.99999f);
+        }
+      }
+    };
+
+    const EntityId id = call("scene.create_entity",
+                             {{"name", "Box"},
+                              {"components", {{"Transform3D", {{"pos", {0, 5, 0}}}},
+                                              {"RigidBody3D", {{"type", "dynamic"}, {"mass", 2}}},
+                                              {"Collider3D", {{"shape", "box"}, {"half", {0.5, 0.5, 0.5}}}}}}})["id"]
+                            .get<EntityId>();
+    CHECK(p->body_count() == 3);
+    matches();
+    call("scene.set", {{"id", id}, {"components", {{"Transform3D", {{"pos", {1, 7, 2}}}}}}});
+    CHECK(pos_of(*p, id).y == doctest::Approx(7.0f));
+    call("journal.undo", nlohmann::json::object());
+    CHECK(pos_of(*p, id).y == doctest::Approx(5.0f));
+    call("journal.redo", nlohmann::json::object());
+    CHECK(pos_of(*p, id).y == doctest::Approx(7.0f));
+    matches();
+
+    // a deleted entity comes back as the same body, and goes again
+    call("scene.delete_entity", {{"id", old}});
+    CHECK(p->body_count() == 2);
+    call("journal.undo", nlohmann::json::object());
+    CHECK(p->body_count() == 3);
+    matches();
+    call("journal.redo", nlohmann::json::object());
+    CHECK(p->body_count() == 2);
+    call("journal.undo", nlohmann::json::object());
+
+    // mass through the scene: the impulse shows it, before and after undo
+    call("scene.set", {{"id", id}, {"components", {{"RigidBody3D", {{"mass", 4}}}}}});
+    CHECK(call("physics3d.apply_impulse", {{"id", id}, {"impulse", {4, 0, 0}}})["velocity"][0].get<double>() == doctest::Approx(1.0));
+    call("journal.undo", nlohmann::json::object());
+    CHECK(call("physics3d.apply_impulse", {{"id", id}, {"impulse", {4, 0, 0}}})["velocity"][0].get<double>() == doctest::Approx(3.0));
+
+    // undo while everything moves
+    for (int i = 0; i < 90; ++i) {
+      p->step(kDt);
+      p->write_back(s);
+      if (i == 30) call("scene.set", {{"id", id}, {"components", {{"Collider3D", nullptr}}}});
+      if (i == 45) call("journal.undo", nlohmann::json::object());
+      if (i == 60) call("scene.delete_entity", {{"id", id}});
+      if (i == 70) call("journal.undo", nlohmann::json::object());
+    }
+    matches();
+
+    CHECK(call("physics3d.set_gravity", {{"gravity", {0, -1.6, 0}}})["previous"][1].get<double>() == doctest::Approx(-9.8));
+    call("journal.undo", nlohmann::json::object());
+    CHECK(call("physics3d.get_gravity", nlohmann::json::object())["gravity"][1].get<double>() == doctest::Approx(-9.8));
+    CHECK(call("physics3d.info", nlohmann::json::object())["backend"] == b.name);
+    CHECK(call("physics3d.raycast", {{"from", {3, 9, 0}}, {"to", {3, -9, 0}}})["id"].get<EntityId>() == old);
+    CHECK(reg.call(ctx, "physics3d.apply_impulse", {{"id", 9999}, {"impulse", {1, 0, 0}}}, Author::Agent).error_code == "NotFound");
+    ctx.physics3d = nullptr;
+    CHECK(reg.call(ctx, "physics3d.get_gravity", nlohmann::json::object(), Author::Agent).error_code == "NoPhysics");
+    CHECK(call("physics3d.info", nlohmann::json::object())["running"] == false);
   }
 }

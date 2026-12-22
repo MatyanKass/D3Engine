@@ -113,6 +113,7 @@ const std::map<std::string, std::vector<std::string>>& group_errors() {
       {"light2p", {"NoProject", "IoError", "PathOutsideProject"}},
       {"logs", {}},
       {"physics", {"NoPhysics", "NotFound"}},
+      {"physics3d", {"NoPhysics", "NotFound", "InvalidParams", "LimitReached", "ReadOnly", "Unsupported"}},
       {"playtest", {"NoProject", "NotAvailable", "SimulationError", "IoError", "PathOutsideProject"}},
       {"project", {"NoProject", "NoProjectRoot", "AlreadyExists", "IoError", "PathOutsideProject", "ProjectLoadError",
                    "SceneLoadError", "SyncFailed"}},

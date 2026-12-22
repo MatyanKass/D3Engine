@@ -28,6 +28,7 @@ add_library(d3engine STATIC
   commands/builtin_project.cpp
   commands/builtin_physics.cpp
   commands/builtin_physics_extra.cpp
+  commands/builtin_physics3d.cpp
   cells/cell_sim.cpp
   cells/builtin_cells.cpp
   audio/audio_commands.cpp
@@ -110,7 +111,7 @@ add_library(d3physics3d STATIC physics3d/builtin_backends.cpp)
 target_link_libraries(d3physics3d PUBLIC d3engine)
 d3_engine_flags(d3physics3d)
 if(KINEX_WITH_D3PHYSICS)
-  target_sources(d3physics3d PRIVATE physics3d/physics_d3.cpp)
+  target_sources(d3physics3d PRIVATE physics3d/physics_d3.cpp physics3d/physics_d3_extra.cpp)
   target_link_libraries(d3physics3d PRIVATE d3physics)
   target_compile_definitions(d3physics3d PRIVATE KINEX_HAS_D3PHYSICS)
 endif()
@@ -227,9 +228,15 @@ if(KINEX_WITH_SDL3)
   target_compile_definitions(d3audio PRIVATE KINEX_AUDIO_SDL)
 endif()
 
+if(KINEX_WITH_LUAU)  # the simulation: physics + scripts + sound, no renderer
+  add_library(d3sim STATIC runtime/sim.cpp runtime/report3d.cpp)
+  target_link_libraries(d3sim PUBLIC d3engine d3physics2d d3physics3d d3script d3audio)
+  d3_engine_flags(d3sim)
+endif()
+
 if(KINEX_WITH_LUAU AND KINEX_WITH_RENDER)
-  add_library(d3runtime STATIC ui/ui_draw.cpp splash/splash_draw.cpp runtime/sim.cpp runtime/world.cpp runtime/shot.cpp runtime/mcp_runtime.cpp)
-  target_link_libraries(d3runtime PUBLIC d3engine d3physics2d d3script d3render2d d3audio)
+  add_library(d3runtime STATIC ui/ui_draw.cpp splash/splash_draw.cpp runtime/world.cpp runtime/shot.cpp runtime/mcp_runtime.cpp)
+  target_link_libraries(d3runtime PUBLIC d3sim d3engine d3physics2d d3script d3render2d d3audio)
   d3_engine_flags(d3runtime)
 endif()
 

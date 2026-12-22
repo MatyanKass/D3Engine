@@ -22,6 +22,7 @@ class Journal;
 class Scene;
 struct Project;
 class IPhysics2D;
+class IPhysics3D;
 class ICellSim;
 class InputSystem;  // engine/input
 class IAudio;
@@ -52,6 +53,8 @@ struct Context {
   Project* project = nullptr;
   // Runtime subsystems; null in sessions without a running world (physics.* fail with NoPhysics).
   IPhysics2D* physics = nullptr;
+  // The running 3D world (Transform3D, RigidBody3D, Collider3D); physics3d.* fail with NoPhysics without it.
+  IPhysics3D* physics3d = nullptr;
   // The running cell world (CellWorld2D, D3 Physics); null without one (cells.* fail with NoCellWorld).
   ICellSim* cells = nullptr;
   // Sound engine of the running world (audio/audio_api.h); audio.* fail with NoAudio without it.
