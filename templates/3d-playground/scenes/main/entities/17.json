@@ -1,0 +1,23 @@
+{
+  "components": {
+    "Transform3D": {
+      "pos": [
+        24,
+        0.5,
+        4.2
+      ]
+    },
+    "Collider3D": {
+      "shape": "box",
+      "half": [
+        4.4,
+        0.5,
+        0.2
+      ]
+    }
+  },
+  "id": 17,
+  "name": "Basin front",
+  "parent": 0,
+  "tags": []
+}

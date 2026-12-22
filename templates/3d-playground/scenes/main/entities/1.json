@@ -1,0 +1,15 @@
+{
+  "components": {
+    "Transform2D": {
+      "pos": [
+        0,
+        0
+      ]
+    },
+    "Camera2D": {}
+  },
+  "id": 1,
+  "name": "Camera",
+  "parent": 0,
+  "tags": []
+}

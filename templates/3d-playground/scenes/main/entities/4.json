@@ -1,0 +1,18 @@
+{
+  "components": {
+    "Transform3D": {
+      "pos": [
+        0,
+        0,
+        -30
+      ]
+    },
+    "RigidBody3D": {
+      "type": "dynamic"
+    }
+  },
+  "id": 4,
+  "name": "Car",
+  "parent": 0,
+  "tags": []
+}

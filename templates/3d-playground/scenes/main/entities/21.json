@@ -1,0 +1,27 @@
+{
+  "components": {
+    "Transform3D": {
+      "pos": [
+        -14,
+        1,
+        0
+      ]
+    },
+    "Collider3D": {
+      "shape": "box",
+      "half": [
+        0.8,
+        0.95,
+        0.05
+      ],
+      "density": 300
+    },
+    "RigidBody3D": {
+      "type": "dynamic"
+    }
+  },
+  "id": 21,
+  "name": "Door",
+  "parent": 0,
+  "tags": []
+}

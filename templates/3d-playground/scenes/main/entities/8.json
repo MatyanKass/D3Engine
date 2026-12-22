@@ -1,0 +1,27 @@
+{
+  "components": {
+    "Transform3D": {
+      "pos": [
+        12,
+        1,
+        -2
+      ]
+    },
+    "Collider3D": {
+      "shape": "box",
+      "half": [
+        1.5,
+        1,
+        1.5
+      ],
+      "sensor": true
+    },
+    "Script": {
+      "file": "scripts/zone.js"
+    }
+  },
+  "id": 8,
+  "name": "Zone",
+  "parent": 0,
+  "tags": []
+}

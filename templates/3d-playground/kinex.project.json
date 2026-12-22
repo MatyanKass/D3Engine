@@ -1,0 +1,8 @@
+{
+  "format": "kinex.project",
+  "main_scene": "scenes/main",
+  "name": "3D Playground",
+  "physics_hz": 60,
+  "seed": 1,
+  "version": 1
+}

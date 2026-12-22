@@ -82,6 +82,7 @@ engine/commands   registry, schema validator, journal (undo/redo/why), built-in 
 engine/scene      entity tree, components, scene, JSON folder (de)serialization, describe
 engine/script     ScriptHost: Luau + JavaScript (QuickJS-ng) VMs, shared event bus, effect policy, generated docs/d.ts
 engine/physics2d  IPhysics2D, backend list by name, D3 Physics and Box2D v3 backends (fixed 60 Hz, state hash)
+engine/physics3d  IPhysics3D (no 3D renderer yet): bodies, vehicles, characters, breakables, water, fire; D3 Physics backend
 engine/cells      CellWorld2D cell world (ICellSim; D3 Physics implementation), cells.* commands
 engine/audio      D3 Sound core: 2D voices, FDN reverb, limiter, SDL3 output, audio.* (docs/audio.md)
 engine/render2d   Vulkan sprite renderer, ILight2DBackend (d3graphics2d via g2d_bridge, CPU ray-path fallback), PNG I/O
@@ -99,6 +100,7 @@ apps/kinex        command-line app
 templates/2d-empty  demo: floor, boxes, ball, mirror, glass, beam light, one script
 templates/2dplus-building  2D+ reference: a building in cross-section, lamp inside, window, sun
 templates/sandbox  cell world (D3 Physics): sand heap, water basin, burning wood, a crate and a floating ball
+templates/3d-playground  3D physics without a picture: a car through a brick wall, a character, a pool, a door, a flag
 templates/ui-demo  input actions, world text, UI panel/menu/buttons, a script reacting to clicks
 external/D3Graphics git submodule (branch feat/2d-light)
 tests             doctest unit tests
@@ -116,7 +118,7 @@ tests) or `cmake --preset linux-headless` (no renderer, no Vulkan).
 
 Physics backends are chosen by name (`"physics_backend"` in `kinex.project.json`; default `d3physics` when the build
 has D3 Physics, else `box2d`). Backends, components, `physics.*` extras and `cells.*`: [`docs/physics.md`](docs/physics.md);
-the contract for a backend: [`docs/physics-backend.md`](docs/physics-backend.md). `build.cmd` builds D3 Physics when it
+the contract for a backend: [`docs/physics-backend.md`](docs/physics-backend.md); 3D: [`docs/physics3d.md`](docs/physics3d.md). `build.cmd` builds D3 Physics when it
 finds its sources (`KINEX_D3PHYSICS_DIR`, `external/D3Physics` or `D:\Projects\D3Physics-stage0`).
 
 ## License

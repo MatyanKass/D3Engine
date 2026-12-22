@@ -1,0 +1,19 @@
+{
+  "components": {
+    "Transform3D": {
+      "pos": [
+        -0.4,
+        0,
+        0
+      ]
+    },
+    "Collider3D": {
+      "shape": "sphere",
+      "radius": 0.3
+    }
+  },
+  "id": 25,
+  "name": "Barrow right",
+  "parent": 23,
+  "tags": []
+}

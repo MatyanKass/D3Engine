@@ -1,0 +1,19 @@
+{
+  "components": {
+    "Transform3D": {
+      "pos": [
+        -8,
+        1.5,
+        8
+      ]
+    },
+    "RigidBody3D": {
+      "type": "dynamic",
+      "mass": 20
+    }
+  },
+  "id": 23,
+  "name": "Barrow",
+  "parent": 0,
+  "tags": []
+}

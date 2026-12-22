@@ -1,0 +1,11 @@
+{
+  "components": {
+    "Script": {
+      "file": "scripts/director.js"
+    }
+  },
+  "id": 3,
+  "name": "Director",
+  "parent": 0,
+  "tags": []
+}

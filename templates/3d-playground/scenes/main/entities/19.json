@@ -1,0 +1,27 @@
+{
+  "components": {
+    "Transform3D": {
+      "pos": [
+        24,
+        1.2,
+        0
+      ]
+    },
+    "Collider3D": {
+      "shape": "box",
+      "half": [
+        0.8,
+        0.15,
+        0.8
+      ],
+      "density": 300
+    },
+    "RigidBody3D": {
+      "type": "dynamic"
+    }
+  },
+  "id": 19,
+  "name": "Raft",
+  "parent": 0,
+  "tags": []
+}

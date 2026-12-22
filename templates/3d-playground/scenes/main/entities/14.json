@@ -1,0 +1,27 @@
+{
+  "components": {
+    "Transform3D": {
+      "pos": [
+        -6.95,
+        2.5,
+        0
+      ]
+    },
+    "Collider3D": {
+      "shape": "box",
+      "half": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "density": 200
+    },
+    "RigidBody3D": {
+      "type": "dynamic"
+    }
+  },
+  "id": 14,
+  "name": "Crate 6",
+  "parent": 0,
+  "tags": []
+}

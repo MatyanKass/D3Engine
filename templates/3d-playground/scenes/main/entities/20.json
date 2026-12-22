@@ -1,0 +1,23 @@
+{
+  "components": {
+    "Transform3D": {
+      "pos": [
+        -15,
+        1,
+        0
+      ]
+    },
+    "Collider3D": {
+      "shape": "box",
+      "half": [
+        0.1,
+        1,
+        0.1
+      ]
+    }
+  },
+  "id": 20,
+  "name": "Post",
+  "parent": 0,
+  "tags": []
+}

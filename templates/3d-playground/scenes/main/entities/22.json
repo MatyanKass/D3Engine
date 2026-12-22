@@ -1,0 +1,48 @@
+{
+  "components": {
+    "Transform3D": {
+      "pos": [
+        -35,
+        0,
+        -35
+      ]
+    },
+    "Collider3D": {
+      "shape": "heightfield",
+      "columns": 5,
+      "rows": 5,
+      "cell": 4,
+      "heights": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        1.5,
+        1,
+        0,
+        0,
+        1.5,
+        2.5,
+        1.5,
+        0,
+        0,
+        1,
+        1.5,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "id": 22,
+  "name": "Hill",
+  "parent": 0,
+  "tags": []
+}
