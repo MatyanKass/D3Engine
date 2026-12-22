@@ -37,6 +37,7 @@ add_library(d3engine STATIC
   script/api_docs.cpp
   light2p/scene_bridge.cpp
   physics2d/backends.cpp
+  physics3d/backends.cpp
   core/paths.cpp
   scene/components.cpp
   scene/entity.cpp
@@ -102,6 +103,16 @@ if(KINEX_WITH_D3PHYSICS)
   target_sources(d3physics2d PRIVATE physics2d/physics_d3.cpp cells/cell_sim_d3.cpp)
   target_link_libraries(d3physics2d PRIVATE d3physics)
   target_compile_definitions(d3physics2d PRIVATE KINEX_HAS_D3PHYSICS)
+endif()
+
+# 3D physics backends, the same way (physics3d/backends.h). Empty without D3 Physics.
+add_library(d3physics3d STATIC physics3d/builtin_backends.cpp)
+target_link_libraries(d3physics3d PUBLIC d3engine)
+d3_engine_flags(d3physics3d)
+if(KINEX_WITH_D3PHYSICS)
+  target_sources(d3physics3d PRIVATE physics3d/physics_d3.cpp)
+  target_link_libraries(d3physics3d PRIVATE d3physics)
+  target_compile_definitions(d3physics3d PRIVATE KINEX_HAS_D3PHYSICS)
 endif()
 
 if(KINEX_WITH_LUAU)

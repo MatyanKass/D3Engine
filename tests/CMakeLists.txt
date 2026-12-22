@@ -21,6 +21,7 @@ endfunction()
 kinex_add_test(test_core test_core.cpp)
 kinex_add_test(test_commands test_commands.cpp)
 kinex_add_test(test_scene test_scene.cpp)
+kinex_add_test(test_scene3d test_scene3d.cpp)  # 3D components, world_transform3
 kinex_add_test(test_api_docs test_api_docs.cpp)  # generated kinex.d.ts and docs/api are current
 
 # ---- Runtime (task E4) ---------------------------------------------------------
@@ -46,6 +47,11 @@ endif()
 # The common contract, run against every backend in this build (docs/physics-backend.md).
 kinex_add_test(test_physics_conformance test_physics_conformance.cpp)
 target_link_libraries(test_physics_conformance PRIVATE d3physics2d)
+if(KINEX_WITH_D3PHYSICS)
+  # The 3D sibling (docs/physics3d.md); without D3 Physics there is no 3D backend to test.
+  kinex_add_test(test_physics3d_conformance test_physics3d_conformance.cpp)
+  target_link_libraries(test_physics3d_conformance PRIVATE d3physics3d)
+endif()
 if(TARGET d3script)
   kinex_add_test(test_script test_script.cpp)
   target_link_libraries(test_script PRIVATE d3script)
