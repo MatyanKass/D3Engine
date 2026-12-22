@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <random>
 #include <string>
 #include <vector>
@@ -477,6 +478,63 @@ TEST_CASE("audio_d3sound_headless_does_no_acoustics") {
   l.run(0.5);  // and now somebody listens
   CHECK(l.stats().rebuilds == 1);
   CHECK(l.stats().simulations > 0);
+}
+
+TEST_CASE("audio_d3sound_measured_head") {
+  namespace fs = std::filesystem;
+  const fs::path assets = fs::path(KINEX_D3SOUND_ASSETS) / "hrtf";
+  const auto hear = [&](const char* head, vec2 at) {
+    Level l;
+    std::string error;
+    l.audio->set_root(assets);
+    REQUIRE_MESSAGE(l.audio->set_head(head, error), error);
+    std::vector<float> before(960);
+    l.audio->render(before.data(), 480);  // the bank is read when somebody starts to listen
+    AudioPlay p;
+    p.clip = "noise";
+    p.pos = at;
+    p.spatial = p.has_pos = true;
+    std::string code;
+    std::uint32_t voice = 0;
+    REQUIRE(l.audio->play(p, voice, code, error));
+    l.audio->update(l.scene);
+    std::vector<float> pcm(std::size_t(kHz) / 2 * 2);
+    l.audio->render(pcm.data(), kHz / 2);
+    return pcm;
+  };
+  const auto power = [](const std::vector<float>& x, std::size_t ear) {
+    double s = 0;
+    for (std::size_t i = ear; i < x.size(); i += 2) s += double(x[i]) * x[i];
+    return s;
+  };
+  const char* bank = "sadie-d1-48k.bin";
+  const auto right = hear(bank, {8, 0}), left = hear(bank, {-8, 0}), computed = hear("", {8, 0});
+  CHECK(power(right, 1) > 2 * power(right, 0));
+  CHECK(power(left, 0) > 2 * power(left, 1));
+  CHECK(right != computed);
+  // Near ears are brighter on a real head; over all sides the loudness is the same.
+  double with = 0, without = 0;
+  for (const vec2 at : {vec2{8, 0}, vec2{-8, 0}, vec2{0, 8}, vec2{0, -8}, vec2{0, 0}}) {
+    const auto a = hear(bank, at), b = hear("", at);
+    with += std::log10(power(a, 0) + power(a, 1));
+    without += std::log10(power(b, 0) + power(b, 1));
+  }
+  MESSAGE("measured head against the computed one: ", 10 * (with - without) / 5, " dB");
+  CHECK(std::fabs(10 * (with - without) / 5) < 3);
+
+  // Unusable files leave the computed head, and the sound goes on.
+  Level l;
+  std::string error;
+  CHECK_FALSE(l.audio->set_head(bank, error));  // no project folder
+  l.audio->set_root(assets);
+  CHECK_FALSE(l.audio->set_head("missing.bin", error));
+  CHECK_FALSE(l.audio->set_head("../hrtf/sadie-d1-48k.bin", error));
+  std::vector<float> pcm(960);
+  l.audio->render(pcm.data(), 480);  // somebody listens: files are read at once now
+  CHECK_FALSE(l.audio->set_head("SADIE-NOTICE.txt", error));
+  CHECK(error.find("HRTF") != std::string::npos);
+  CHECK(l.audio->set_head(bank, error));
+  CHECK(l.audio->set_head("", error));
 }
 
 TEST_CASE("audio_d3sound_strange_numbers") {

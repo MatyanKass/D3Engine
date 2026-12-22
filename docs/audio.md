@@ -38,6 +38,12 @@ A top-down level is a slice too: a walled yard sounds like a room, so give it an
 In 2D+ scenes sprites of the wall layer (the thickest one that casts shadows, or the listener's)
 are walls as well; a sprite with a picture is not, its outline is unknown.
 
+**Measured head.** By default directions come from a computed head: left and right are clear, above and
+below are weak. `"audio_head": "sfx/head.bin"` in `kinex.project.json` plays direct sound through ears
+measured on a dummy head instead: copy `sadie-d1-48k.bin` and its two licence files from
+`native/assets/hrtf` of D3 Sound into the project. For headphones; on speakers leave it out. The
+`mixer` backend ignores it with a warning.
+
 Cost: rooms are computed on one or two worker threads while a device is open. A headless world
 (playtests, `kinex shot`) does no acoustics at all. Everything farther than about 120 m from the
 listener is left out. Moving things under 0.3 m are not heard as obstacles.

@@ -4,6 +4,7 @@
 //                              "seed":..,"main_scene":"scenes/main","physics_hz":60,
 //                              "physics_backend":"box2d",  (optional; absent = engine default)
 //                              "audio_backend":"mixer",   (optional; absent = engine default)
+//                              "audio_head":"sfx/head.bin", (optional; docs/audio.md)
 //                              "splash":{...},             (optional; engine/splash/splash.h)
 //                              "cells":{"threads":0,"optimization":"light"}}  (optional; cell world speed)
 //   <dir>/scenes/main/        scene folder (see serialize_json.h)
@@ -29,6 +30,7 @@ struct Project {
   // Written to the file only when set, so existing projects keep following the default.
   std::string physics_backend;
   std::string audio_backend;  // the same for sound (audio/backends.h)
+  std::string audio_head;     // measured head (HRTF bank) inside the project; empty = the computed one
   // "Made with Kinex" splash settings (engine/splash/splash.h); null = engine defaults.
   // Validated on load; written to the file only when set.
   nlohmann::json splash;

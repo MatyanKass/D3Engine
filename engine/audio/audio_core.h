@@ -40,6 +40,7 @@ class AudioCore : public IAudioRuntime {
 
   // IAudioRuntime
   void set_root(std::filesystem::path root) override { root_ = std::move(root); }
+  bool set_head(const std::string& path, std::string& error) override;
   void add_clip(const std::string& path, const Pcm& pcm) override;
   bool open_device(std::string& error) override;
   void close_device() override;
@@ -77,6 +78,8 @@ class AudioCore : public IAudioRuntime {
   static ModalSpec impact_voice(float sound_speed, float loss_factor, float size, float impulse);
 
  protected:
+  // A file of the project; false (with error) when it is outside or missing.
+  bool project_file(const std::string& path, std::filesystem::path& full, std::string& error) const;
   explicit AudioCore(int max_voices);
   // Every backend's destructor must call close_device() first: the device thread calls mix().
 

@@ -255,6 +255,24 @@ std::shared_ptr<const Clip> AudioCore::get_clip(const std::string& path, std::st
   return clip;
 }
 
+bool AudioCore::set_head(const std::string& path, std::string& error) {
+  if (path.empty()) return true;
+  error = std::string("sound backend '") + backend_name() + "' has no measured head";
+  return false;
+}
+
+bool AudioCore::project_file(const std::string& path, std::filesystem::path& full, std::string& error) const {
+  if (root_.empty()) {
+    error = "no project folder: '" + path + "' cannot be loaded";
+    return false;
+  }
+  if (!resolve_inside(root_, path, full, error)) return false;
+  std::error_code ec;
+  if (fs::is_regular_file(full, ec)) return true;
+  error = "'" + path + "' not found";
+  return false;
+}
+
 void AudioCore::add_clip(const std::string& path, const Pcm& pcm) {
   Pcm clean = pcm;
   for (float& v : clean.samples) v = std::isfinite(v) ? std::clamp(v, -16.0f, 16.0f) : 0.0f;

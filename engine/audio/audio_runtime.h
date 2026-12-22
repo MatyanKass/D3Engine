@@ -28,6 +28,9 @@ class IAudioRuntime : public IAudio {
  public:
   // Clip paths resolve inside this folder (resolve_inside); empty = no file access.
   virtual void set_root(std::filesystem::path root) = 0;
+  // Hear direct sound through a measured head (HRTF bank, project-relative path; "" = the
+  // computed one). False (with error) when the backend has none or the file is unusable.
+  virtual bool set_head(const std::string& path, std::string& error) = 0;
   // A clip made in memory (procedural sounds, tests): played by `path` like a file.
   // Samples are sanitized (finite, +-16); any rate (resampled to 48 kHz).
   virtual void add_clip(const std::string& path, const Pcm& pcm) = 0;

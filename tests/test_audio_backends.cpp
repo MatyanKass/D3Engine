@@ -158,9 +158,11 @@ TEST_CASE("audio_backends_project_file_keeps_the_choice") {
   REQUIRE(load_project_file(dir, q, error));
   CHECK(q.audio_backend.empty());
   p.audio_backend = "d3sound";
+  p.audio_head = "sfx/head.bin";
   REQUIRE(save_project_file(p, error));
   REQUIRE(load_project_file(dir, q, error));
   CHECK(q.audio_backend == "d3sound");
+  CHECK(q.audio_head == "sfx/head.bin");
   std::filesystem::remove_all(dir);
 }
 

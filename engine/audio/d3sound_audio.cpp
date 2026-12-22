@@ -5,7 +5,10 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <thread>
+#include <vector>
 
 #include "audio/acoustic_geometry.h"
 #include "audio/engine.h"
@@ -133,6 +136,18 @@ class D3SoundAudio final : public AudioCore {
     AudioCore::render(interleaved, frames);
   }
 
+  bool set_head(const std::string& path, std::string& error) override {
+    head_.clear();
+    if (path.empty()) {
+      d3s_engine_set_hrtf(engine_, nullptr);
+      return true;
+    }
+    std::filesystem::path full;
+    if (!project_file(path, full, error)) return false;
+    head_ = full;
+    return !geometry_ || load_head(error);  // else when somebody listens: reading it takes a while
+  }
+
   void measure(D3SoundStats& out) const {
     d3s_stats s;
     d3s_engine_get_stats(engine_, &s);
@@ -166,9 +181,29 @@ class D3SoundAudio final : public AudioCore {
     RingPlayer ring;
   };
 
+  bool load_head(std::string& error) {
+    constexpr std::uintmax_t kMost = 64u << 20;
+    std::error_code ec;
+    const std::uintmax_t size = std::filesystem::file_size(head_, ec);
+    std::vector<char> bytes;
+    if (!ec && size > 0 && size <= kMost) {
+      bytes.resize(std::size_t(size));
+      std::ifstream in(head_, std::ios::binary);
+      if (!in.read(bytes.data(), std::streamsize(size))) bytes.clear();
+    }
+    d3s_hrtf* head = nullptr;
+    d3s_result r = bytes.empty() ? D3S_ERR_ARGUMENT : d3s_hrtf_create(bytes.data(), bytes.size(), kRate, &head);
+    if (r == D3S_OK) r = d3s_engine_set_hrtf(engine_, head);
+    d3s_hrtf_destroy(head);
+    if (r != D3S_OK) error = "'" + head_.filename().string() + "' is not a usable HRTF bank (D3HR, 48 kHz)";
+    return r == D3S_OK;
+  }
+
   // Somebody listens from now on.
   void listen() {
     if (geometry_) return;
+    std::string error;
+    if (!head_.empty() && !load_head(error)) Log::warn("audio: {}", error);
     geometry_ = std::make_unique<AcousticGeometry>();
     d3s_engine_set_reverb(engine_, D3S_REVERB_CONVOLUTION);
   }
@@ -373,6 +408,7 @@ class D3SoundAudio final : public AudioCore {
   }
 
   d3s_engine* engine_ = nullptr;
+  std::filesystem::path head_;  // measured head to load; empty = computed
   std::unique_ptr<AcousticGeometry> geometry_;  // null: headless, nobody listens
   std::vector<Extra> extra_;                    // by slot; never resized (the audio thread reads it)
   vec2 ears_{};

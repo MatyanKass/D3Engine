@@ -28,6 +28,7 @@ const json& project_file_schema() {
       "physics_hz": {"type": "number", "minimum": 1, "maximum": 1000},
       "physics_backend": {"type": "string", "minLength": 1, "maxLength": 64},
       "audio_backend": {"type": "string", "minLength": 1, "maxLength": 64},
+      "audio_head": {"type": "string", "minLength": 1, "maxLength": 512},
       "splash": {"type": "object"},
       "cells": {"type": "object", "additionalProperties": false, "properties": {
         "threads": {"type": "integer", "minimum": 0, "maximum": 256},
@@ -50,6 +51,7 @@ bool save_project_file(const Project& p, std::string& error) {
          {"physics_hz", p.physics_hz}};
   if (!p.physics_backend.empty()) j["physics_backend"] = p.physics_backend;
   if (!p.audio_backend.empty()) j["audio_backend"] = p.audio_backend;
+  if (!p.audio_head.empty()) j["audio_head"] = p.audio_head;
   if (p.splash.is_object()) j["splash"] = p.splash;
   if (p.cells_threads != 0 || p.cells_optimization != 1) {
     static const char* names[5] = {"off", "light", "medium", "strong", "ultra"};
@@ -73,6 +75,7 @@ bool load_project_file(const fs::path& dir, Project& out, std::string& error) {
   p.physics_hz = j.value("physics_hz", p.physics_hz);
   p.physics_backend = j.value("physics_backend", p.physics_backend);
   p.audio_backend = j.value("audio_backend", p.audio_backend);
+  p.audio_head = j.value("audio_head", p.audio_head);
   if (j.contains("splash")) {
     splash::Settings s;
     if (!splash::apply_json(j["splash"], s, err)) {

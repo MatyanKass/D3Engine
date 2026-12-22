@@ -75,6 +75,7 @@ bool Sim::attach(Context& ctx, std::string& error) {
     if (!audio_) return false;
   }
   audio_->set_root(ctx.project->dir);
+  if (!audio_->set_head(ctx.project->audio_head, audio_error)) Log::warn("sim: {}", audio_error);
   ctx.audio = audio_.get();
   physics_->set_contact_sound_sink(audio_.get());
 
