@@ -151,9 +151,10 @@ class PictureCells final : public ICellSim {
   EntityId entity() const override { return 1; }
   int width() const override { return w; }
   int height() const override { return h; }
+  vec2 at{};
   float cell_size() const override { return 0.05f; }
-  vec2 origin() const override { return {0, 0}; }
-  void set_origin(vec2) override {}
+  vec2 origin() const override { return at; }
+  void set_origin(vec2 p) override { at = p; }
   void apply_settings(const CellWorld2D&) override {}
   const CellWorld2D& settings() const override { return s; }
   std::vector<CellMaterialInfo> materials() const override {
@@ -463,6 +464,147 @@ TEST_CASE("audio_d3sound_cells_are_walls") {
     l.run(0.1);
   }
   CHECK(l.stats().rebuilds - rebuilds <= 3);
+}
+
+TEST_CASE("audio_d3sound_sounds_that_sank_into_the_ground") {
+  Level l;  // steps and hits are a few millimetres deep more often than not
+  l.box({0, -1}, {40, 1});
+  l.listen_at({0, 1});
+  for (const float y : {0.02f, 0.0f, -0.003f, -0.02f, -0.2f}) {
+    CAPTURE(y);
+    const std::uint32_t v = l.play("noise", {4, y});
+    l.run(0.1);
+    CHECK(l.muffled(v) < 0.5f);
+    l.audio->stop_all(0);
+  }
+  const std::uint32_t deep = l.play("noise", {4, -1});  // a sound inside the rock stays there
+  l.run(0.1);
+  CHECK(l.muffled(deep) > 20);
+}
+
+TEST_CASE("audio_d3sound_ground_of_tiles_is_like_one_box") {
+  Level l;
+  for (int x = -30; x < 30; ++x)
+    for (int y = 0; y < 6; ++y) l.box({float(x) + 0.5f, -float(y) - 0.5f}, {0.5f, 0.5f});
+  const std::uint32_t v = l.play("noise", {5, 1});
+  for (const float depth : {0.1f, 0.4f, 0.8f, 1.5f, 2.5f}) {
+    CAPTURE(depth);
+    l.listen_at({0.3f, -depth});
+    l.run(0.3);
+    CHECK(l.muffled(v) < 0.5f);
+  }
+  CHECK(l.stats().still == 360);
+}
+
+TEST_CASE("audio_d3sound_a_part_of_a_machine_is_not_muffled_by_it") {
+  Level l;
+  const EntityId machine = l.box({5, 1}, {1, 2});
+  const EntityId speaker = l.scene.create("Speaker", machine);
+  l.scene.find(speaker)->transform = Transform2D{};
+  l.run(0.1);
+  const std::uint32_t own = l.play("noise", {5, 1}, true, speaker), other = l.play("noise", {5, 1});
+  l.run(0.2);
+  CHECK(l.muffled(own) < 0.5f);
+  CHECK(l.muffled(other) > 20);
+}
+
+TEST_CASE("audio_d3sound_scripts_move_scale_and_spawn_without_rebuilds") {
+  Level l;
+  l.room({0, 0}, 16, 5);
+  const EntityId door = l.box({0, 2.5f}, {0.15f, 2.5f});
+  const EntityId zone = l.scene.create("Zone");
+  l.scene.find(zone)->transform = Transform2D{};
+  l.scene.find(zone)->audio_zone = AudioZone{ReverbPreset::SmallRoom, {2, 2}, 1};
+  l.play("noise", {3, 2});
+  l.run(1.0);
+  const int rebuilds = l.stats().rebuilds;
+  std::vector<EntityId> shots;
+  for (int i = 0; i < 300; ++i) {
+    l.scene.find(door)->transform->scale.y = 0.5f + 0.4f * std::sin(float(i) * 0.05f);
+    l.scene.find(zone)->transform->pos.x = float(i) * 0.01f;
+    if (i % 12 == 0) shots.push_back(l.box({-7, 2}, {0.2f, 0.2f}));
+    for (const EntityId s : shots) l.scene.find(s)->transform->pos.x += 0.3f;
+    if (shots.size() > 3) {
+      l.scene.destroy(shots.front());
+      shots.erase(shots.begin());
+    }
+    l.run(1.0 / 60);
+  }
+  CHECK(l.stats().rebuilds - rebuilds <= 1);  // the door became a moving thing
+}
+
+TEST_CASE("audio_d3sound_a_level_moved_once_stays_a_level") {
+  Level l;
+  const EntityId root = l.scene.create("Root");
+  l.scene.find(root)->transform = Transform2D{};
+  l.box({0, -0.25f}, {15, 0.25f}, 0, root);
+  l.box({0, 10.25f}, {15, 0.25f}, 0, root);
+  l.box({-15, 5}, {0.25f, 5}, 0, root);
+  l.box({15, 5}, {0.25f, 5}, 0, root);
+  l.box({3, 5}, {0.2f, 5}, 0, root);
+  l.listen_at({-2, 2});
+  std::uint32_t v = l.play("noise", {7, 2});
+  l.run(0.5);
+  const float wall = l.muffled(v);
+  l.audio->stop_all(0);
+  const double before = echo(l, {-4, 2});
+  l.scene.find(root)->transform->pos.x = 0.02f;
+  v = l.play("noise", {7, 2});
+  l.run(1.0);
+  CHECK(l.stats().moving == 5);
+  CHECK(l.muffled(v) == doctest::Approx(wall).epsilon(0.05));
+  l.audio->stop_all(0);
+  CHECK(std::fabs(echo(l, {-4, 2}) - before) < 3);
+  l.run(2.0);
+  CHECK(l.stats().still == 5);  // at rest again
+  CHECK(l.stats().moving == 0);
+}
+
+TEST_CASE("audio_d3sound_thin_cell_walls_and_a_world_that_moves") {
+  for (const int thick : {2, 3, 4})
+    for (int at = 120; at < 125; ++at) {
+      CAPTURE(thick);
+      CAPTURE(at);
+      Level l;
+      PictureCells cells(256, 144);
+      cells.set(at, 0, at + thick, 144, 1);
+      l.cells = &cells;
+      l.listen_at({3, 3});
+      const std::uint32_t v = l.play("noise", {10, 3});
+      l.run(0.1);
+      CHECK(l.muffled(v) > 15);
+      if (thick != 4 || at != 120) continue;
+      cells.set_origin({20, 0});
+      l.run(3.0);
+      CHECK(l.muffled(v) < 0.5f);
+      l.listen_at({23, 3});
+      const std::uint32_t w = l.play("noise", {30, 3});
+      l.run(0.1);
+      CHECK(l.muffled(w) > 15);
+    }
+  Level l;  // a thin layer on thick ground is not a wall of its own: feet stay above it
+  PictureCells cells(256, 144);
+  cells.set(0, 0, 256, 41, 1);
+  l.cells = &cells;
+  l.listen_at({3, 3});
+  const std::uint32_t v = l.play("noise", {8, 2.06f});
+  l.run(0.1);
+  CHECK(l.muffled(v) < 0.5f);
+}
+
+TEST_CASE("audio_d3sound_an_empty_clip_has_ended") {
+  Level l;
+  Pcm nothing;
+  nothing.rate = kHz;
+  nothing.channels = 1;
+  l.audio->add_clip("nothing", nothing);
+  const std::uint32_t v = l.play("nothing", {1, 0}, false);
+  CHECK(v != 0);
+  l.run(0.1);
+  const auto ended = l.audio->take_ended();
+  REQUIRE(ended.size() == 1);
+  CHECK(ended[0].voice == v);
+  CHECK(ended[0].reason == "ended");
 }
 
 TEST_CASE("audio_d3sound_headless_does_no_acoustics") {

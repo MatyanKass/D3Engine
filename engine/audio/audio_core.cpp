@@ -340,8 +340,8 @@ bool AudioCore::start_voice(GVoice&& g, std::uint32_t& voice, std::string& code,
     std::lock_guard<std::mutex> lock(streams_mu_);
     streams_.push_back(s.stream);
   }
-  start(slot);
   voice = s.id;
+  start(slot);  // may be over at once
   return true;
 }
 

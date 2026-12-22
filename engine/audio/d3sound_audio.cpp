@@ -177,6 +177,7 @@ class D3SoundAudio final : public AudioCore {
     bool waiting = false;  // for the next flush()
     bool flat = false;
     int group = 0;
+    EntityId owner = kNoEntity;  // whose collider the sound comes from
     ModalPlayer modal;
     RingPlayer ring;
   };
@@ -221,6 +222,8 @@ class D3SoundAudio final : public AudioCore {
   }
 
   void start(int slot) override {
+    extra_[std::size_t(slot)].owner = slots_[std::size_t(slot)].play.entity;
+    extra_[std::size_t(slot)].group = 0;
     extra_[std::size_t(slot)].waiting = true;
     waiting_ = true;
     if (device_open() && !updating_ && std::chrono::duration<double>(Clock::now() - updated_).count() > kStale)
@@ -231,15 +234,15 @@ class D3SoundAudio final : public AudioCore {
     d3s_vec3 position{};
     float gain = 0, reverb = 0;
   };
-  Heard heard(const GVoice& g, bool flat) const {
+  Heard heard(const GVoice& g, const Extra& x) const {
     Heard h;
     const float volume = std::clamp(g.play.volume, 0.0f, 4.0f);
-    if (flat) {
+    if (x.flat) {
       const bool stereo = g.stream || (g.clip && g.clip->stereo);
       h.gain = stereo ? volume : volume * kCentre;
       return h;
     }
-    const vec2 at = geometry_ ? geometry_->emission_point(g.play.entity, g.play.pos, ears_) : g.play.pos;
+    const vec2 at = geometry_ ? geometry_->emission_point(x.owner, x.group, g.play.pos, ears_) : g.play.pos;
     h.position = {at.x, at.y, 0};
     const float d = std::hypot(g.play.pos.x - listener_.x, g.play.pos.y - listener_.y);
     // The game's distance law, not 1/r: undo the library's own 1/r over the 3D distance.
@@ -256,7 +259,7 @@ class D3SoundAudio final : public AudioCore {
     const Extra& x = extra_[std::size_t(slot)];
     const d3s_voice v = x.voice;
     if (!v) return;
-    const Heard h = heard(g, x.flat);
+    const Heard h = heard(g, x);
     d3s_voice_set_gain(engine_, v, h.gain);
     d3s_voice_set_pitch(engine_, v, g.play.pitch);
     if (x.flat) return;
@@ -324,14 +327,15 @@ class D3SoundAudio final : public AudioCore {
       if (!x.waiting) continue;
       x.waiting = false;
       launch(i);
-      if (!x.voice) finish_voice(i, slots_[std::size_t(i)].id, false);
+      const GVoice& g = slots_[std::size_t(i)];
+      if (!x.voice) finish_voice(i, g.id, g.clip && g.clip->frames == 0);  // nothing to play: it is over
     }
   }
   void launch(int slot) {
     const GVoice& g = slots_[std::size_t(slot)];
     Extra& x = extra_[std::size_t(slot)];
-    x.flat = !g.play.spatial;  // for the life of the voice
-    const Heard h = heard(g, x.flat);
+    x.flat = !g.play.spatial;  // for the life of the voice (docs/audio.md)
+    const Heard h = heard(g, x);
     d3s_voice_params p = d3s_voice_params_default();
     if (g.modal) {
       x.modal.set(g.modal_spec);
@@ -374,15 +378,17 @@ class D3SoundAudio final : public AudioCore {
       if (geometry_->update(in)) d3s_engine_set_scene(engine_, geometry_->scene());
       ears_ = geometry_->free_point(listener_);
       d3s_engine_set_listener_group(engine_, AcousticGeometry::group_of(f.scene, listener_entity_));
+      for (std::size_t i = 0; i < slots_.size(); ++i) {
+        if (!slots_[i].used || !slots_[i].play.spatial) continue;
+        extra_[i].owner = AcousticGeometry::owner_of(f.scene, slots_[i].play.entity);
+        if (extra_[i].waiting) extra_[i].group = body_of(f.scene, slots_[i]);
+      }
     }
     d3s_engine_set_listener(engine_, {ears_.x, ears_.y, pan_depth_}, {0, 0, -1}, {0, 1, 0});
     d3s_engine_set_propagation(engine_, propagation_delay_, propagation_delay_);
   }
 
   void after_update(const AudioFrame& f) override {
-    if (geometry_ && waiting_)
-      for (std::size_t i = 0; i < slots_.size(); ++i)
-        if (extra_[i].waiting) extra_[i].group = body_of(f.scene, slots_[i]);
     flush();
     d3s_engine_update(engine_, float(f.dt));
     updated_ = Clock::now();

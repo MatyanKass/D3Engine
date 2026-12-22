@@ -20,8 +20,10 @@ Nothing has to be set up. Colliders (not sensors) and the cell world become acou
 * a wall between the sound and the listener makes it quieter and duller; with a doorway or an edge
   nearby the sound comes around the corner;
 * every place echoes by its size, shape and material: open ground hardly, a room shortly, a cave long;
-* bodies that move (crates, doors, lifts) muffle too, but do not make the engine measure the rooms again;
-* a sound is not muffled by its own body, nor by the listener's.
+* things that move (crates, doors, lifts, whatever a script moves, scales or spawns) muffle too, but do not
+  make the engine measure the rooms again; what a script has left alone for a while is part of the level again;
+* a sound is not muffled by its own body or a parent's collider, nor by the listener's. One that has sunk up to
+  0.3 m into the ground or a wall (steps, hits) sounds from its surface.
 
 A 2D level has no depth, so the engine assumes one: shapes go through the whole depth, and the slice
 is closed in front and behind at `pan_depth + 1` m. How hard those two planes are follows the level:
@@ -46,14 +48,17 @@ measured on a dummy head instead: copy `sadie-d1-48k.bin` and its two licence fi
 
 Cost: rooms are computed on one or two worker threads while a device is open. A headless world
 (playtests, `kinex shot`) does no acoustics at all. Everything farther than about 120 m from the
-listener is left out. Moving things under 0.3 m are not heard as obstacles.
+listener is left out. Moving things under 0.3 m are not heard as obstacles. On the game thread a step costs
+about 0.3 ms per 1000 colliders. A change of the level itself is built there too: 2-9 ms for 3000 tiles;
+a 2048x2048 cell world of rubble takes up to 0.1 s, so there it is done every few seconds at most.
 
 Build it with `-DKINEX_WITH_D3SOUND=ON` and a checkout of MatyanKass/D3Sound in `external/D3Sound`
 (or `-DKINEX_D3SOUND_DIR=<its native folder>`).
 
 Differences from `mixer`: the head shadow and the delay between the ears come from a head model, so
 the balance left/right is not the equal-power pan below; the loudness by distance is the same law.
-Only positioned `sfx` sounds echo.
+Only positioned `sfx` sounds echo. `AudioSource.spatial` is read when the sound starts; `mixer` also follows a
+change while it plays.
 
 ## What you hear with `mixer`
 
