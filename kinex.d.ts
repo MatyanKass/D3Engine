@@ -1153,6 +1153,37 @@ type SceneCreateEntityParams = {
       /** shape kind. */
       shape?: "box" | "circle";
     } | null;
+    /** Collision shape for 3D physics. Without a RigidBody3D here or on a parent it is static; below a parent with one it is a part of that body. */
+    Collider3D?: {
+      /** heightfield: distance between samples. Units: m. Range: 0.0 .. 1000000.0. */
+      cell?: number;
+      /** heightfield: samples along x. Range: 0.0 .. 16384.0. Integer. */
+      columns?: number;
+      /** mass per volume (water 1000). Units: kg/m^3. Range: 0.0 .. 1000000000.0. */
+      density?: number;
+      /** Coulomb friction. Range: 0.0 .. 100.0. */
+      friction?: number;
+      /** box half extents. Units: m. Range: 0.0 .. 1000000.0. */
+      half?: [number, number, number];
+      /** along Y: capsule: half of the straight part; cylinder: half of the height. Units: m. Range: 0.0 .. 1000000.0. */
+      half_height?: number;
+      /** heightfield: columns * rows samples, z row by z row, centered. Units: m. Range: -1000000.0 .. 1000000.0. */
+      heights?: number[];
+      /** mesh: 3 per triangle, counter-clockwise from outside. Range: 0.0 .. 2147483647.0. */
+      indices?: number[];
+      /** hull: point cloud (at most 32 corners are kept); mesh: vertices. Units: m. */
+      points?: Array<[number, number, number]>;
+      /** sphere, capsule, cylinder radius. Units: m. Range: 0.0 .. 1000000.0. */
+      radius?: number;
+      /** bounciness (0 = none, 1 = perfect). Range: 0.0 .. 10.0. */
+      restitution?: number;
+      /** heightfield: samples along z. Range: 0.0 .. 16384.0. Integer. */
+      rows?: number;
+      /** trigger only: reports touches, no collision response. */
+      sensor?: boolean;
+      /** shape kind (mesh, heightfield: static or kinematic bodies only). */
+      shape?: "box" | "sphere" | "capsule" | "cylinder" | "hull" | "mesh" | "heightfield";
+    } | null;
     /** Glass for 2D light: refracts and disperses light. */
     Glass2D?: {
       /** Abbe number (lower = stronger dispersion). Range: 1.0 .. 200.0. */
@@ -1242,6 +1273,27 @@ type SceneCreateEntityParams = {
       /** initial linear velocity. Units: m/s. Range: -1000000.0 .. 1000000.0. */
       velocity?: [number, number];
     } | null;
+    /** 3D physics body. */
+    RigidBody3D?: {
+      /** angular velocity damping. Units: 1/s. Range: 0.0 .. 1000.0. */
+      angular_damping?: number;
+      /** initial angular velocity, world axes. Units: rad/s. Range: -1000.0 .. 1000.0. */
+      angular_velocity?: [number, number, number];
+      /** continuous collision against moving bodies too. */
+      bullet?: boolean;
+      /** never rotates. */
+      fixed_rotation?: boolean;
+      /** gravity multiplier. Range: -1000.0 .. 1000.0. */
+      gravity_scale?: number;
+      /** linear velocity damping. Units: 1/s. Range: 0.0 .. 1000.0. */
+      linear_damping?: number;
+      /** mass of the whole body; 0 = from the colliders' density. Units: kg. Range: 0.0 .. 1000000000.0. */
+      mass?: number;
+      /** body type. */
+      type?: "static" | "dynamic" | "kinematic";
+      /** initial velocity of the center of mass. Units: m/s. Range: -1000.0 .. 1000.0. */
+      velocity?: [number, number, number];
+    } | null;
     /** Luau behaviour script attached to the entity. */
     Script?: {
       /** project-relative .luau file. */
@@ -1283,6 +1335,15 @@ type SceneCreateEntityParams = {
       rot?: number;
       /** scale factors. Range: -1000000.0 .. 1000000.0. */
       scale?: [number, number];
+    } | null;
+    /** 3D position, rotation, scale relative to the parent. */
+    Transform3D?: {
+      /** position relative to parent (X right, Y up, right-handed). Units: m. Range: -1000000000.0 .. 1000000000.0. */
+      pos?: [number, number, number];
+      /** rotation, quaternion x, y, z, w (normalized on use). Range: -1000000.0 .. 1000000.0. */
+      rot?: [number, number, number, number];
+      /** scale factors along the entity's own axes. Range: -1000000.0 .. 1000000.0. */
+      scale?: [number, number, number];
     } | null;
     /** Clickable UI button (needs UiRect); scripts get kinex.UiClick(id, name). */
     UiButton?: {
@@ -1405,7 +1466,7 @@ type SceneGetResult = {
 
 /** Parameters of `scene.query`. */
 type SceneQueryParams = {
-  component?: "AudioListener" | "AudioSource" | "AudioZone" | "Camera2D" | "CellWorld2D" | "Collider2D" | "Glass2D" | "Light2D" | "LightMap2D" | "Mirror2D" | "RigidBody2D" | "Script" | "Sprite" | "Text" | "Transform2D" | "UiButton" | "UiLayout" | "UiPanel" | "UiRect" | "UiText";
+  component?: "AudioListener" | "AudioSource" | "AudioZone" | "Camera2D" | "CellWorld2D" | "Collider2D" | "Collider3D" | "Glass2D" | "Light2D" | "LightMap2D" | "Mirror2D" | "RigidBody2D" | "RigidBody3D" | "Script" | "Sprite" | "Text" | "Transform2D" | "Transform3D" | "UiButton" | "UiLayout" | "UiPanel" | "UiRect" | "UiText";
   /** default 1000. Range: 1 .. 10000. Integer. */
   limit?: number;
   name?: string;
@@ -1541,6 +1602,37 @@ type SceneSetParams = {
       /** shape kind. */
       shape?: "box" | "circle";
     } | null;
+    /** Collision shape for 3D physics. Without a RigidBody3D here or on a parent it is static; below a parent with one it is a part of that body. */
+    Collider3D?: {
+      /** heightfield: distance between samples. Units: m. Range: 0.0 .. 1000000.0. */
+      cell?: number;
+      /** heightfield: samples along x. Range: 0.0 .. 16384.0. Integer. */
+      columns?: number;
+      /** mass per volume (water 1000). Units: kg/m^3. Range: 0.0 .. 1000000000.0. */
+      density?: number;
+      /** Coulomb friction. Range: 0.0 .. 100.0. */
+      friction?: number;
+      /** box half extents. Units: m. Range: 0.0 .. 1000000.0. */
+      half?: [number, number, number];
+      /** along Y: capsule: half of the straight part; cylinder: half of the height. Units: m. Range: 0.0 .. 1000000.0. */
+      half_height?: number;
+      /** heightfield: columns * rows samples, z row by z row, centered. Units: m. Range: -1000000.0 .. 1000000.0. */
+      heights?: number[];
+      /** mesh: 3 per triangle, counter-clockwise from outside. Range: 0.0 .. 2147483647.0. */
+      indices?: number[];
+      /** hull: point cloud (at most 32 corners are kept); mesh: vertices. Units: m. */
+      points?: Array<[number, number, number]>;
+      /** sphere, capsule, cylinder radius. Units: m. Range: 0.0 .. 1000000.0. */
+      radius?: number;
+      /** bounciness (0 = none, 1 = perfect). Range: 0.0 .. 10.0. */
+      restitution?: number;
+      /** heightfield: samples along z. Range: 0.0 .. 16384.0. Integer. */
+      rows?: number;
+      /** trigger only: reports touches, no collision response. */
+      sensor?: boolean;
+      /** shape kind (mesh, heightfield: static or kinematic bodies only). */
+      shape?: "box" | "sphere" | "capsule" | "cylinder" | "hull" | "mesh" | "heightfield";
+    } | null;
     /** Glass for 2D light: refracts and disperses light. */
     Glass2D?: {
       /** Abbe number (lower = stronger dispersion). Range: 1.0 .. 200.0. */
@@ -1630,6 +1722,27 @@ type SceneSetParams = {
       /** initial linear velocity. Units: m/s. Range: -1000000.0 .. 1000000.0. */
       velocity?: [number, number];
     } | null;
+    /** 3D physics body. */
+    RigidBody3D?: {
+      /** angular velocity damping. Units: 1/s. Range: 0.0 .. 1000.0. */
+      angular_damping?: number;
+      /** initial angular velocity, world axes. Units: rad/s. Range: -1000.0 .. 1000.0. */
+      angular_velocity?: [number, number, number];
+      /** continuous collision against moving bodies too. */
+      bullet?: boolean;
+      /** never rotates. */
+      fixed_rotation?: boolean;
+      /** gravity multiplier. Range: -1000.0 .. 1000.0. */
+      gravity_scale?: number;
+      /** linear velocity damping. Units: 1/s. Range: 0.0 .. 1000.0. */
+      linear_damping?: number;
+      /** mass of the whole body; 0 = from the colliders' density. Units: kg. Range: 0.0 .. 1000000000.0. */
+      mass?: number;
+      /** body type. */
+      type?: "static" | "dynamic" | "kinematic";
+      /** initial velocity of the center of mass. Units: m/s. Range: -1000.0 .. 1000.0. */
+      velocity?: [number, number, number];
+    } | null;
     /** Luau behaviour script attached to the entity. */
     Script?: {
       /** project-relative .luau file. */
@@ -1671,6 +1784,15 @@ type SceneSetParams = {
       rot?: number;
       /** scale factors. Range: -1000000.0 .. 1000000.0. */
       scale?: [number, number];
+    } | null;
+    /** 3D position, rotation, scale relative to the parent. */
+    Transform3D?: {
+      /** position relative to parent (X right, Y up, right-handed). Units: m. Range: -1000000000.0 .. 1000000000.0. */
+      pos?: [number, number, number];
+      /** rotation, quaternion x, y, z, w (normalized on use). Range: -1000000.0 .. 1000000.0. */
+      rot?: [number, number, number, number];
+      /** scale factors along the entity's own axes. Range: -1000000.0 .. 1000000.0. */
+      scale?: [number, number, number];
     } | null;
     /** Clickable UI button (needs UiRect); scripts get kinex.UiClick(id, name). */
     UiButton?: {

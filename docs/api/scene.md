@@ -78,6 +78,21 @@ Create an entity (optionally under a parent, with components). Positions are met
 | `components.Collider2D.restitution` | number |  | 0.0 .. 10.0 |  |  | bounciness (0 = none, 1 = perfect) |
 | `components.Collider2D.sensor` | boolean |  |  |  |  | trigger only: reports touches, no collision response |
 | `components.Collider2D.shape` | `"box"` \| `"circle"` |  |  |  |  | shape kind |
+| `components.Collider3D` | object or null |  |  |  |  | Collision shape for 3D physics. Without a RigidBody3D here or on a parent it is static; below a parent with one it is a part of that body. |
+| `components.Collider3D.cell` | number | m | 0.0 .. 1000000.0 |  |  | heightfield: distance between samples |
+| `components.Collider3D.columns` | integer |  | 0.0 .. 16384.0 |  |  | heightfield: samples along x |
+| `components.Collider3D.density` | number | kg/m^3 | 0.0 .. 1000000000.0 |  |  | mass per volume (water 1000) |
+| `components.Collider3D.friction` | number |  | 0.0 .. 100.0 |  |  | Coulomb friction |
+| `components.Collider3D.half` | number[3] | m | 0.0 .. 1000000.0 |  |  | box half extents |
+| `components.Collider3D.half_height` | number | m | 0.0 .. 1000000.0 |  |  | along Y: capsule: half of the straight part; cylinder: half of the height |
+| `components.Collider3D.heights` | number[] | m | -1000000.0 .. 1000000.0; at most 16384 items |  |  | heightfield: columns * rows samples, z row by z row, centered |
+| `components.Collider3D.indices` | integer[] |  | 0.0 .. 2147483647.0; at most 24576 items |  |  | mesh: 3 per triangle, counter-clockwise from outside |
+| `components.Collider3D.points` | array[] | m | at most 4096 items |  |  | hull: point cloud (at most 32 corners are kept); mesh: vertices |
+| `components.Collider3D.radius` | number | m | 0.0 .. 1000000.0 |  |  | sphere, capsule, cylinder radius |
+| `components.Collider3D.restitution` | number |  | 0.0 .. 10.0 |  |  | bounciness (0 = none, 1 = perfect) |
+| `components.Collider3D.rows` | integer |  | 0.0 .. 16384.0 |  |  | heightfield: samples along z |
+| `components.Collider3D.sensor` | boolean |  |  |  |  | trigger only: reports touches, no collision response |
+| `components.Collider3D.shape` | `"box"` \| `"sphere"` \| `"capsule"` \| `"cylinder"` \| `"hull"` \| `"mesh"` \| `"heightfield"` |  |  |  |  | shape kind (mesh, heightfield: static or kinematic bodies only) |
 | `components.Glass2D` | object or null |  |  |  |  | Glass for 2D light: refracts and disperses light. |
 | `components.Glass2D.abbe` | number |  | 1.0 .. 200.0 |  |  | Abbe number (lower = stronger dispersion) |
 | `components.Glass2D.albedo` | number[3] |  | 0.0 .. 1.0 |  |  | transmission tint (linear RGB) |
@@ -120,6 +135,16 @@ Create an entity (optionally under a parent, with components). Positions are met
 | `components.RigidBody2D.mass` | number | kg | 0.0 .. 1000000000.0 |  |  | mass |
 | `components.RigidBody2D.type` | `"static"` \| `"dynamic"` \| `"kinematic"` |  |  |  |  | body type |
 | `components.RigidBody2D.velocity` | number[2] | m/s | -1000000.0 .. 1000000.0 |  |  | initial linear velocity |
+| `components.RigidBody3D` | object or null |  |  |  |  | 3D physics body. |
+| `components.RigidBody3D.angular_damping` | number | 1/s | 0.0 .. 1000.0 |  |  | angular velocity damping |
+| `components.RigidBody3D.angular_velocity` | number[3] | rad/s | -1000.0 .. 1000.0 |  |  | initial angular velocity, world axes |
+| `components.RigidBody3D.bullet` | boolean |  |  |  |  | continuous collision against moving bodies too |
+| `components.RigidBody3D.fixed_rotation` | boolean |  |  |  |  | never rotates |
+| `components.RigidBody3D.gravity_scale` | number |  | -1000.0 .. 1000.0 |  |  | gravity multiplier |
+| `components.RigidBody3D.linear_damping` | number | 1/s | 0.0 .. 1000.0 |  |  | linear velocity damping |
+| `components.RigidBody3D.mass` | number | kg | 0.0 .. 1000000000.0 |  |  | mass of the whole body; 0 = from the colliders' density |
+| `components.RigidBody3D.type` | `"static"` \| `"dynamic"` \| `"kinematic"` |  |  |  |  | body type |
+| `components.RigidBody3D.velocity` | number[3] | m/s | -1000.0 .. 1000.0 |  |  | initial velocity of the center of mass |
 | `components.Script` | object or null |  |  |  |  | Luau behaviour script attached to the entity. |
 | `components.Script.file` | string |  | length 0 .. 1024 |  |  | project-relative .luau file |
 | `components.Sprite` | object or null |  |  |  |  | Textured quad. |
@@ -139,6 +164,10 @@ Create an entity (optionally under a parent, with components). Positions are met
 | `components.Transform2D.pos` | number[2] | m | -1000000000.0 .. 1000000000.0 |  |  | position relative to parent (X right, Y up) |
 | `components.Transform2D.rot` | number | rad | -1000000.0 .. 1000000.0 |  |  | rotation, counter-clockwise |
 | `components.Transform2D.scale` | number[2] |  | -1000000.0 .. 1000000.0 |  |  | scale factors |
+| `components.Transform3D` | object or null |  |  |  |  | 3D position, rotation, scale relative to the parent. |
+| `components.Transform3D.pos` | number[3] | m | -1000000000.0 .. 1000000000.0 |  |  | position relative to parent (X right, Y up, right-handed) |
+| `components.Transform3D.rot` | number[4] |  | -1000000.0 .. 1000000.0 |  |  | rotation, quaternion x, y, z, w (normalized on use) |
+| `components.Transform3D.scale` | number[3] |  | -1000000.0 .. 1000000.0 |  |  | scale factors along the entity's own axes |
 | `components.UiButton` | object or null |  |  |  |  | Clickable UI button (needs UiRect); scripts get kinex.UiClick(id, name). |
 | `components.UiButton.color` | number[4] |  | 0.0 .. 1000.0 |  |  | background RGBA (normal) |
 | `components.UiButton.disabled` | boolean |  |  |  |  | ignores clicks, drawn with disabled_color |
@@ -362,7 +391,7 @@ Find entities by name (case-insensitive substring), tag, component, parent or wo
 
 | Name | Type | Units | Range | Default | Required | Description |
 |---|---|---|---|---|---|---|
-| `component` | `"AudioListener"` \| `"AudioSource"` \| `"AudioZone"` \| `"Camera2D"` \| `"CellWorld2D"` \| `"Collider2D"` \| `"Glass2D"` \| `"Light2D"` \| `"LightMap2D"` \| `"Mirror2D"` \| `"RigidBody2D"` \| `"Script"` \| `"Sprite"` \| `"Text"` \| `"Transform2D"` \| `"UiButton"` \| `"UiLayout"` \| `"UiPanel"` \| `"UiRect"` \| `"UiText"` |  |  |  |  |  |
+| `component` | `"AudioListener"` \| `"AudioSource"` \| `"AudioZone"` \| `"Camera2D"` \| `"CellWorld2D"` \| `"Collider2D"` \| `"Collider3D"` \| `"Glass2D"` \| `"Light2D"` \| `"LightMap2D"` \| `"Mirror2D"` \| `"RigidBody2D"` \| `"RigidBody3D"` \| `"Script"` \| `"Sprite"` \| `"Text"` \| `"Transform2D"` \| `"Transform3D"` \| `"UiButton"` \| `"UiLayout"` \| `"UiPanel"` \| `"UiRect"` \| `"UiText"` |  |  |  |  |  |
 | `limit` | integer |  | 1 .. 10000 |  |  | default 1000 |
 | `name` | string |  | length 0 .. 256 |  |  |  |
 | `parent` | integer |  | 0 .. inf |  |  | direct children of; 0 = roots |
@@ -469,6 +498,21 @@ Change an entity: name, parent, tags, components. Component fields merge; a comp
 | `components.Collider2D.restitution` | number |  | 0.0 .. 10.0 |  |  | bounciness (0 = none, 1 = perfect) |
 | `components.Collider2D.sensor` | boolean |  |  |  |  | trigger only: reports touches, no collision response |
 | `components.Collider2D.shape` | `"box"` \| `"circle"` |  |  |  |  | shape kind |
+| `components.Collider3D` | object or null |  |  |  |  | Collision shape for 3D physics. Without a RigidBody3D here or on a parent it is static; below a parent with one it is a part of that body. |
+| `components.Collider3D.cell` | number | m | 0.0 .. 1000000.0 |  |  | heightfield: distance between samples |
+| `components.Collider3D.columns` | integer |  | 0.0 .. 16384.0 |  |  | heightfield: samples along x |
+| `components.Collider3D.density` | number | kg/m^3 | 0.0 .. 1000000000.0 |  |  | mass per volume (water 1000) |
+| `components.Collider3D.friction` | number |  | 0.0 .. 100.0 |  |  | Coulomb friction |
+| `components.Collider3D.half` | number[3] | m | 0.0 .. 1000000.0 |  |  | box half extents |
+| `components.Collider3D.half_height` | number | m | 0.0 .. 1000000.0 |  |  | along Y: capsule: half of the straight part; cylinder: half of the height |
+| `components.Collider3D.heights` | number[] | m | -1000000.0 .. 1000000.0; at most 16384 items |  |  | heightfield: columns * rows samples, z row by z row, centered |
+| `components.Collider3D.indices` | integer[] |  | 0.0 .. 2147483647.0; at most 24576 items |  |  | mesh: 3 per triangle, counter-clockwise from outside |
+| `components.Collider3D.points` | array[] | m | at most 4096 items |  |  | hull: point cloud (at most 32 corners are kept); mesh: vertices |
+| `components.Collider3D.radius` | number | m | 0.0 .. 1000000.0 |  |  | sphere, capsule, cylinder radius |
+| `components.Collider3D.restitution` | number |  | 0.0 .. 10.0 |  |  | bounciness (0 = none, 1 = perfect) |
+| `components.Collider3D.rows` | integer |  | 0.0 .. 16384.0 |  |  | heightfield: samples along z |
+| `components.Collider3D.sensor` | boolean |  |  |  |  | trigger only: reports touches, no collision response |
+| `components.Collider3D.shape` | `"box"` \| `"sphere"` \| `"capsule"` \| `"cylinder"` \| `"hull"` \| `"mesh"` \| `"heightfield"` |  |  |  |  | shape kind (mesh, heightfield: static or kinematic bodies only) |
 | `components.Glass2D` | object or null |  |  |  |  | Glass for 2D light: refracts and disperses light. |
 | `components.Glass2D.abbe` | number |  | 1.0 .. 200.0 |  |  | Abbe number (lower = stronger dispersion) |
 | `components.Glass2D.albedo` | number[3] |  | 0.0 .. 1.0 |  |  | transmission tint (linear RGB) |
@@ -511,6 +555,16 @@ Change an entity: name, parent, tags, components. Component fields merge; a comp
 | `components.RigidBody2D.mass` | number | kg | 0.0 .. 1000000000.0 |  |  | mass |
 | `components.RigidBody2D.type` | `"static"` \| `"dynamic"` \| `"kinematic"` |  |  |  |  | body type |
 | `components.RigidBody2D.velocity` | number[2] | m/s | -1000000.0 .. 1000000.0 |  |  | initial linear velocity |
+| `components.RigidBody3D` | object or null |  |  |  |  | 3D physics body. |
+| `components.RigidBody3D.angular_damping` | number | 1/s | 0.0 .. 1000.0 |  |  | angular velocity damping |
+| `components.RigidBody3D.angular_velocity` | number[3] | rad/s | -1000.0 .. 1000.0 |  |  | initial angular velocity, world axes |
+| `components.RigidBody3D.bullet` | boolean |  |  |  |  | continuous collision against moving bodies too |
+| `components.RigidBody3D.fixed_rotation` | boolean |  |  |  |  | never rotates |
+| `components.RigidBody3D.gravity_scale` | number |  | -1000.0 .. 1000.0 |  |  | gravity multiplier |
+| `components.RigidBody3D.linear_damping` | number | 1/s | 0.0 .. 1000.0 |  |  | linear velocity damping |
+| `components.RigidBody3D.mass` | number | kg | 0.0 .. 1000000000.0 |  |  | mass of the whole body; 0 = from the colliders' density |
+| `components.RigidBody3D.type` | `"static"` \| `"dynamic"` \| `"kinematic"` |  |  |  |  | body type |
+| `components.RigidBody3D.velocity` | number[3] | m/s | -1000.0 .. 1000.0 |  |  | initial velocity of the center of mass |
 | `components.Script` | object or null |  |  |  |  | Luau behaviour script attached to the entity. |
 | `components.Script.file` | string |  | length 0 .. 1024 |  |  | project-relative .luau file |
 | `components.Sprite` | object or null |  |  |  |  | Textured quad. |
@@ -530,6 +584,10 @@ Change an entity: name, parent, tags, components. Component fields merge; a comp
 | `components.Transform2D.pos` | number[2] | m | -1000000000.0 .. 1000000000.0 |  |  | position relative to parent (X right, Y up) |
 | `components.Transform2D.rot` | number | rad | -1000000.0 .. 1000000.0 |  |  | rotation, counter-clockwise |
 | `components.Transform2D.scale` | number[2] |  | -1000000.0 .. 1000000.0 |  |  | scale factors |
+| `components.Transform3D` | object or null |  |  |  |  | 3D position, rotation, scale relative to the parent. |
+| `components.Transform3D.pos` | number[3] | m | -1000000000.0 .. 1000000000.0 |  |  | position relative to parent (X right, Y up, right-handed) |
+| `components.Transform3D.rot` | number[4] |  | -1000000.0 .. 1000000.0 |  |  | rotation, quaternion x, y, z, w (normalized on use) |
+| `components.Transform3D.scale` | number[3] |  | -1000000.0 .. 1000000.0 |  |  | scale factors along the entity's own axes |
 | `components.UiButton` | object or null |  |  |  |  | Clickable UI button (needs UiRect); scripts get kinex.UiClick(id, name). |
 | `components.UiButton.color` | number[4] |  | 0.0 .. 1000.0 |  |  | background RGBA (normal) |
 | `components.UiButton.disabled` | boolean |  |  |  |  | ignores clicks, drawn with disabled_color |

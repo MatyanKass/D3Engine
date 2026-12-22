@@ -58,6 +58,9 @@ class Scene {
 
   // Transform composed through parents (entities without Transform2D are identity).
   Transform2D world_transform(EntityId id) const;
+  // The same for Transform3D (independent of the 2D one). rot is a unit quaternion. Scale is
+  // multiplied axis by axis: a turned child of an unevenly scaled parent is not sheared.
+  Transform3D world_transform3(EntityId id) const;
 
  private:
   void link_child(EntityId parent, EntityId child);

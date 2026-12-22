@@ -3653,6 +3653,139 @@
                   "null"
                 ]
               },
+              "Collider3D": {
+                "additionalProperties": false,
+                "description": "Collision shape for 3D physics. Without a RigidBody3D here or on a parent it is static; below a parent with one it is a part of that body.",
+                "properties": {
+                  "cell": {
+                    "description": "heightfield: distance between samples",
+                    "maximum": 1000000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "m"
+                  },
+                  "columns": {
+                    "description": "heightfield: samples along x",
+                    "maximum": 16384.0,
+                    "minimum": 0.0,
+                    "type": "integer"
+                  },
+                  "density": {
+                    "description": "mass per volume (water 1000)",
+                    "maximum": 1000000000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "kg/m^3"
+                  },
+                  "friction": {
+                    "description": "Coulomb friction",
+                    "maximum": 100.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  "half": {
+                    "description": "box half extents",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array",
+                    "x-units": "m"
+                  },
+                  "half_height": {
+                    "description": "along Y: capsule: half of the straight part; cylinder: half of the height",
+                    "maximum": 1000000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "m"
+                  },
+                  "heights": {
+                    "description": "heightfield: columns * rows samples, z row by z row, centered",
+                    "items": {
+                      "description": "value",
+                      "maximum": 1000000.0,
+                      "minimum": -1000000.0,
+                      "type": "number",
+                      "x-units": "m"
+                    },
+                    "maxItems": 16384,
+                    "type": "array",
+                    "x-units": "m"
+                  },
+                  "indices": {
+                    "description": "mesh: 3 per triangle, counter-clockwise from outside",
+                    "items": {
+                      "description": "index",
+                      "maximum": 2147483647.0,
+                      "minimum": 0.0,
+                      "type": "integer"
+                    },
+                    "maxItems": 24576,
+                    "type": "array"
+                  },
+                  "points": {
+                    "description": "hull: point cloud (at most 32 corners are kept); mesh: vertices",
+                    "items": {
+                      "description": "point",
+                      "items": {
+                        "maximum": 1000000.0,
+                        "minimum": -1000000.0,
+                        "type": "number"
+                      },
+                      "maxItems": 3,
+                      "minItems": 3,
+                      "type": "array",
+                      "x-units": "m"
+                    },
+                    "maxItems": 4096,
+                    "type": "array",
+                    "x-units": "m"
+                  },
+                  "radius": {
+                    "description": "sphere, capsule, cylinder radius",
+                    "maximum": 1000000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "m"
+                  },
+                  "restitution": {
+                    "description": "bounciness (0 = none, 1 = perfect)",
+                    "maximum": 10.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  "rows": {
+                    "description": "heightfield: samples along z",
+                    "maximum": 16384.0,
+                    "minimum": 0.0,
+                    "type": "integer"
+                  },
+                  "sensor": {
+                    "description": "trigger only: reports touches, no collision response",
+                    "type": "boolean"
+                  },
+                  "shape": {
+                    "description": "shape kind (mesh, heightfield: static or kinematic bodies only)",
+                    "enum": [
+                      "box",
+                      "sphere",
+                      "capsule",
+                      "cylinder",
+                      "hull",
+                      "mesh",
+                      "heightfield"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
               "Glass2D": {
                 "additionalProperties": false,
                 "description": "Glass for 2D light: refracts and disperses light.",
@@ -4004,6 +4137,84 @@
                   "null"
                 ]
               },
+              "RigidBody3D": {
+                "additionalProperties": false,
+                "description": "3D physics body.",
+                "properties": {
+                  "angular_damping": {
+                    "description": "angular velocity damping",
+                    "maximum": 1000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "1/s"
+                  },
+                  "angular_velocity": {
+                    "description": "initial angular velocity, world axes",
+                    "items": {
+                      "maximum": 1000.0,
+                      "minimum": -1000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array",
+                    "x-units": "rad/s"
+                  },
+                  "bullet": {
+                    "description": "continuous collision against moving bodies too",
+                    "type": "boolean"
+                  },
+                  "fixed_rotation": {
+                    "description": "never rotates",
+                    "type": "boolean"
+                  },
+                  "gravity_scale": {
+                    "description": "gravity multiplier",
+                    "maximum": 1000.0,
+                    "minimum": -1000.0,
+                    "type": "number"
+                  },
+                  "linear_damping": {
+                    "description": "linear velocity damping",
+                    "maximum": 1000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "1/s"
+                  },
+                  "mass": {
+                    "description": "mass of the whole body; 0 = from the colliders' density",
+                    "maximum": 1000000000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "kg"
+                  },
+                  "type": {
+                    "description": "body type",
+                    "enum": [
+                      "static",
+                      "dynamic",
+                      "kinematic"
+                    ],
+                    "type": "string"
+                  },
+                  "velocity": {
+                    "description": "initial velocity of the center of mass",
+                    "items": {
+                      "maximum": 1000.0,
+                      "minimum": -1000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array",
+                    "x-units": "m/s"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
               "Script": {
                 "additionalProperties": false,
                 "description": "Luau behaviour script attached to the entity.",
@@ -4158,6 +4369,50 @@
                     },
                     "maxItems": 2,
                     "minItems": 2,
+                    "type": "array"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "Transform3D": {
+                "additionalProperties": false,
+                "description": "3D position, rotation, scale relative to the parent.",
+                "properties": {
+                  "pos": {
+                    "description": "position relative to parent (X right, Y up, right-handed)",
+                    "items": {
+                      "maximum": 1000000000.0,
+                      "minimum": -1000000000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array",
+                    "x-units": "m"
+                  },
+                  "rot": {
+                    "description": "rotation, quaternion x, y, z, w (normalized on use)",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": -1000000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  },
+                  "scale": {
+                    "description": "scale factors along the entity's own axes",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": -1000000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
                     "type": "array"
                   }
                 },
@@ -4614,15 +4869,18 @@
               "Camera2D",
               "CellWorld2D",
               "Collider2D",
+              "Collider3D",
               "Glass2D",
               "Light2D",
               "LightMap2D",
               "Mirror2D",
               "RigidBody2D",
+              "RigidBody3D",
               "Script",
               "Sprite",
               "Text",
               "Transform2D",
+              "Transform3D",
               "UiButton",
               "UiLayout",
               "UiPanel",
@@ -5041,6 +5299,139 @@
                   "null"
                 ]
               },
+              "Collider3D": {
+                "additionalProperties": false,
+                "description": "Collision shape for 3D physics. Without a RigidBody3D here or on a parent it is static; below a parent with one it is a part of that body.",
+                "properties": {
+                  "cell": {
+                    "description": "heightfield: distance between samples",
+                    "maximum": 1000000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "m"
+                  },
+                  "columns": {
+                    "description": "heightfield: samples along x",
+                    "maximum": 16384.0,
+                    "minimum": 0.0,
+                    "type": "integer"
+                  },
+                  "density": {
+                    "description": "mass per volume (water 1000)",
+                    "maximum": 1000000000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "kg/m^3"
+                  },
+                  "friction": {
+                    "description": "Coulomb friction",
+                    "maximum": 100.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  "half": {
+                    "description": "box half extents",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array",
+                    "x-units": "m"
+                  },
+                  "half_height": {
+                    "description": "along Y: capsule: half of the straight part; cylinder: half of the height",
+                    "maximum": 1000000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "m"
+                  },
+                  "heights": {
+                    "description": "heightfield: columns * rows samples, z row by z row, centered",
+                    "items": {
+                      "description": "value",
+                      "maximum": 1000000.0,
+                      "minimum": -1000000.0,
+                      "type": "number",
+                      "x-units": "m"
+                    },
+                    "maxItems": 16384,
+                    "type": "array",
+                    "x-units": "m"
+                  },
+                  "indices": {
+                    "description": "mesh: 3 per triangle, counter-clockwise from outside",
+                    "items": {
+                      "description": "index",
+                      "maximum": 2147483647.0,
+                      "minimum": 0.0,
+                      "type": "integer"
+                    },
+                    "maxItems": 24576,
+                    "type": "array"
+                  },
+                  "points": {
+                    "description": "hull: point cloud (at most 32 corners are kept); mesh: vertices",
+                    "items": {
+                      "description": "point",
+                      "items": {
+                        "maximum": 1000000.0,
+                        "minimum": -1000000.0,
+                        "type": "number"
+                      },
+                      "maxItems": 3,
+                      "minItems": 3,
+                      "type": "array",
+                      "x-units": "m"
+                    },
+                    "maxItems": 4096,
+                    "type": "array",
+                    "x-units": "m"
+                  },
+                  "radius": {
+                    "description": "sphere, capsule, cylinder radius",
+                    "maximum": 1000000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "m"
+                  },
+                  "restitution": {
+                    "description": "bounciness (0 = none, 1 = perfect)",
+                    "maximum": 10.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  "rows": {
+                    "description": "heightfield: samples along z",
+                    "maximum": 16384.0,
+                    "minimum": 0.0,
+                    "type": "integer"
+                  },
+                  "sensor": {
+                    "description": "trigger only: reports touches, no collision response",
+                    "type": "boolean"
+                  },
+                  "shape": {
+                    "description": "shape kind (mesh, heightfield: static or kinematic bodies only)",
+                    "enum": [
+                      "box",
+                      "sphere",
+                      "capsule",
+                      "cylinder",
+                      "hull",
+                      "mesh",
+                      "heightfield"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
               "Glass2D": {
                 "additionalProperties": false,
                 "description": "Glass for 2D light: refracts and disperses light.",
@@ -5392,6 +5783,84 @@
                   "null"
                 ]
               },
+              "RigidBody3D": {
+                "additionalProperties": false,
+                "description": "3D physics body.",
+                "properties": {
+                  "angular_damping": {
+                    "description": "angular velocity damping",
+                    "maximum": 1000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "1/s"
+                  },
+                  "angular_velocity": {
+                    "description": "initial angular velocity, world axes",
+                    "items": {
+                      "maximum": 1000.0,
+                      "minimum": -1000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array",
+                    "x-units": "rad/s"
+                  },
+                  "bullet": {
+                    "description": "continuous collision against moving bodies too",
+                    "type": "boolean"
+                  },
+                  "fixed_rotation": {
+                    "description": "never rotates",
+                    "type": "boolean"
+                  },
+                  "gravity_scale": {
+                    "description": "gravity multiplier",
+                    "maximum": 1000.0,
+                    "minimum": -1000.0,
+                    "type": "number"
+                  },
+                  "linear_damping": {
+                    "description": "linear velocity damping",
+                    "maximum": 1000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "1/s"
+                  },
+                  "mass": {
+                    "description": "mass of the whole body; 0 = from the colliders' density",
+                    "maximum": 1000000000.0,
+                    "minimum": 0.0,
+                    "type": "number",
+                    "x-units": "kg"
+                  },
+                  "type": {
+                    "description": "body type",
+                    "enum": [
+                      "static",
+                      "dynamic",
+                      "kinematic"
+                    ],
+                    "type": "string"
+                  },
+                  "velocity": {
+                    "description": "initial velocity of the center of mass",
+                    "items": {
+                      "maximum": 1000.0,
+                      "minimum": -1000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array",
+                    "x-units": "m/s"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
               "Script": {
                 "additionalProperties": false,
                 "description": "Luau behaviour script attached to the entity.",
@@ -5546,6 +6015,50 @@
                     },
                     "maxItems": 2,
                     "minItems": 2,
+                    "type": "array"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "Transform3D": {
+                "additionalProperties": false,
+                "description": "3D position, rotation, scale relative to the parent.",
+                "properties": {
+                  "pos": {
+                    "description": "position relative to parent (X right, Y up, right-handed)",
+                    "items": {
+                      "maximum": 1000000000.0,
+                      "minimum": -1000000000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array",
+                    "x-units": "m"
+                  },
+                  "rot": {
+                    "description": "rotation, quaternion x, y, z, w (normalized on use)",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": -1000000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  },
+                  "scale": {
+                    "description": "scale factors along the entity's own axes",
+                    "items": {
+                      "maximum": 1000000.0,
+                      "minimum": -1000000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
                     "type": "array"
                   }
                 },

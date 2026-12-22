@@ -40,6 +40,11 @@ struct Entity {
   std::optional<AudioListener> audio_listener;
   std::optional<AudioZone> audio_zone;
 
+  // 3D physics (engine/physics3d).
+  std::optional<Transform3D> transform3;
+  std::optional<RigidBody3D> body3;
+  std::optional<Collider3D> collider3;
+
   bool has_tag(std::string_view tag) const;
 };
 

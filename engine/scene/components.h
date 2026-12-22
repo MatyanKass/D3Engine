@@ -1,4 +1,4 @@
-// Kinex (D3 Engine) — 2D components (plain data). Every field is described
+// Kinex (D3 Engine) — components (plain data; 2D, and 3D physics at the end). Every field is described
 // once in components.cpp (type, range, units, doc); JSON I/O, validation
 // schemas, the manifest and (later) the inspector/Luau are generated from that.
 // Units: meters, seconds, kilograms, radians. X right, Y up, layer = draw order.
@@ -234,6 +234,55 @@ struct AudioZone {
   vec2 half{5.0f, 5.0f};  // m
   float wet = 1.0f;       // send scale 0..2
 };
+
+// ---- 3D physics (engine/physics3d). Separate from the 2D components: an entity may have
+// either, 2D projects never see these. X right, Y up, right-handed. No 3D renderer yet.
+
+struct Transform3D {
+  vec3 pos{};                          // m, relative to parent
+  vec4 rot{0.0f, 0.0f, 0.0f, 1.0f};    // unit quaternion x, y, z, w (normalized on use)
+  vec3 scale{1.0f, 1.0f, 1.0f};        // along the entity's own axes
+  bool operator==(const Transform3D&) const = default;
+};
+
+struct RigidBody3D {
+  BodyType type = BodyType::Dynamic;
+  float mass = 0.0f;  // kg; 0 = from the density of the colliders
+  float gravity_scale = 1.0f;
+  float linear_damping = 0.0f;
+  float angular_damping = 0.0f;
+  bool fixed_rotation = false;
+  bool bullet = false;
+  vec3 velocity{};          // m/s, initial, of the center of mass
+  vec3 angular_velocity{};  // rad/s, initial, about the world axes
+  bool operator==(const RigidBody3D&) const = default;
+};
+
+enum class ColliderShape3 { Box, Sphere, Capsule, Cylinder, Hull, Mesh, HeightField };
+
+// Sizes are local; Transform3D.scale applies on top. Mesh and heightfield: static or
+// kinematic bodies only.
+struct Collider3D {
+  ColliderShape3 shape = ColliderShape3::Box;
+  vec3 half{0.5f, 0.5f, 0.5f};  // m, box half extents
+  float radius = 0.5f;          // m, sphere, capsule, cylinder
+  float half_height = 0.5f;     // m, capsule: of the straight part; cylinder: of the whole; along Y
+  float friction = 0.6f;
+  float restitution = 0.0f;
+  float density = 1000.0f;      // kg/m^3 (water: 1000)
+  bool sensor = false;
+  std::vector<vec3> points;     // m, hull: the cloud; mesh: the vertices
+  std::vector<int> indices;     // mesh: 3 per triangle, counter-clockwise from outside
+  std::vector<float> heights;   // m, heightfield: columns * rows samples, row (z) by row, centered
+  int columns = 0, rows = 0;    // heightfield: samples along x and z
+  float cell = 1.0f;            // m, heightfield: between samples
+  bool operator==(const Collider3D&) const = default;
+};
+
+// Limits that keep an entity file below its 1 MB (scene/serialize_json.cpp).
+inline constexpr std::size_t kMaxPoints3D = 4096;
+inline constexpr std::size_t kMaxIndices3D = 3 * 8192;
+inline constexpr std::size_t kMaxHeights3D = 16384;
 
 // Component names as used in JSON / commands, sorted.
 const std::vector<std::string>& component_names();

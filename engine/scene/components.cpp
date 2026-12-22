@@ -191,6 +191,59 @@ class Builder {
         static_cast<C*>(p)->*m = std::move(pts);
         return true;
       };
+    } else if constexpr (std::is_same_v<T, std::vector<vec3>>) {
+      fd.schema = json{{"type", "array"},
+                       {"items", vec_schema(3, "point", units, mn, mx)},
+                       {"maxItems", kMaxPoints3D},
+                       {"description", doc}};
+      if (units) fd.schema["x-units"] = units;
+      fd.get = [m](const void* p) {
+        json arr = json::array();
+        for (const vec3& v : static_cast<const C*>(p)->*m)
+          arr.push_back(json::array({float_json(v.x), float_json(v.y), float_json(v.z)}));
+        return arr;
+      };
+      fd.set = [m](void* p, const json& j, std::string& err) {
+        std::vector<vec3> pts;
+        pts.reserve(j.size());
+        for (const auto& item : j) {
+          vec3 v;
+          if (!to_float(item[0], v.x, err) || !to_float(item[1], v.y, err) || !to_float(item[2], v.z, err)) return false;
+          pts.push_back(v);
+        }
+        static_cast<C*>(p)->*m = std::move(pts);
+        return true;
+      };
+    } else if constexpr (std::is_same_v<T, std::vector<float>>) {
+      fd.schema = json{{"type", "array"},
+                       {"items", number_schema("value", units, mn, mx)},
+                       {"maxItems", kMaxHeights3D},
+                       {"description", doc}};
+      if (units) fd.schema["x-units"] = units;
+      fd.get = [m](const void* p) {
+        json arr = json::array();
+        for (float v : static_cast<const C*>(p)->*m) arr.push_back(float_json(v));
+        return arr;
+      };
+      fd.set = [m](void* p, const json& j, std::string& err) {
+        std::vector<float> vals(j.size());
+        for (std::size_t i = 0; i < vals.size(); ++i)
+          if (!to_float(j[i], vals[i], err)) return false;
+        static_cast<C*>(p)->*m = std::move(vals);
+        return true;
+      };
+    } else if constexpr (std::is_same_v<T, std::vector<int>>) {
+      json item = number_schema("index", nullptr, mn ? mn : 0.0, mx ? mx : 2147483647.0);
+      item["type"] = "integer";
+      fd.schema = json{{"type", "array"}, {"items", item}, {"maxItems", kMaxIndices3D}, {"description", doc}};
+      fd.get = [m](const void* p) { return json(static_cast<const C*>(p)->*m); };
+      fd.set = [m](void* p, const json& j, std::string&) {
+        std::vector<int> vals;
+        vals.reserve(j.size());
+        for (const auto& v : j) vals.push_back(static_cast<int>(v.get<double>()));
+        static_cast<C*>(p)->*m = std::move(vals);
+        return true;
+      };
     } else {
       static_assert(sizeof(T) == 0, "unsupported component field type");
     }
@@ -437,6 +490,52 @@ std::vector<ComponentType> build_types() {
                   .e(&UiText::align, "align", "horizontal alignment in the rect", aligns)
                   .e(&UiText::valign, "valign", "vertical alignment in the rect", valigns)
                   .f(&UiText::wrap, "wrap", "wrap lines at the rect width")
+                  .done());
+  // ---- 3D physics (engine/physics3d) ----
+  v.push_back(Builder<Collider3D>("Collider3D",
+                                  "Collision shape for 3D physics. Without a RigidBody3D here or on a parent it is "
+                                  "static; below a parent with one it is a part of that body.",
+                                  &Entity::collider3)
+                  .e(&Collider3D::shape, "shape", "shape kind (mesh, heightfield: static or kinematic bodies only)",
+                     {{"box", ColliderShape3::Box}, {"sphere", ColliderShape3::Sphere},
+                      {"capsule", ColliderShape3::Capsule}, {"cylinder", ColliderShape3::Cylinder},
+                      {"hull", ColliderShape3::Hull}, {"mesh", ColliderShape3::Mesh},
+                      {"heightfield", ColliderShape3::HeightField}})
+                  .f(&Collider3D::half, "half", "box half extents", "m", 0.0, 1e6)
+                  .f(&Collider3D::radius, "radius", "sphere, capsule, cylinder radius", "m", 0.0, 1e6)
+                  .f(&Collider3D::half_height, "half_height",
+                     "along Y: capsule: half of the straight part; cylinder: half of the height", "m", 0.0, 1e6)
+                  .f(&Collider3D::friction, "friction", "Coulomb friction", nullptr, 0.0, 100.0)
+                  .f(&Collider3D::restitution, "restitution", "bounciness (0 = none, 1 = perfect)", nullptr, 0.0, 10.0)
+                  .f(&Collider3D::density, "density", "mass per volume (water 1000)", "kg/m^3", 0.0, 1e9)
+                  .f(&Collider3D::sensor, "sensor", "trigger only: reports touches, no collision response")
+                  .f(&Collider3D::points, "points", "hull: point cloud (at most 32 corners are kept); mesh: vertices",
+                     "m", -1e6, 1e6)
+                  .f(&Collider3D::indices, "indices", "mesh: 3 per triangle, counter-clockwise from outside")
+                  .f(&Collider3D::heights, "heights", "heightfield: columns * rows samples, z row by z row, centered",
+                     "m", -1e6, 1e6)
+                  .f(&Collider3D::columns, "columns", "heightfield: samples along x", nullptr, 0.0, 16384.0)
+                  .f(&Collider3D::rows, "rows", "heightfield: samples along z", nullptr, 0.0, 16384.0)
+                  .f(&Collider3D::cell, "cell", "heightfield: distance between samples", "m", 0.0, 1e6)
+                  .done());
+  v.push_back(Builder<RigidBody3D>("RigidBody3D", "3D physics body.", &Entity::body3)
+                  .e(&RigidBody3D::type, "type", "body type",
+                     {{"static", BodyType::Static}, {"dynamic", BodyType::Dynamic}, {"kinematic", BodyType::Kinematic}})
+                  .f(&RigidBody3D::mass, "mass", "mass of the whole body; 0 = from the colliders' density", "kg", 0.0, 1e9)
+                  .f(&RigidBody3D::gravity_scale, "gravity_scale", "gravity multiplier", nullptr, -1e3, 1e3)
+                  .f(&RigidBody3D::linear_damping, "linear_damping", "linear velocity damping", "1/s", 0.0, 1e3)
+                  .f(&RigidBody3D::angular_damping, "angular_damping", "angular velocity damping", "1/s", 0.0, 1e3)
+                  .f(&RigidBody3D::fixed_rotation, "fixed_rotation", "never rotates")
+                  .f(&RigidBody3D::bullet, "bullet", "continuous collision against moving bodies too")
+                  .f(&RigidBody3D::velocity, "velocity", "initial velocity of the center of mass", "m/s", -1e3, 1e3)
+                  .f(&RigidBody3D::angular_velocity, "angular_velocity", "initial angular velocity, world axes", "rad/s",
+                     -1e3, 1e3)
+                  .done());
+  v.push_back(Builder<Transform3D>("Transform3D", "3D position, rotation, scale relative to the parent.",
+                                   &Entity::transform3)
+                  .f(&Transform3D::pos, "pos", "position relative to parent (X right, Y up, right-handed)", "m", -1e9, 1e9)
+                  .f(&Transform3D::rot, "rot", "rotation, quaternion x, y, z, w (normalized on use)", nullptr, -1e6, 1e6)
+                  .f(&Transform3D::scale, "scale", "scale factors along the entity's own axes", nullptr, -1e6, 1e6)
                   .done());
   std::sort(v.begin(), v.end(), [](const ComponentType& a, const ComponentType& b) { return a.name < b.name; });
   return v;  // sorted by name

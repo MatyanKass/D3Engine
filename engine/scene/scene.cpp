@@ -4,6 +4,7 @@
 #include <string>
 
 #include "core/detmath.h"
+#include "core/quat.h"
 
 namespace d3 {
 
@@ -207,6 +208,21 @@ Transform2D Scene::world_transform(EntityId id) const {
     w.rot += l.rot;
     w.scale = {w.scale.x * l.scale.x, w.scale.y * l.scale.y};
     w.layer = l.layer;
+  }
+  return w;
+}
+
+Transform3D Scene::world_transform3(EntityId id) const {
+  std::vector<const Entity*> chain;
+  for (const Entity* e = find(id); e && chain.size() <= entities_.size(); e = find(e->parent)) chain.push_back(e);
+  Transform3D w;
+  for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
+    if (!(*it)->transform3) continue;
+    const Transform3D& l = *(*it)->transform3;
+    const vec3 d = quat_rotate(w.rot, {w.scale.x * l.pos.x, w.scale.y * l.pos.y, w.scale.z * l.pos.z});
+    w.pos = {w.pos.x + d.x, w.pos.y + d.y, w.pos.z + d.z};
+    w.rot = quat_normalize(quat_mul(w.rot, l.rot));
+    w.scale = {w.scale.x * l.scale.x, w.scale.y * l.scale.y, w.scale.z * l.scale.z};
   }
   return w;
 }
