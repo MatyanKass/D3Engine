@@ -6,6 +6,7 @@ callable from JavaScript (`kinex.project.<name>(params)` or `kinex.call("project
 - [`project.create`](#projectcreate)
 - [`project.open`](#projectopen)
 - [`project.save`](#projectsave)
+- [`project.set_audio_backend`](#projectset_audio_backend)
 - [`project.set_physics_backend`](#projectset_physics_backend)
 - [`project.sync_files`](#projectsync_files)
 
@@ -158,6 +159,56 @@ const r = kinex.project.save({});
 ```lua
 -- Luau
 local r = kinex.project.save({})
+```
+
+<a id="projectset_audio_backend"></a>
+
+## `project.set_audio_backend`
+
+Choose the sound backend of the open project (see audio.backends for the list). The running simulation restarts with it; sounds that were playing stop. Saved by project.save.
+
+- Effects: `project.write`
+- Undoable: yes (`journal.undo`)
+- From scripts: no, project.* would replace the running world (NotAllowedFromScript)
+
+### Parameters
+
+| Name | Type | Units | Range | Default | Required | Description |
+|---|---|---|---|---|---|---|
+| `backend` | string |  | length 1 .. 64 |  | yes | backend name, e.g. mixer or d3sound |
+
+### Result
+
+| Name | Type | Units | Range | Default | Required | Description |
+|---|---|---|---|---|---|---|
+| `backend` | string |  |  |  |  |  |
+| `previous` | string |  |  |  |  |  |
+
+### Errors
+
+- `InvalidParams`: the parameters do not match the schema (the message names the exact field).
+- `NoProject`
+- `NoProjectRoot`
+- `AlreadyExists`
+- `IoError`
+- `PathOutsideProject`
+- `ProjectLoadError`
+- `SceneLoadError`
+- `SyncFailed`
+- `NotAllowedFromScript` when called from a script.
+
+The codes listed per group are the ones its commands use; the error text explains the case.
+
+### Example
+
+```js
+// JavaScript
+const r = kinex.project.set_audio_backend({ backend: "Crate" });
+```
+
+```lua
+-- Luau
+local r = kinex.project.set_audio_backend({ backend = "Crate" })
 ```
 
 <a id="projectset_physics_backend"></a>

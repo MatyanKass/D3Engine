@@ -122,6 +122,8 @@ Create an entity (optionally under a parent, with components). Positions are met
 | `components.RigidBody2D.velocity` | number[2] | m/s | -1000000.0 .. 1000000.0 |  |  | initial linear velocity |
 | `components.Script` | object or null |  |  |  |  | Luau behaviour script attached to the entity. |
 | `components.Script.file` | string |  | length 0 .. 1024 |  |  | project-relative .luau file |
+| `components.SoundMaterial` | object or null |  |  |  |  | What this shape and its children sound like as walls: echo and muffling (audio backend d3sound). |
+| `components.SoundMaterial.surface` | `"concrete"` \| `"stone"` \| `"brick"` \| `"plaster"` \| `"wood"` \| `"glass"` \| `"metal"` \| `"tile"` \| `"ice"` \| `"earth"` \| `"sand"` \| `"snow"` \| `"carpet"` \| `"curtain"` \| `"foam"` \| `"plant"` |  |  |  |  | what it is made of |
 | `components.Sprite` | object or null |  |  |  |  | Textured quad. |
 | `components.Sprite.image` | string |  | length 0 .. 1024 |  |  | project-relative image path |
 | `components.Sprite.size` | number[2] | m | 0.0 .. 1000000.0 |  |  | size in the world |
@@ -362,7 +364,7 @@ Find entities by name (case-insensitive substring), tag, component, parent or wo
 
 | Name | Type | Units | Range | Default | Required | Description |
 |---|---|---|---|---|---|---|
-| `component` | `"AudioListener"` \| `"AudioSource"` \| `"AudioZone"` \| `"Camera2D"` \| `"CellWorld2D"` \| `"Collider2D"` \| `"Glass2D"` \| `"Light2D"` \| `"LightMap2D"` \| `"Mirror2D"` \| `"RigidBody2D"` \| `"Script"` \| `"Sprite"` \| `"Text"` \| `"Transform2D"` \| `"UiButton"` \| `"UiLayout"` \| `"UiPanel"` \| `"UiRect"` \| `"UiText"` |  |  |  |  |  |
+| `component` | `"AudioListener"` \| `"AudioSource"` \| `"AudioZone"` \| `"Camera2D"` \| `"CellWorld2D"` \| `"Collider2D"` \| `"Glass2D"` \| `"Light2D"` \| `"LightMap2D"` \| `"Mirror2D"` \| `"RigidBody2D"` \| `"Script"` \| `"SoundMaterial"` \| `"Sprite"` \| `"Text"` \| `"Transform2D"` \| `"UiButton"` \| `"UiLayout"` \| `"UiPanel"` \| `"UiRect"` \| `"UiText"` |  |  |  |  |  |
 | `limit` | integer |  | 1 .. 10000 |  |  | default 1000 |
 | `name` | string |  | length 0 .. 256 |  |  |  |
 | `parent` | integer |  | 0 .. inf |  |  | direct children of; 0 = roots |
@@ -513,6 +515,8 @@ Change an entity: name, parent, tags, components. Component fields merge; a comp
 | `components.RigidBody2D.velocity` | number[2] | m/s | -1000000.0 .. 1000000.0 |  |  | initial linear velocity |
 | `components.Script` | object or null |  |  |  |  | Luau behaviour script attached to the entity. |
 | `components.Script.file` | string |  | length 0 .. 1024 |  |  | project-relative .luau file |
+| `components.SoundMaterial` | object or null |  |  |  |  | What this shape and its children sound like as walls: echo and muffling (audio backend d3sound). |
+| `components.SoundMaterial.surface` | `"concrete"` \| `"stone"` \| `"brick"` \| `"plaster"` \| `"wood"` \| `"glass"` \| `"metal"` \| `"tile"` \| `"ice"` \| `"earth"` \| `"sand"` \| `"snow"` \| `"carpet"` \| `"curtain"` \| `"foam"` \| `"plant"` |  |  |  |  | what it is made of |
 | `components.Sprite` | object or null |  |  |  |  | Textured quad. |
 | `components.Sprite.image` | string |  | length 0 .. 1024 |  |  | project-relative image path |
 | `components.Sprite.size` | number[2] | m | 0.0 .. 1000000.0 |  |  | size in the world |

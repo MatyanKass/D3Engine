@@ -25,6 +25,16 @@ interface KinexCommandError extends Error {
   code: string;
 }
 
+/** Parameters of `audio.backends`. */
+type AudioBackendsParams = Record<string, unknown>;
+/** Result of `audio.backends`. */
+type AudioBackendsResult = {
+  available: any[];
+  backend: string;
+  default: string;
+  project_backend: string;
+};
+
 /** Parameters of `audio.list_voices`. */
 type AudioListVoicesParams = Record<string, unknown>;
 /** Result of `audio.list_voices`. */
@@ -937,6 +947,17 @@ type ProjectSaveResult = {
   entities: number;
 };
 
+/** Parameters of `project.set_audio_backend`. */
+type ProjectSetAudioBackendParams = {
+  /** backend name, e.g. mixer or d3sound. */
+  backend: string;
+};
+/** Result of `project.set_audio_backend`. */
+type ProjectSetAudioBackendResult = {
+  backend: string;
+  previous: string;
+};
+
 /** Parameters of `project.set_physics_backend`. */
 type ProjectSetPhysicsBackendParams = {
   /** backend name, e.g. box2d or d3physics. */
@@ -1247,6 +1268,11 @@ type SceneCreateEntityParams = {
       /** project-relative .luau file. */
       file?: string;
     } | null;
+    /** What this shape and its children sound like as walls: echo and muffling (audio backend d3sound). */
+    SoundMaterial?: {
+      /** what it is made of. */
+      surface?: "concrete" | "stone" | "brick" | "plaster" | "wood" | "glass" | "metal" | "tile" | "ice" | "earth" | "sand" | "snow" | "carpet" | "curtain" | "foam" | "plant";
+    } | null;
     /** Textured quad. */
     Sprite?: {
       /** project-relative image path. */
@@ -1405,7 +1431,7 @@ type SceneGetResult = {
 
 /** Parameters of `scene.query`. */
 type SceneQueryParams = {
-  component?: "AudioListener" | "AudioSource" | "AudioZone" | "Camera2D" | "CellWorld2D" | "Collider2D" | "Glass2D" | "Light2D" | "LightMap2D" | "Mirror2D" | "RigidBody2D" | "Script" | "Sprite" | "Text" | "Transform2D" | "UiButton" | "UiLayout" | "UiPanel" | "UiRect" | "UiText";
+  component?: "AudioListener" | "AudioSource" | "AudioZone" | "Camera2D" | "CellWorld2D" | "Collider2D" | "Glass2D" | "Light2D" | "LightMap2D" | "Mirror2D" | "RigidBody2D" | "Script" | "SoundMaterial" | "Sprite" | "Text" | "Transform2D" | "UiButton" | "UiLayout" | "UiPanel" | "UiRect" | "UiText";
   /** default 1000. Range: 1 .. 10000. Integer. */
   limit?: number;
   name?: string;
@@ -1634,6 +1660,11 @@ type SceneSetParams = {
     Script?: {
       /** project-relative .luau file. */
       file?: string;
+    } | null;
+    /** What this shape and its children sound like as walls: echo and muffling (audio backend d3sound). */
+    SoundMaterial?: {
+      /** what it is made of. */
+      surface?: "concrete" | "stone" | "brick" | "plaster" | "wood" | "glass" | "metal" | "tile" | "ice" | "earth" | "sand" | "snow" | "carpet" | "curtain" | "foam" | "plant";
     } | null;
     /** Textured quad. */
     Sprite?: {
@@ -1919,6 +1950,7 @@ type UiMeasureTextResult = Record<string, any>;
 
 /** Every command: name -> parameter and result types (for `kinex.call`). */
 interface KinexCommands {
+  "audio.backends": { params: AudioBackendsParams; result: AudioBackendsResult };
   "audio.list_voices": { params: AudioListVoicesParams; result: AudioListVoicesResult };
   "audio.play": { params: AudioPlayParams; result: AudioPlayResult };
   "audio.play_at": { params: AudioPlayAtParams; result: AudioPlayAtResult };
@@ -1985,6 +2017,7 @@ interface KinexCommands {
   "project.create": { params: ProjectCreateParams; result: ProjectCreateResult };
   "project.open": { params: ProjectOpenParams; result: ProjectOpenResult };
   "project.save": { params: ProjectSaveParams; result: ProjectSaveResult };
+  "project.set_audio_backend": { params: ProjectSetAudioBackendParams; result: ProjectSetAudioBackendResult };
   "project.set_physics_backend": { params: ProjectSetPhysicsBackendParams; result: ProjectSetPhysicsBackendResult };
   "project.sync_files": { params: ProjectSyncFilesParams; result: ProjectSyncFilesResult };
   "render.screenshot": { params: RenderScreenshotParams; result: RenderScreenshotResult };
@@ -2093,6 +2126,13 @@ declare namespace kinex {
   const Wheel: KinexSignal<[dx: number, dy: number]>;
   /** `audio.*` commands (docs/api/audio.md). */
   const audio: {
+    /**
+     * Sound backends of this build and the one in use: mixer (built in) and d3sound (walls muffle, places echo by their geometry). Switch with project.set_audio_backend.
+     *
+     * Effects: none (read-only). Undoable: no.
+     * @throws {KinexCommandError} see docs/api/audio.md
+     */
+    backends(params?: AudioBackendsParams): AudioBackendsResult;
     /**
      * Playing voices (id, clip, bus, entity, position, distance), buses and the room.
      *
@@ -2593,6 +2633,14 @@ declare namespace kinex {
      * @throws {KinexCommandError} see docs/api/project.md
      */
     save(params?: ProjectSaveParams): ProjectSaveResult;
+    /**
+     * Choose the sound backend of the open project (see audio.backends for the list). The running simulation restarts with it; sounds that were playing stop. Saved by project.save.
+     *
+     * Effects: project.write. Undoable: yes.
+     * @deprecated Not callable from scripts: project.* would replace the running world (NotAllowedFromScript).
+     * @throws {KinexCommandError} see docs/api/project.md
+     */
+    set_audio_backend(params: ProjectSetAudioBackendParams): ProjectSetAudioBackendResult;
     /**
      * Choose the 2D physics backend of the open project (see physics.info for the list). The running simulation restarts with the new backend; the scene is kept, live velocities are not. Saved by project.save.
      *

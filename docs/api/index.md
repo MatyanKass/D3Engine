@@ -6,7 +6,7 @@ out of date. The guide is [`docs/scripting.md`](../scripting.md); TypeScript/Jav
 
 | Group | Commands |
 |---|---|
-| [`audio`](audio.md) | `list_voices`, `play`, `play_at`, `set_bus_volume`, `set_reverb`, `set_volume`, `stop` |
+| [`audio`](audio.md) | `backends`, `list_voices`, `play`, `play_at`, `set_bus_volume`, `set_reverb`, `set_volume`, `stop` |
 | [`cells`](cells.md) | `build_preset`, `erase`, `fill`, `info`, `paint`, `paint_stroke`, `read`, `set_control`, `set_direction`, `set_focus`, `set_humidity`, `set_optimization`, `set_phases`, `set_pressure`, `set_slowness`, `set_temperature`, `stats`, `step` |
 | [`input`](input.md) | `action`, `bind`, `bindings`, `gamepad`, `inject`, `key`, `keys`, `mouse`, `record`, `state`, `touches` |
 | [`journal`](journal.md) | `read`, `redo`, `undo`, `why` |
@@ -15,7 +15,7 @@ out of date. The guide is [`docs/scripting.md`](../scripting.md); TypeScript/Jav
 | [`logs`](logs.md) | `read` |
 | [`physics`](physics.md) | `apply_impulse`, `explain`, `extras`, `extras_clear`, `get_gravity`, `info`, `joint_add`, `joint_remove`, `raycast`, `rope_add`, `rope_detach`, `set_gravity`, `soft_add`, `wind_set` |
 | [`playtest`](playtest.md) | `predict`, `reset`, `step` |
-| [`project`](project.md) | `create`, `open`, `save`, `set_physics_backend`, `sync_files` |
+| [`project`](project.md) | `create`, `open`, `save`, `set_audio_backend`, `set_physics_backend`, `sync_files` |
 | [`render`](render.md) | `screenshot` |
 | [`scene`](scene.md) | `create_entity`, `delete_entity`, `describe`, `get`, `query`, `set`, `set_lighting` |
 | [`splash`](splash.md) | `get`, `list`, `set` |

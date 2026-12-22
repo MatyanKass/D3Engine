@@ -59,6 +59,8 @@ endif()
 if(TARGET d3script AND TARGET d3audio)
   kinex_add_test(test_audio test_audio.cpp)
   target_link_libraries(test_audio PRIVATE d3audio d3script)
+  kinex_add_test(test_audio_backends test_audio_backends.cpp test_audio_d3sound.cpp)
+  target_link_libraries(test_audio_backends PRIVATE d3audio)
   # The D3 Physics -> audio bridge compiles against D3 Physics' headers when they are there.
   if(EXISTS ${KINEX_D3PHYSICS_DIR}/d3core/include/d3/core/bridge.h)
     kinex_add_test(test_audio_d3bridge test_audio_d3bridge.cpp)

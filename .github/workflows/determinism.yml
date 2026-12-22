@@ -1,5 +1,5 @@
 # Builds the engine without the renderer on Linux x64, Linux arm64 and Windows (MSVC)
-# and runs the tests.
+# and runs the tests. The Linux headless jobs are without D3 Sound, the others with it.
 # The point is spec 4.11: the simulation must be bit-identical across CPU
 # architectures. tests/test_physics.cpp and tests/test_script.cpp compare against
 # recorded hashes / reference bits, so a difference between the two jobs fails here.
@@ -30,8 +30,14 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: D3 Sound
+        uses: actions/checkout@v4
+        with:
+          repository: MatyanKass/D3Sound
+          ref: ccr-978e26df-uakla3
+          path: external/D3Sound
       - name: Configure
-        run: cmake -S . -B build -DKINEX_WITH_RENDER=OFF -DKINEX_WITH_SDL3=OFF
+        run: cmake -S . -B build -DKINEX_WITH_RENDER=OFF -DKINEX_WITH_SDL3=OFF -DKINEX_WITH_D3SOUND=ON
       - name: Build
         run: cmake --build build --config Release --parallel
       - name: Test
@@ -45,17 +51,29 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: true
+      - name: D3 Sound
+        uses: actions/checkout@v4
+        with:
+          repository: MatyanKass/D3Sound
+          ref: ccr-978e26df-uakla3
+          path: external/D3Sound
       - name: Tools
         run: >
           sudo apt-get update && sudo apt-get install -y ninja-build libvulkan-dev glslang-tools
           mesa-vulkan-drivers vulkan-validationlayers libx11-dev libxext-dev libxrandr-dev libxcursor-dev
           libxi-dev libxss-dev libxkbcommon-dev libwayland-dev wayland-protocols libasound2-dev libpulse-dev
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKINEX_WITH_D3SOUND=ON
       - name: Build
         run: cmake --build build
       - name: Test
         env:
           SDL_VIDEO_DRIVER: dummy
           SDL_AUDIO_DRIVER: dummy
-        run: ctest --test-dir build --output-on-failure --timeout 600
+        run: ctest --test-dir build --output-on-failure --timeout 600 -E gpu_time
+      # Its limit is for a graphics card; here a processor draws, so the result is only shown.
+      - name: Text drawing time (for information)
+        continue-on-error: true
+        env:
+          SDL_VIDEO_DRIVER: dummy
+        run: ctest --test-dir build --output-on-failure --timeout 600 -R gpu_time

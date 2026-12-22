@@ -31,6 +31,7 @@ add_library(d3engine STATIC
   cells/cell_sim.cpp
   cells/builtin_cells.cpp
   audio/audio_commands.cpp
+  audio/backends.cpp
   commands/builtin_layers.cpp
   commands/builtin_playtest.cpp
   script/script_common.cpp
@@ -199,7 +200,7 @@ endif()
 # Not simulation: compiled with /fp:precise (the deterministic offline render only
 # needs the same binary to give the same bits), no allocation on the audio thread.
 add_library(d3audio STATIC audio/dsp.cpp audio/fdn.cpp audio/output_stage.cpp audio/clip.cpp audio/mixer.cpp
-            audio/engine.cpp audio/stb_vorbis_impl.c)
+            audio/audio_core.cpp audio/engine.cpp audio/builtin_backends.cpp audio/stb_vorbis_impl.c)
 target_link_libraries(d3audio PUBLIC d3engine)
 target_include_directories(d3audio PRIVATE ${KINEX_STB_DIR})
 if(MSVC)
@@ -214,6 +215,17 @@ endif()
 if(KINEX_WITH_SDL3)
   target_link_libraries(d3audio PRIVATE SDL3::SDL3-static)
   target_compile_definitions(d3audio PRIVATE KINEX_AUDIO_SDL)
+endif()
+if(KINEX_WITH_D3SOUND)
+  # D3 Sound (MatyanKass/D3Sound, folder native/): a C11 library, target `d3sound`.
+  if(NOT EXISTS ${KINEX_D3SOUND_DIR}/include/d3sound/d3sound.h)
+    message(FATAL_ERROR "KINEX_D3SOUND_DIR='${KINEX_D3SOUND_DIR}' has no include/d3sound/d3sound.h (clone "
+                        "MatyanKass/D3Sound to external/D3Sound or pass -DKINEX_D3SOUND_DIR=<path to its native folder>)")
+  endif()
+  add_subdirectory(${KINEX_D3SOUND_DIR} ${CMAKE_BINARY_DIR}/_d3sound EXCLUDE_FROM_ALL)
+  target_sources(d3audio PRIVATE audio/acoustic_geometry.cpp audio/d3sound_audio.cpp)
+  target_link_libraries(d3audio PUBLIC d3sound)
+  target_compile_definitions(d3audio PUBLIC KINEX_HAS_D3SOUND)
 endif()
 
 if(KINEX_WITH_LUAU AND KINEX_WITH_RENDER)

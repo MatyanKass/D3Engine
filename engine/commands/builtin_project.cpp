@@ -3,6 +3,7 @@
 #include <set>
 #include <string>
 
+#include "audio/backends.h"
 #include "commands/builtin.h"
 #include "commands/journal.h"
 #include "commands/registry.h"
@@ -358,6 +359,48 @@ void register_project_commands(Registry& reg) {
       [set_backend](Context& ctx, const json& u) {
         if (Result r = need_session(ctx); !r.ok) return r;
         set_backend(ctx, u.value("previous", std::string()));
+        return Result::success();
+      }});
+
+  const auto set_audio = [](Context& ctx, const std::string& name) {
+    ctx.project->audio_backend = name;
+    ++ctx.scene_epoch;
+  };
+  reg.add(CommandDesc{
+      "project.set_audio_backend", "project",
+      "Choose the sound backend of the open project (see audio.backends for the list). The running simulation "
+      "restarts with it; sounds that were playing stop. Saved by project.save.",
+      json{{"type", "object"},
+           {"properties",
+            {{"backend", json{{"type", "string"},
+                              {"minLength", 1},
+                              {"maxLength", 64},
+                              {"description", "backend name, e.g. mixer or d3sound"}}}}},
+           {"required", {"backend"}},
+           {"additionalProperties", false}},
+      json::parse(R"({"type":"object","properties":{"backend":{"type":"string"},"previous":{"type":"string"}}})"),
+      {"project.write"}, true,
+      [set_audio](Context& ctx, const json& p) {
+        if (Result r = need_session(ctx); !r.ok) return r;
+        if (ctx.project->dir.empty()) return Result::failure("NoProject", "no project is open");
+        const std::string want = p["backend"].get<std::string>();
+        bool known = false;
+        std::string names;
+        for (const AudioBackendInfo& b : audio_backends()) {
+          known = known || b.name == want;
+          names += (names.empty() ? "" : ", ") + b.name;
+        }
+        if (!known)
+          return Result::failure("NotFound", "no audio backend '" + want + "' in this build (available: " +
+                                                 (names.empty() ? "none" : names) + ")");
+        const std::string previous = ctx.project->audio_backend;
+        set_audio(ctx, want);
+        ctx.undo_data = json{{"previous", previous}};
+        return Result::success(json{{"backend", want}, {"previous", previous.empty() ? kDefaultAudioBackend : previous}});
+      },
+      [set_audio](Context& ctx, const json& u) {
+        if (Result r = need_session(ctx); !r.ok) return r;
+        set_audio(ctx, u.value("previous", std::string()));
         return Result::success();
       }});
 }

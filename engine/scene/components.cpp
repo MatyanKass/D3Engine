@@ -368,6 +368,20 @@ std::vector<ComponentType> build_types() {
   v.push_back(Builder<Script>("Script", "Luau behaviour script attached to the entity.", &Entity::script)
                   .f(&Script::file, "file", "project-relative .luau file")
                   .done());
+  v.push_back(Builder<SoundMaterial>("SoundMaterial",
+                                     "What this shape and its children sound like as walls: echo and muffling "
+                                     "(audio backend d3sound).",
+                                     &Entity::sound_material)
+                  .e(&SoundMaterial::surface, "surface", "what it is made of",
+                     {{"concrete", SoundSurface::Concrete}, {"stone", SoundSurface::Stone},
+                      {"brick", SoundSurface::Brick}, {"plaster", SoundSurface::Plaster},
+                      {"wood", SoundSurface::Wood}, {"glass", SoundSurface::Glass},
+                      {"metal", SoundSurface::Metal}, {"tile", SoundSurface::Tile},
+                      {"ice", SoundSurface::Ice}, {"earth", SoundSurface::Earth},
+                      {"sand", SoundSurface::Sand}, {"snow", SoundSurface::Snow},
+                      {"carpet", SoundSurface::Carpet}, {"curtain", SoundSurface::Curtain},
+                      {"foam", SoundSurface::Foam}, {"plant", SoundSurface::Plant}})
+                  .done());
   v.push_back(Builder<Sprite>("Sprite", "Textured quad.", &Entity::sprite)
                   .f(&Sprite::image, "image", "project-relative image path")
                   .f(&Sprite::tint, "tint", "RGBA multiplier (linear)", nullptr, 0.0, 1e3)

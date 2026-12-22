@@ -1,6 +1,34 @@
 {
   "commands": [
     {
+      "doc": "Sound backends of this build and the one in use: mixer (built in) and d3sound (walls muffle, places echo by their geometry). Switch with project.set_audio_backend.",
+      "effects": [],
+      "group": "audio",
+      "name": "audio.backends",
+      "params": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "available": {
+            "type": "array"
+          },
+          "backend": {
+            "type": "string"
+          },
+          "default": {
+            "type": "string"
+          },
+          "project_backend": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": false
+    },
+    {
       "doc": "Playing voices (id, clip, bus, entity, position, distance), buses and the room.",
       "effects": [],
       "group": "audio",
@@ -2996,6 +3024,41 @@
       "undoable": false
     },
     {
+      "doc": "Choose the sound backend of the open project (see audio.backends for the list). The running simulation restarts with it; sounds that were playing stop. Saved by project.save.",
+      "effects": [
+        "project.write"
+      ],
+      "group": "project",
+      "name": "project.set_audio_backend",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "backend": {
+            "description": "backend name, e.g. mixer or d3sound",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "backend"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "backend": {
+            "type": "string"
+          },
+          "previous": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "undoable": true
+    },
+    {
       "doc": "Choose the 2D physics backend of the open project (see physics.info for the list). The running simulation restarts with the new backend; the scene is kept, live velocities are not. Saved by project.save.",
       "effects": [
         "project.write"
@@ -4019,6 +4082,38 @@
                   "null"
                 ]
               },
+              "SoundMaterial": {
+                "additionalProperties": false,
+                "description": "What this shape and its children sound like as walls: echo and muffling (audio backend d3sound).",
+                "properties": {
+                  "surface": {
+                    "description": "what it is made of",
+                    "enum": [
+                      "concrete",
+                      "stone",
+                      "brick",
+                      "plaster",
+                      "wood",
+                      "glass",
+                      "metal",
+                      "tile",
+                      "ice",
+                      "earth",
+                      "sand",
+                      "snow",
+                      "carpet",
+                      "curtain",
+                      "foam",
+                      "plant"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
               "Sprite": {
                 "additionalProperties": false,
                 "description": "Textured quad.",
@@ -4620,6 +4715,7 @@
               "Mirror2D",
               "RigidBody2D",
               "Script",
+              "SoundMaterial",
               "Sprite",
               "Text",
               "Transform2D",
@@ -5399,6 +5495,38 @@
                   "file": {
                     "description": "project-relative .luau file",
                     "maxLength": 1024,
+                    "type": "string"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "SoundMaterial": {
+                "additionalProperties": false,
+                "description": "What this shape and its children sound like as walls: echo and muffling (audio backend d3sound).",
+                "properties": {
+                  "surface": {
+                    "description": "what it is made of",
+                    "enum": [
+                      "concrete",
+                      "stone",
+                      "brick",
+                      "plaster",
+                      "wood",
+                      "glass",
+                      "metal",
+                      "tile",
+                      "ice",
+                      "earth",
+                      "sand",
+                      "snow",
+                      "carpet",
+                      "curtain",
+                      "foam",
+                      "plant"
+                    ],
                     "type": "string"
                   }
                 },

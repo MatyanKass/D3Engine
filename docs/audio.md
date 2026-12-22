@@ -1,10 +1,55 @@
 # Sound (D3 Sound in Kinex)
 
-Kinex plays sound with the core of **D3 Sound** (the DSP of the D3SoundMC mod, ported to C++ in
-`engine/audio/`), adapted to 2D. Every action is a registry command (`audio.*`), so the editor,
-scripts and AI agents over MCP use the same API.
+Every action is a registry command (`audio.*`), so the editor, scripts and AI agents over MCP use
+the same API. What makes the sound is a **backend**, chosen per project:
 
-## What you hear
+| Backend | What it is | Use it when |
+|---|---|---|
+| `mixer` (default) | the DSP of the D3SoundMC mod ported to C++ and adapted to 2D | always there, cheapest; rooms are set by hand with `AudioZone` |
+| `d3sound` | the [D3 Sound](https://github.com/MatyanKass/D3Sound) library: the level itself shapes the sound | walls should muffle, caves should echo |
+
+`"audio_backend": "d3sound"` in `kinex.project.json`, or `project.set_audio_backend {"backend": "d3sound"}`
+in a running session (undoable). `audio.backends` lists what this build has. A project that asks for
+a backend the build lacks plays with `mixer` and a warning. Clips, components, commands, voices,
+priorities and `SoundEnded` are the same with both.
+
+## The level shapes the sound: `d3sound`
+
+Nothing has to be set up. Colliders (not sensors) and the cell world become acoustic geometry:
+
+* a wall between the sound and the listener makes it quieter and duller; with a doorway or an edge
+  nearby the sound comes around the corner;
+* every place echoes by its size, shape and material: open ground hardly, a room shortly, a cave long;
+* bodies that move (crates, doors, lifts) muffle too, but do not make the engine measure the rooms again;
+* a sound is not muffled by its own body, nor by the listener's.
+
+A 2D level has no depth, so the engine assumes one: shapes go through the whole depth, and the slice
+is closed in front and behind at `pan_depth + 1` m. How hard those two planes are follows the level:
+where walls surround a point on most sides they reflect, in the open they absorb. Three ways to
+correct the result:
+
+| What | How |
+|---|---|
+| material of a wall | component `SoundMaterial {"surface": "wood"}` on the entity or its parent: `concrete` (default), `stone`, `brick`, `plaster`, `wood`, `glass`, `metal`, `tile`, `ice`, `earth`, `sand`, `snow`, `carpet`, `curtain`, `foam`, `plant`. Moving bodies are `wood` by default; cells use their own material |
+| echo of a place | `AudioZone`: inside the box the preset decides how hard the front and back planes are; `none` = no echo, `wet` scales it. The walls of the level still count |
+| echo of the whole level | `audio.set_reverb`; `none` (default) = by the shape of the level, `wet: 0` = no echo |
+
+A top-down level is a slice too: a walled yard sounds like a room, so give it an `outdoor` zone.
+In 2D+ scenes sprites of the wall layer (the thickest one that casts shadows, or the listener's)
+are walls as well; a sprite with a picture is not, its outline is unknown.
+
+Cost: rooms are computed on one or two worker threads while a device is open. A headless world
+(playtests, `kinex shot`) does no acoustics at all. Everything farther than about 120 m from the
+listener is left out. Moving things under 0.3 m are not heard as obstacles.
+
+Build it with `-DKINEX_WITH_D3SOUND=ON` and a checkout of MatyanKass/D3Sound in `external/D3Sound`
+(or `-DKINEX_D3SOUND_DIR=<its native folder>`).
+
+Differences from `mixer`: the head shadow and the delay between the ears come from a head model, so
+the balance left/right is not the equal-power pan below; the loudness by distance is the same law.
+Only positioned `sfx` sounds echo.
+
+## What you hear with `mixer`
 
 For a positioned (spatial) sound at distance `d` from the listener:
 
@@ -54,9 +99,10 @@ harder hits (`volume × impulse / impact_impulse`, capped at `volume`).
 | `audio.set_volume` | `voice`, `volume`, optional `pitch` | `{voice}` |
 | `audio.set_bus_volume` | `bus` (`master`, `music`, `sfx`, `ui`), `volume` | `{bus, volume, previous}` |
 | `audio.set_reverb` | `preset`, `wet` (0–2) — the room outside every `AudioZone` | `{preset, active}` |
+| `audio.backends` | — | `{default, project_backend, available, backend}` (works without a running world) |
 | `audio.list_voices` | — | `{voices, max_voices, reverb, buses, device}` |
 
-They need a running world (`kinex run`, or a playtest under MCP; the MCP server starts the
+They (except `audio.backends`) need a running world (`kinex run`, or a playtest under MCP; the MCP server starts the
 simulation for them) and fail with `NoAudio` otherwise. Errors: `InvalidParams`, `NotFound` (no such
 file or voice), `BadAudio` (cannot decode), `VoiceLimit`, `NoProjectRoot`.
 
@@ -123,6 +169,9 @@ renders offline, bit for bit the same every run (tests compare two renders byte 
 The audio thread never allocates or locks: the game thread sends complete voice parameters
 through a lock-free ring, room and headphone designs through triple buffers; finished voices come
 back through a second ring before their clips are released.
+
+`tests/test_audio_backends.cpp` runs the same checks on every backend; `tests/test_audio_d3sound.cpp`
+measures walls, doorways, caves, zones, moving bodies and cells with `d3sound`.
 
 `tests/test_audio.cpp` checks, on rendered PCM: the pan law at eight angles, the distance and air
 curve, FDN RT60 (T30 within 10 %) and unit energy, the limiter ceiling under 1e4 spikes, resampler

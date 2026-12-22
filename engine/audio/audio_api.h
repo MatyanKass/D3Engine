@@ -1,5 +1,5 @@
 // Kinex audio — what commands, scripts and the runtime see of the sound engine.
-// Implemented by d3::audio::AudioEngine (audio/engine.h, library d3audio); the
+// Implemented by the sound backends (audio/backends.h, library d3audio); the
 // audio.* commands (audio/audio_commands.cpp) only talk to this interface, like
 // physics.* talk to IPhysics2D. Game thread only.
 #pragma once
@@ -63,6 +63,7 @@ struct SoundEnded {
 class IAudio : public IContactSoundSink {
  public:
   ~IAudio() override = default;
+  virtual const char* backend_name() const = 0;
   // error_code: "InvalidParams" | "NotFound" (file) | "BadAudio" (decode) | "VoiceLimit" | "NoProjectRoot".
   virtual bool play(const AudioPlay& p, std::uint32_t& voice, std::string& error_code, std::string& error) = 0;
   virtual bool stop(std::uint32_t voice, float fade_s) = 0;

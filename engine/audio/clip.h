@@ -64,6 +64,9 @@ struct Clip {
   std::size_t frames = 0;
   std::vector<float> left, right;  // right empty when mono
   int source_rate = 0;
+  std::shared_ptr<void> native;    // a backend's own copy; left/right are then empty
+  std::size_t native_bytes = 0;
+  std::size_t bytes() const { return (left.size() + right.size()) * sizeof(float) + native_bytes; }
   double seconds() const;
 };
 bool load_clip(const std::filesystem::path& file, const std::string& display_path, Clip& out, std::string& error);

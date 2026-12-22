@@ -11,6 +11,7 @@
 #include "script/api_docs.h"
 #include "subcommands.h"
 #include "mcp/server_stdio.h"
+#include "audio/builtin_backends.h"
 #include "physics2d/builtin_backends.h"
 #ifdef KINEX_HAS_RUNTIME
 #include "runtime/mcp_runtime.h"
@@ -83,6 +84,7 @@ int dump_api_docs(int argc, char** argv) {
 }  // namespace
 
 int main(int argc, char** argv) {
+  d3::register_builtin_audio_backends();    // audio.backends / project.set_audio_backend see them
   d3::register_builtin_physics_backends();  // physics.info / project.set_physics_backend see them
   if (argc < 2) {
     usage();

@@ -235,6 +235,14 @@ struct AudioZone {
   float wet = 1.0f;       // send scale 0..2
 };
 
+// What the entity (and its children) sounds like as a wall: how much it echoes and
+// muffles. Heard with the "d3sound" audio backend. Without the component: concrete,
+// glass for see-through things, wood for bodies that move.
+enum class SoundSurface { Concrete, Stone, Brick, Plaster, Wood, Glass, Metal, Tile, Ice, Earth, Sand, Snow, Carpet, Curtain, Foam, Plant };
+struct SoundMaterial {
+  SoundSurface surface = SoundSurface::Concrete;
+};
+
 // Component names as used in JSON / commands, sorted.
 const std::vector<std::string>& component_names();
 

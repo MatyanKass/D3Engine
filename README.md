@@ -83,7 +83,7 @@ engine/scene      entity tree, components, scene, JSON folder (de)serialization,
 engine/script     ScriptHost: Luau + JavaScript (QuickJS-ng) VMs, shared event bus, effect policy, generated docs/d.ts
 engine/physics2d  IPhysics2D, backend list by name, D3 Physics and Box2D v3 backends (fixed 60 Hz, state hash)
 engine/cells      CellWorld2D cell world (ICellSim; D3 Physics implementation), cells.* commands
-engine/audio      D3 Sound core: 2D voices, FDN reverb, limiter, SDL3 output, audio.* (docs/audio.md)
+engine/audio      sound: shared voices/components/SDL3 output, backends `mixer` (2D, default) and `d3sound`, audio.* (docs/audio.md)
 engine/render2d   Vulkan sprite renderer, ILight2DBackend (d3graphics2d via g2d_bridge, CPU ray-path fallback), PNG I/O
 engine/light2p    2D+ light CPU reference (layers as slabs, light maps), scene bridge
 engine/platform   SDL3 window and input
@@ -118,6 +118,10 @@ Physics backends are chosen by name (`"physics_backend"` in `kinex.project.json`
 has D3 Physics, else `box2d`). Backends, components, `physics.*` extras and `cells.*`: [`docs/physics.md`](docs/physics.md);
 the contract for a backend: [`docs/physics-backend.md`](docs/physics-backend.md). `build.cmd` builds D3 Physics when it
 finds its sources (`KINEX_D3PHYSICS_DIR`, `external/D3Physics` or `D:\Projects\D3Physics-stage0`).
+
+Sound backends are chosen the same way (`"audio_backend"`: `mixer`, the default, or `d3sound`, where walls muffle and
+caves echo by their geometry): [`docs/audio.md`](docs/audio.md). `build.cmd` builds `d3sound` when it finds its sources
+(`KINEX_D3SOUND_DIR`, `external/D3Sound/native` or `D:\Projects\D3Sound\native`).
 
 ## License
 

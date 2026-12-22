@@ -7,6 +7,8 @@
 #include <filesystem>
 #include <fstream>
 
+#include "audio/backends.h"
+#include "audio/builtin_backends.h"
 #include "audio/clip.h"
 #include "audio/engine.h"
 #include "commands/builtin.h"
@@ -40,7 +42,8 @@ struct TempProject {
 
 }  // namespace
 
-TEST_CASE("audio_in_a_running_world_impacts_scripts_and_commands") {
+static void impacts_scripts_and_commands(const std::string& backend) {
+  CAPTURE(backend);
   TempProject tp;
   // A 0.15 s knock, written as a 16-bit WAV inside the project.
   std::vector<float> knock(7200);
@@ -64,6 +67,7 @@ TEST_CASE("audio_in_a_running_world_impacts_scripts_and_commands") {
   Scene scene;
   Project project;
   project.dir = tp.dir;
+  project.audio_backend = backend;
   Context ctx;
   ctx.registry = &reg;
   ctx.journal = &journal;
@@ -97,6 +101,7 @@ TEST_CASE("audio_in_a_running_world_impacts_scripts_and_commands") {
   Sim sim;
   REQUIRE(sim.attach(ctx, err));
   REQUIRE(ctx.audio != nullptr);
+  CHECK(ctx.audio->backend_name() == backend);
   CHECK_FALSE(ctx.audio->device_open());  // headless: Sim renders and drops the audio
   for (int i = 0; i < 150; ++i) sim.step(1.0 / 60.0);
   CHECK(sim.scripts().errors().empty());
@@ -120,6 +125,101 @@ TEST_CASE("audio_in_a_running_world_impacts_scripts_and_commands") {
   sim.detach();
   CHECK(ctx.audio == nullptr);
 }
+
+TEST_CASE("audio_in_a_running_world_impacts_scripts_and_commands") {
+  register_builtin_audio_backends();
+  for (const AudioBackendInfo& b : audio_backends()) impacts_scripts_and_commands(b.name);
+}
+
+TEST_CASE("audio_unknown_backend_falls_back_to_the_mixer") {
+  Registry reg;
+  Scene scene;
+  Project project;
+  project.audio_backend = "from-the-future";
+  Context ctx;
+  ctx.registry = &reg;
+  ctx.scene = &scene;
+  ctx.project = &project;
+  Sim sim;
+  std::string err;
+  REQUIRE(sim.attach(ctx, err));
+  CHECK(sim.audio().backend_name() == std::string(kDefaultAudioBackend));
+  sim.detach();
+}
+
+#ifdef KINEX_HAS_D3SOUND
+// The whole way: a project with "audio_backend": "d3sound", a level without a single
+// AudioZone, the running world, and what comes out of the speakers.
+TEST_CASE("audio_d3sound_world_muffles_behind_walls_and_echoes_in_caves") {
+  TempProject tp;
+  std::vector<float> hiss(48000);
+  std::uint32_t x = 1;
+  for (float& v : hiss) v = float((x = x * 1664525u + 1013904223u) >> 16) / 65536.0f - 0.5f;
+  std::string err;
+  REQUIRE(audio::write_wav(tp.dir / "sfx/hiss.wav", hiss.data(), hiss.size(), 1, 48000, 16, err));
+  enum Place { Open, BehindWall, Cave };
+  double loud[3], tail[3];
+  for (const int place : {Open, BehindWall, Cave}) {
+    Registry reg;
+    register_builtin_commands(reg);
+    Scene scene;
+    Project project;
+    project.dir = tp.dir;
+    project.audio_backend = "d3sound";
+    Context ctx;
+    ctx.registry = &reg;
+    ctx.scene = &scene;
+    ctx.project = &project;
+    ctx.fs_root = tp.dir;
+    const auto box = [&](vec2 pos, vec2 half) {
+      const EntityId id = scene.create("Rock");
+      scene.find(id)->transform = Transform2D{};
+      scene.find(id)->transform->pos = pos;
+      scene.find(id)->collider = Collider2D{};
+      scene.find(id)->collider->half = half;
+    };
+    box({0, -1.5f}, {60, 0.5f});  // the ground
+    if (place == BehindWall) box({3, 9}, {0.25f, 10});
+    if (place == Cave) {
+      box({0, 9}, {16, 1});
+      box({-15.5f, 4}, {0.5f, 6});
+      box({15.5f, 4}, {0.5f, 6});
+    }
+    const EntityId player = scene.create("Player");
+    scene.find(player)->transform = Transform2D{};
+    scene.find(player)->audio_listener = AudioListener{};
+    const EntityId fall = scene.create("Waterfall");
+    scene.find(fall)->transform = Transform2D{};
+    scene.find(fall)->transform->pos = {6, 0};
+    AudioSource s;
+    s.clip = "sfx/hiss.wav";
+    s.loop = true;
+    scene.find(fall)->audio_source = s;
+    Sim sim;
+    REQUIRE(sim.attach(ctx, err));
+    std::vector<float> block(1600);
+    const auto run = [&](int steps) {  // loudness of the last 12 steps
+      double e = 0;
+      for (int i = 0; i < steps; ++i) {
+        sim.step(1.0 / 60.0);
+        sim.audio().render(block.data(), 800);
+        if (i >= steps - 12)
+          for (const float v : block) e += double(v) * v;
+      }
+      return 10 * std::log10(e / (12 * 1600) + 1e-12);
+    };
+    run(2);
+    loud[place] = run(90);
+    sim.audio().stop_all(0);
+    tail[place] = run(24) - loud[place];
+    sim.detach();
+  }
+  MESSAGE("loud: open " << loud[Open] << ", behind a wall " << loud[BehindWall] << ", cave " << loud[Cave]
+                        << " dB; tail: open " << tail[Open] << ", cave " << tail[Cave] << " dB");
+  CHECK(loud[BehindWall] < loud[Open] - 10);
+  CHECK(tail[Cave] > tail[Open] + 15);
+}
+#endif
 
 TEST_CASE("audio_d3physics_impacts_come_from_the_exact_events") {
   register_builtin_physics_backends();

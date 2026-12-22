@@ -5,10 +5,12 @@
 #include <string>
 
 #include "audio/audio_api.h"
+#include "audio/backends.h"
 #include "commands/builtin.h"
 #include "commands/registry.h"
 #include "scene/components.h"
 #include "scene/scene.h"
+#include "scene/project.h"
 #include "script/script_common.h"
 
 namespace d3 {
@@ -237,6 +239,27 @@ void register_audio_commands(Registry& reg) {
         if (!ctx.audio->set_reverb(preset, p.value("wet", 1.0f)))
           return Result::failure("InvalidParams", "params.preset: unknown preset");
         return Result::success(json{{"preset", preset}, {"active", ctx.audio->reverb_preset()}});
+      },
+      nullptr});
+
+  reg.add(CommandDesc{
+      "audio.backends", "audio",
+      "Sound backends of this build and the one in use: mixer (built in) and d3sound (walls muffle, places echo by "
+      "their geometry). Switch with project.set_audio_backend.",
+      json{{"type", "object"}, {"additionalProperties", false}},
+      json::parse(R"({"type":"object","properties":{"backend":{"type":"string"},"default":{"type":"string"},)"
+                  R"("project_backend":{"type":"string"},"available":{"type":"array"}}})"),
+      {}, false,
+      [](Context& ctx, const json&) {
+        json available = json::array();
+        for (const AudioBackendInfo& b : audio_backends())
+          available.push_back(json{{"name", b.name}, {"description", b.description}});
+        json out{{"default", kDefaultAudioBackend},
+                 {"project_backend", ctx.project && !ctx.project->audio_backend.empty() ? ctx.project->audio_backend
+                                                                                        : kDefaultAudioBackend},
+                 {"available", std::move(available)}};
+        if (ctx.audio) out["backend"] = ctx.audio->backend_name();  // of the running world
+        return Result::success(std::move(out));
       },
       nullptr});
 

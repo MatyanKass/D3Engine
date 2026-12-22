@@ -29,7 +29,7 @@
 namespace d3 {
 
 namespace audio {
-class AudioEngine;
+class IAudioRuntime;
 }
 
 class Sim {
@@ -87,7 +87,7 @@ class Sim {
   InputSystem& input() { return *input_; }
   // Sound of this world (ctx.audio while attached). Headless by default: step()
   // renders and drops the audio so voices progress; kinex run opens the device.
-  audio::AudioEngine& audio() { return *audio_; }
+  audio::IAudioRuntime& audio() { return *audio_; }
 
  private:
   Context* ctx_ = nullptr;
@@ -97,7 +97,7 @@ class Sim {
   std::vector<CellStateEvent> cell_events_;  // reused every step
   std::string cells_error_;  // last creation error (logged once)
   std::unique_ptr<InputSystem> input_ = std::make_unique<InputSystem>();
-  std::unique_ptr<audio::AudioEngine> audio_;
+  std::unique_ptr<audio::IAudioRuntime> audio_;
   void approximate_contact_sounds(const std::vector<Contact2>& contacts, const std::map<EntityId, vec2>& before);
   std::uint64_t steps_ = 0;
   double script_budget_ms_ = -1.0;  // < 0: keep the VM default

@@ -9,7 +9,8 @@
 #include <sstream>
 #include <utility>
 
-#include "audio/engine.h"
+#include "audio/backends.h"
+#include "audio/builtin_backends.h"
 #include "core/hash.h"
 #include "core/log.h"
 #include "core/paths.h"
@@ -65,7 +66,14 @@ bool Sim::attach(Context& ctx, std::string& error) {
   sync_cells();  // before the scripts: their top level may paint cells
   ctx.input = input_.get();
   load_input_bindings(ctx);
-  audio_ = std::make_unique<audio::AudioEngine>(64);
+  register_builtin_audio_backends();
+  std::string audio_error;
+  audio_ = make_audio(ctx.project->audio_backend, 64, audio_error);
+  if (!audio_) {  // a game without its sound backend is still playable
+    Log::warn("sim: {}; using '{}'", audio_error, kDefaultAudioBackend);
+    audio_ = make_audio({}, 64, error);
+    if (!audio_) return false;
+  }
   audio_->set_root(ctx.project->dir);
   ctx.audio = audio_.get();
   physics_->set_contact_sound_sink(audio_.get());
@@ -328,7 +336,7 @@ std::vector<Contact2> Sim::step(double dt) {
   timing_.cells_ms = std::chrono::duration<double, std::milli>(tc - t0b).count();
   timing_.script_ms = std::chrono::duration<double, std::milli>((t2 - t1) + (t0b - t0)).count();
   if (audio_) {  // after the scripts: sounds they started get this step's positions
-    audio_->update(*ctx_->scene);
+    audio_->update(audio::AudioFrame{*ctx_->scene, dt, cells_.get()});
     if (!audio_->device_open()) audio_->advance(dt);
     for (const SoundEnded& e : audio_->take_ended())
       vm_->emit(ScriptEvent{"SoundEnded", kNoEntity, nlohmann::json::array({e.voice, e.entity, e.reason})});
