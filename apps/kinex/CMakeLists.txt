@@ -1,5 +1,5 @@
 add_executable(kinex main.cpp)
-target_link_libraries(kinex PRIVATE d3engine d3physics2d)
+target_link_libraries(kinex PRIVATE d3engine d3physics2d d3audio)
 d3_engine_flags(kinex)
 if(TARGET d3runtime AND TARGET d3platform)
   target_sources(kinex PRIVATE runtime.cpp)
