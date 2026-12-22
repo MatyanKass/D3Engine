@@ -1,0 +1,40 @@
+{
+  "components": {
+    "Light2D": {
+      "casts_shadows": true,
+      "depth": 0.5,
+      "dir": [
+        1.0,
+        0.0
+      ],
+      "dir_depth": 0.0,
+      "kind": "point",
+      "pos": [
+        0.0,
+        0.0
+      ],
+      "power": 2.5,
+      "radius": 0.2,
+      "spectral": false,
+      "spread": 0.0,
+      "temperature_k": 5200.0,
+      "width": 0.0
+    },
+    "Transform2D": {
+      "layer": 3,
+      "pos": [
+        -6.0,
+        4.2
+      ],
+      "rot": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ]
+    }
+  },
+  "id": 17,
+  "name": "StreetLamp",
+  "parent": 0,
+  "tags": []
+}

@@ -1,0 +1,18 @@
+{
+  "components": {
+    "Camera2D": {
+      "view_height": 10,
+      "zoom": 1
+    },
+    "Transform2D": {
+      "pos": [
+        0,
+        3
+      ]
+    }
+  },
+  "id": 1,
+  "name": "Camera",
+  "parent": 0,
+  "tags": []
+}

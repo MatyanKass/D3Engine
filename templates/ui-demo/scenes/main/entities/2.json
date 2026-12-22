@@ -1,0 +1,36 @@
+{
+  "components": {
+    "Collider2D": {
+      "half": [
+        8,
+        0.5
+      ],
+      "shape": "box"
+    },
+    "RigidBody2D": {
+      "type": "static"
+    },
+    "Sprite": {
+      "size": [
+        16,
+        1
+      ],
+      "tint": [
+        0.3,
+        0.32,
+        0.38,
+        1
+      ]
+    },
+    "Transform2D": {
+      "pos": [
+        0,
+        -0.5
+      ]
+    }
+  },
+  "id": 2,
+  "name": "Floor",
+  "parent": 0,
+  "tags": []
+}

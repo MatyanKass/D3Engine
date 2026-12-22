@@ -1,0 +1,33 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "",
+      "size": [
+        0.4,
+        4.0
+      ],
+      "tint": [
+        0.42,
+        0.4,
+        0.38,
+        1.0
+      ]
+    },
+    "Transform2D": {
+      "layer": 2,
+      "pos": [
+        -3.2,
+        2.0
+      ],
+      "rot": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ]
+    }
+  },
+  "id": 6,
+  "name": "WallLeft",
+  "parent": 0,
+  "tags": []
+}

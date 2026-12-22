@@ -1,0 +1,25 @@
+{
+  "components": {
+    "Mirror2D": {
+      "a": [
+        -0.8,
+        0
+      ],
+      "b": [
+        0.8,
+        0
+      ]
+    },
+    "Transform2D": {
+      "pos": [
+        5,
+        7
+      ],
+      "rot": -0.7853982
+    }
+  },
+  "id": 7,
+  "name": "Mirror",
+  "parent": 0,
+  "tags": []
+}

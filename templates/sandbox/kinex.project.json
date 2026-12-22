@@ -1,0 +1,9 @@
+{
+  "format": "kinex.project",
+  "main_scene": "scenes/main",
+  "name": "Sandbox",
+  "physics_backend": "d3physics",
+  "physics_hz": 60,
+  "seed": 1,
+  "version": 1
+}

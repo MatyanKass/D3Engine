@@ -1,0 +1,33 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "",
+      "size": [
+        16.0,
+        1.0
+      ],
+      "tint": [
+        0.3,
+        0.27,
+        0.23,
+        1.0
+      ]
+    },
+    "Transform2D": {
+      "layer": 2,
+      "pos": [
+        0.0,
+        -0.5
+      ],
+      "rot": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ]
+    }
+  },
+  "id": 4,
+  "name": "Ground",
+  "parent": 0,
+  "tags": []
+}

@@ -1,0 +1,42 @@
+{
+  "components": {
+    "Collider2D": {
+      "half": [
+        0.5,
+        0.5
+      ],
+      "shape": "box"
+    },
+    "RigidBody2D": {
+      "mass": 1,
+      "type": "dynamic"
+    },
+    "Script": {
+      "file": "scripts/box.luau"
+    },
+    "Sprite": {
+      "size": [
+        1,
+        1
+      ],
+      "tint": [
+        0.95,
+        0.55,
+        0.2,
+        1
+      ]
+    },
+    "Transform2D": {
+      "layer": 1,
+      "pos": [
+        -3,
+        1.5
+      ],
+      "rot": 0.3
+    }
+  },
+  "id": 3,
+  "name": "Box",
+  "parent": 0,
+  "tags": []
+}

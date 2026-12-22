@@ -1,0 +1,38 @@
+{
+  "components": {
+    "UiRect": {
+      "anchor": [
+        0,
+        1
+      ],
+      "offset": [
+        16,
+        -12
+      ],
+      "pivot": [
+        0,
+        1
+      ],
+      "size": [
+        520,
+        60
+      ]
+    },
+    "UiText": {
+      "color": [
+        0.8,
+        0.85,
+        0.95,
+        1
+      ],
+      "size": 16,
+      "text": "A/D or arrows move, Space jumps, click the buttons. Кириллица работает.",
+      "valign": "bottom",
+      "wrap": true
+    }
+  },
+  "id": 11,
+  "name": "Hint",
+  "parent": 0,
+  "tags": []
+}
