@@ -109,8 +109,9 @@ TEST_CASE("cells_sand_water_fire_hash_is_recorded") {
   }
   CHECK(h[0] == h[1]);
   std::printf("cells sand+water+fire hash (600 ticks): 0x%016llx\n", static_cast<unsigned long long>(h[0]));
-  // Recorded on Windows x64 / MSVC 2026-12-11 (D3 Physics claude/stage0 2fecf3e).
-  CHECK(h[0] == 0x90beda0842f597f2ull);
+  // Recorded on Linux x64, the same with GCC and Clang (2026-12-22, D3 Physics 00f9325). It changed with the new
+  // materials of D3 Physics up to 996ee2c; the faster cells after that keep the bits.
+  CHECK(h[0] == 0xd677be75b5abd606ull);
 }
 
 TEST_CASE("cells_commands_paint_read_stats_phases") {
