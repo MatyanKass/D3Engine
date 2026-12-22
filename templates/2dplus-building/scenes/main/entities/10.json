@@ -1,0 +1,33 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "",
+      "size": [
+        1.2,
+        0.8
+      ],
+      "tint": [
+        0.45,
+        0.28,
+        0.16,
+        1.0
+      ]
+    },
+    "Transform2D": {
+      "layer": 2,
+      "pos": [
+        -1.2,
+        0.4
+      ],
+      "rot": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ]
+    }
+  },
+  "id": 10,
+  "name": "Table",
+  "parent": 0,
+  "tags": []
+}

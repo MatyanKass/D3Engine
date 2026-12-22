@@ -1,0 +1,33 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "",
+      "size": [
+        0.8,
+        2.6
+      ],
+      "tint": [
+        0.1,
+        0.1,
+        0.12,
+        1.0
+      ]
+    },
+    "Transform2D": {
+      "layer": 3,
+      "pos": [
+        -6.0,
+        1.3
+      ],
+      "rot": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ]
+    }
+  },
+  "id": 13,
+  "name": "Post",
+  "parent": 0,
+  "tags": []
+}

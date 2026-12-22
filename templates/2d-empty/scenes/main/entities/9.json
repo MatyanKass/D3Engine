@@ -1,0 +1,19 @@
+{
+  "components": {
+    "Light2D": {
+      "kind": "point",
+      "power": 0.15,
+      "temperature_k": 3200
+    },
+    "Transform2D": {
+      "pos": [
+        7.5,
+        7.5
+      ]
+    }
+  },
+  "id": 9,
+  "name": "Lamp",
+  "parent": 0,
+  "tags": []
+}

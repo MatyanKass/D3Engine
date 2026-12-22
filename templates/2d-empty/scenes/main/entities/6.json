@@ -1,0 +1,24 @@
+{
+  "components": {
+    "Light2D": {
+      "dir": [
+        1,
+        0
+      ],
+      "kind": "beam",
+      "power": 1.5,
+      "temperature_k": 6500,
+      "width": 0.12
+    },
+    "Transform2D": {
+      "pos": [
+        -8,
+        7
+      ]
+    }
+  },
+  "id": 6,
+  "name": "Beam Light",
+  "parent": 0,
+  "tags": []
+}

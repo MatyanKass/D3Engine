@@ -1,0 +1,88 @@
+{
+  "ambient": [
+    0.035,
+    0.04,
+    0.06
+  ],
+  "format": "kinex.layers",
+  "layers": [
+    {
+      "casts_onto": [],
+      "facing": 0.5,
+      "index": 0,
+      "lit": true,
+      "name": "Backdrop",
+      "proxy": null,
+      "shadow_opacity": 1.0,
+      "shadow_softness": 1.0,
+      "shadow_tint": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shadows": "receive",
+      "skin": 0.3,
+      "thickness": 0.0,
+      "z": 6.0
+    },
+    {
+      "casts_onto": [],
+      "facing": 0.5,
+      "index": 1,
+      "lit": true,
+      "name": "BackWall",
+      "proxy": null,
+      "shadow_opacity": 1.0,
+      "shadow_softness": 1.0,
+      "shadow_tint": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shadows": "cast_receive",
+      "skin": 0.3,
+      "thickness": 0.1,
+      "z": 2.0
+    },
+    {
+      "casts_onto": [],
+      "facing": 0.5,
+      "index": 2,
+      "lit": true,
+      "name": "Walls",
+      "proxy": null,
+      "shadow_opacity": 1.0,
+      "shadow_softness": 1.0,
+      "shadow_tint": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shadows": "cast_receive",
+      "skin": 0.3,
+      "thickness": 1.0,
+      "z": 1.0
+    },
+    {
+      "casts_onto": [],
+      "facing": 0.5,
+      "index": 3,
+      "lit": true,
+      "name": "Front",
+      "proxy": null,
+      "shadow_opacity": 1.0,
+      "shadow_softness": 1.0,
+      "shadow_tint": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shadows": "cast",
+      "skin": 0.3,
+      "thickness": 0.0,
+      "z": 0.0
+    }
+  ],
+  "lighting": true,
+  "version": 1
+}

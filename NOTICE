@@ -1,8 +1,16 @@
-D3Engine
-Copyright 2026 MatyanKass (https://github.com/MatyanKass)
+Kinex (D3 Engine)
+Copyright 2026 MatyanKass
 
-This product includes software developed by MatyanKass as part of the D3 series
-(D3Sound, D3SoundMC, D3Graphics, D3Physics). Redistributions and derivative works,
-including commercial ones, must keep this NOTICE and credit the author.
+Kinex (D3 Engine), author MatyanKass.
 
-Third-party components and their licences are listed in THIRD_PARTY.md.
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party components fetched at build time (not redistributed in this repository):
+- nlohmann/json 3.11.3 — MIT License, Copyright (c) 2013-2023 Niels Lohmann
+- doctest 2.4.11 (tests only) — MIT License, Copyright (c) 2016-2023 Viktor Kirilov
+- stb_truetype (nothings/stb) — public domain / MIT License, Sean Barrett
+
+Included in this repository:
+- Inter 4.1 Regular (assets/fonts/Inter-Regular.ttf), Copyright (c) 2016 The Inter Project Authors,
+  SIL Open Font License 1.1 (assets/fonts/OFL.txt); embedded in Kinex binaries as the default font.
+- QuickJS-ng 0.18.0 (JavaScript scripting) — MIT License, Copyright (c) 2017-2026 Fabrice Bellard, Charlie Gordon, Ben Noordhuis, Saúl Ibarra Corretgé and QuickJS-ng contributors

@@ -1,0 +1,19 @@
+{
+  "actions": {
+    "jump": [
+      "key:Space",
+      "gamepad:a",
+      "touch:any"
+    ],
+    "left": [
+      "key:A",
+      "key:Left",
+      "gamepad:leftx-"
+    ],
+    "right": [
+      "key:D",
+      "key:Right",
+      "gamepad:leftx+"
+    ]
+  }
+}

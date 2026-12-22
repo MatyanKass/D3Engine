@@ -1,0 +1,40 @@
+{
+  "components": {
+    "Light2D": {
+      "casts_shadows": true,
+      "depth": 0.0,
+      "dir": [
+        -0.55,
+        -0.45
+      ],
+      "dir_depth": 0.7,
+      "kind": "sun",
+      "pos": [
+        0.0,
+        0.0
+      ],
+      "power": 0.55,
+      "radius": 0.02,
+      "spectral": false,
+      "spread": 0.0,
+      "temperature_k": 7500.0,
+      "width": 0.0
+    },
+    "Transform2D": {
+      "layer": 3,
+      "pos": [
+        0.0,
+        0.0
+      ],
+      "rot": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ]
+    }
+  },
+  "id": 16,
+  "name": "Sun",
+  "parent": 0,
+  "tags": []
+}

@@ -1,0 +1,33 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "",
+      "size": [
+        16.0,
+        9.0
+      ],
+      "tint": [
+        0.3,
+        0.36,
+        0.5,
+        1.0
+      ]
+    },
+    "Transform2D": {
+      "layer": 0,
+      "pos": [
+        0.0,
+        3.5
+      ],
+      "rot": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ]
+    }
+  },
+  "id": 2,
+  "name": "Backdrop",
+  "parent": 0,
+  "tags": []
+}
